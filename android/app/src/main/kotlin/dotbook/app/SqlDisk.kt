@@ -3,6 +3,7 @@ package dotbook.app
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import androidx.core.database.sqlite.transaction
 import dotbook.core.*
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -27,20 +28,15 @@ class SqlDisk(context: Context, name: String = FILE) : Disk, SQLiteOpenHelper(co
     }
 
     override fun save(recs: List<Rec>, pending: List<Pending>, settled: List<String>, meta: Meta) {
-        val db = writableDatabase
-        db.beginTransaction()
-        try {
-            db.compileStatement("INSERT OR REPLACE INTO recs VALUES (?, ?)").use { s ->
+        writableDatabase.transaction {
+            compileStatement("INSERT OR REPLACE INTO recs VALUES (?, ?)").use { s ->
                 for (r in recs) { s.bindString(1, r.id); s.bindString(2, r.toJson().toString()); s.executeInsert() }
             }
-            db.compileStatement("INSERT OR REPLACE INTO pending VALUES (?, ?)").use { s ->
+            compileStatement("INSERT OR REPLACE INTO pending VALUES (?, ?)").use { s ->
                 for (p in pending) { s.bindString(1, p.id); s.bindString(2, p.toJson().toString()); s.executeInsert() }
             }
-            for (id in settled) db.delete("pending", "id = ?", arrayOf(id))
-            db.execSQL("INSERT OR REPLACE INTO meta VALUES (1, ?, ?)", arrayOf<Any>(meta.epoch, meta.cursor))
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
+            for (id in settled) delete("pending", "id = ?", arrayOf(id))
+            execSQL("INSERT OR REPLACE INTO meta VALUES (1, ?, ?)", arrayOf<Any>(meta.epoch, meta.cursor))
         }
     }
 

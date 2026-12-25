@@ -112,7 +112,7 @@ class ScreensTest(private val mode: String) {
 
     @Test fun signIn() {
         session = Session(RuntimeEnvironment.getApplication())
-        rule.setContent { DotbookTheme(mode == "dark") { Box(Modifier.fillMaxSize().paper()) { SignIn(session) } } }
+        rule.setContent { Root(session) }
         shot("signin")
     }
 }

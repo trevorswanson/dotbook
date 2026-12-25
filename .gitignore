@@ -13,3 +13,4 @@ server/web/dist/*
 *.apk
 /screenshots/
 *.keystore.password
+/shots-phone/

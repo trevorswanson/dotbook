@@ -35,7 +35,7 @@ class PhoneTest {
             redirectErrorStream(true).redirectOutput(File(dir, "log"))
         }.start()
         until("server") { runCatching { URI("$address/healthz").toURL().readText() }.isSuccess }
-        androidx.work.WorkManager.initialize(app, androidx.work.Configuration.Builder().build())
+        if (!androidx.work.WorkManager.isInitialized()) androidx.work.WorkManager.initialize(app, androidx.work.Configuration.Builder().build())
     }
     @After fun stop() { server.destroy(); server.waitFor(); dir.deleteRecursively() }
 

@@ -1,0 +1,130 @@
+"""Drives the release build of the Android app on an emulator, against the real server.
+
+Needs adb with one device, the server on port 8420, and the APK path as the first argument."""
+import json, os, re, subprocess, sys, time, urllib.request
+import xml.etree.ElementTree as ET
+
+APP = "io.github.trevorswanson.dotbook"
+PASSWORD = os.environ.get("DOTBOOK_PASSWORD", "a-long-password")
+SERVER = "http://127.0.0.1:8420"
+os.makedirs("shots-phone", exist_ok=True)
+
+
+def adb(*a, check=True):
+    return subprocess.run(["adb", *a], check=check, capture_output=True, timeout=90).stdout
+
+
+def shell(cmd, check=True):
+    return adb("shell", cmd, check=check).decode(errors="replace")
+
+
+def nodes():
+    shell("uiautomator dump /sdcard/ui.xml", check=False)
+    raw = adb("exec-out", "cat", "/sdcard/ui.xml", check=False)
+    try:
+        return list(ET.fromstring(raw).iter("node"))
+    except ET.ParseError:
+        return []
+
+
+def find(label, exact=False):
+    for n in nodes():
+        for t in (n.get("text", ""), n.get("content-desc", "")):
+            if t == label or (not exact and label in t):
+                return n
+
+
+def wait(label, seconds=40, exact=False, gone=False):
+    end = time.time() + seconds
+    while time.time() < end:
+        n = find(label, exact)
+        if (n is None) == gone:
+            return n
+        time.sleep(0.7)
+    shot("failed")
+    print([(n.get("text"), n.get("content-desc")) for n in nodes() if n.get("text") or n.get("content-desc")])
+    print(shell("logcat -d -t 300 *:E", check=False)[-6000:])
+    sys.exit(f"{'still there' if gone else 'never appeared'}: {label}")
+
+
+def tap(label, exact=False):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", wait(label, exact=exact).get("bounds")))
+    shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+    time.sleep(0.6)
+
+
+def write(field, text):
+    tap(field, exact=True)
+    shell("input text '" + text.replace(" ", "%s") + "'")
+    time.sleep(0.6)
+
+
+def shot(name):
+    with open(f"shots-phone/{name}.png", "wb") as f:
+        f.write(adb("exec-out", "screencap", "-p"))
+
+
+def server_has():
+    def call(path, body, token=""):
+        r = urllib.request.Request(SERVER + path, json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + token})
+        return json.load(urllib.request.urlopen(r, timeout=10))
+    token = call("/api/login", {"password": PASSWORD, "device": "Checker"})["token"]
+    recs = call("/api/sync", {"protocol": 1, "epoch": "", "cursor": 0, "changes": []}, token)["records"]
+    return {r["f"]["text"][0]: r["f"] for r in recs if r["type"] == "item"}
+
+
+adb("install", "-r", sys.argv[1])
+shell("settings put system screen_off_timeout 1800000", check=False)
+shell("settings put secure show_ime_with_hard_keyboard 0", check=False)
+adb("reverse", "tcp:8420", "tcp:8420")
+shell(f"am start -W -n {APP}/dotbook.app.MainActivity")
+
+write("Server address", SERVER)
+wait("Without https")
+write("Password", PASSWORD)
+shot("signin")
+shell("input keyevent 111")  # closes the keyboard
+tap("Sign in", exact=True)
+wait("Synced", 60)
+
+write("New bullet", "Order the paint")
+tap("Task", exact=True)
+wait("Order the paint")
+write("New bullet", "Dentist in 3 months")
+wait("Goes to Future log")
+shot("capture")
+tap("Task", exact=True)
+wait("put on Future log")
+
+# Shared from another app, over whatever is on screen.
+shell("input keyevent 3")
+shell(f"am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT SharedLink -n {APP}/dotbook.app.CaptureActivity")
+wait("SharedLink")
+shot("share")
+tap("Note", exact=True)
+time.sleep(4)
+assert {"Order the paint", "Dentist", "SharedLink"} <= set(server_has()), server_has().keys()
+
+# Out of reach of the server: write, close the app completely, open it again.
+adb("reverse", "--remove", "tcp:8420")
+shell(f"am start -W -n {APP}/dotbook.app.MainActivity")
+write("New bullet", "Written offline")
+tap("Event", exact=True)
+wait("Offline", 60)
+shell("input keyevent 111")
+shell(f"am force-stop {APP}")
+assert "Written offline" not in server_has()
+shell(f"am start -W -n {APP}/dotbook.app.MainActivity")
+wait("Written offline")
+shot("offline")
+adb("reverse", "tcp:8420", "tcp:8420")
+wait("Synced", 90)
+assert server_has()["Written offline"]["kind"][0] == "event"
+
+for tab in ("Month", "Future", "Collections", "Review", "Today"):
+    tap(tab, exact=True)
+    time.sleep(1)
+    shot(tab.lower())
+crashes = shell("logcat -d -b crash", check=False)
+assert APP not in crashes, crashes
+print("The phone logged, shared, went offline, restarted and caught up.")

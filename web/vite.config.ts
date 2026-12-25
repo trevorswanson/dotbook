@@ -1,4 +1,3 @@
-import preact from '@preact/preset-vite'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
@@ -17,7 +16,7 @@ const offline = (): Plugin => ({
 })
 
 export default defineConfig({
-  plugins: [preact(), offline()],
+  plugins: [offline()],
   build: { outDir: '../server/web/dist', emptyOutDir: true, target: 'es2022' },
   server: { proxy: { '/api': 'http://127.0.0.1:8080' } },
 })
