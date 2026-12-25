@@ -38,6 +38,23 @@ jobs:
       - run: npm ci && npm run check && npm test
         working-directory: web
 
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      - run: cd server && go build -o ../build/dotbook .
+      - run: ./gradlew :core:test :app:testDebugUnitTest :app:lintRelease :app:assembleRelease --console=plain
+        working-directory: android
+
   browser:
     runs-on: ubuntu-latest
     permissions:

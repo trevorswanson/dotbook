@@ -29,7 +29,7 @@ export function Row({ line, nested, hint }: { line: Line; nested?: boolean; hint
   const name = sign(line)
   const gone = !!line.sign
   const clash = !gone && journal.conflicts(i.id).length > 0
-  const here = 'd/' + i.date === i.log && !i.by // the page already says which day
+  const here = 'd/' + i.date === i.log && !i.by && !line.loose // the page already says which day
   const shown = here ? i.time && timeLabel(i.time) : whenLabel(i, now)
   const late = !!i.by && !!i.date && i.date < now && journal.isOpen(i)
   const toggles = i.kind === 'task' && !i.dropped && (!gone || !!i.done)
@@ -58,7 +58,7 @@ export function Row({ line, nested, hint }: { line: Line; nested?: boolean; hint
   )
 }
 
-export const plainLine = (item: Item): Line => ({ item, order: 0, sign: null, children: [] })
+export const plainLine = (item: Item): Line => ({ item, order: 0, sign: null, children: [], loose: true })
 
 export function Rows({ lines, empty }: { lines: Line[]; empty?: string }) {
   if (!lines.length) return empty ? <p class="empty">{empty}</p> : null

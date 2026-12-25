@@ -1,0 +1,67 @@
+# Dotbook
+
+A bullet journal on your own server, with a browser app and a native Android app that both work offline.
+
+- **Write a line, press Task, Event or Note.** No symbols to type. Dates are read from what you write: "Dentist Jan 14
+  3pm" goes to the future log and leaves a `<` on today's page.
+- **Migrate, one task at a time.** Open tasks don't roll over by themselves. Each morning you carry them forward,
+  schedule them, move them to a collection, or drop them. It tells you how often you've put a task off.
+- **Future log, monthly log, habit tracker, collections**, and guided weekly and monthly reviews.
+- **Offline first.** Every device keeps a full copy. When two devices change the same bullet offline, both changes are
+  kept, and if both reworded it you choose which wording stays.
+- **Yours.** One small container with a SQLite file. It can also keep a folder of Markdown files for Obsidian up to date.
+
+How it works and why: [docs/DESIGN.md](docs/DESIGN.md). How it looks and why: [design/README.md](design/README.md).
+
+## Run the server
+
+Copy [compose.yaml](compose.yaml), set a password of at least 10 characters, and start it:
+
+```sh
+DOTBOOK_PASSWORD='something long' docker compose up -d
+```
+
+Then open port 8420 and sign in with that password. The data folder must belong to the user in `user:`. On Unraid:
+
+```sh
+mkdir -p /mnt/user/appdata/dotbook && chown 99:100 /mnt/user/appdata/dotbook
+```
+
+| Variable | |
+|---|---|
+| `DOTBOOK_PASSWORD` or `DOTBOOK_PASSWORD_FILE` | Required. Changing it doesn't sign out devices; do that in Settings. |
+| `DOTBOOK_VAULT` | A folder to keep the journal in as Markdown. Give it a folder of its own inside your vault. It is one way: edits made in Obsidian are set aside, not read back. |
+| `DOTBOOK_DATA`, `DOTBOOK_ADDR` | Default to `/data` and `:8080`. |
+
+**Use HTTPS.** Browsers only allow offline use over HTTPS, so put it behind your reverse proxy.
+
+**Don't put a login proxy in front of it** (Authelia, Authentik forward auth and the like). The apps sync in the
+background and can't follow a login page. Dotbook has its own sign-in, with a token for each device that you can revoke.
+
+**Updates** are safe to automate. Before changing the database, the server saves a copy to `backups/`, and if the change
+fails it stops with the old data untouched. It also saves a copy every day and keeps 14.
+
+**To restore a backup,** stop the container, delete `dotbook.db`, `dotbook.db-wal` and `dotbook.db-shm`, copy a file
+from `backups/` to `dotbook.db`, and start it. Devices then send back anything the backup lacked.
+
+## Install the Android app
+
+Add this repository's address in [Obtainium](https://github.com/ImranR98/Obtainium), or download the APK from Releases.
+Android 8 or later. To log without opening the app, long-press its icon, or add the "Log a bullet" quick settings tile or
+widget. You can also share text to it from other apps.
+
+## Keys in the browser
+
+`n` write, `Enter` log, `Ctrl+1` `Ctrl+2` `Ctrl+3` log as task, event, note. `t` `m` `f` `c` `r` switch pages, `/` search. When
+migrating, each button shows its key, and `z` takes back the last decision.
+
+## Work on it
+
+```sh
+cd server && go build -o ../build/dotbook . && go test ./...   # the other tests use this binary
+cd web && npm ci && npm test && npm run build                   # writes into server/web/dist
+cd android && ./gradlew :core:test :app:testDebugUnitTest       # needs the Android SDK
+```
+
+`spec/*.json` holds the cases that the browser and Android versions must both pass. After changing `design/tokens.json`,
+run `node design/build.mjs`. Releases: [docs/RELEASING.md](docs/RELEASING.md).

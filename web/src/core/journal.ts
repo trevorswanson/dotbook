@@ -9,8 +9,8 @@ export interface Item {
   date: Day | null; time: string | null; by: boolean; parent: string | null
   done: number | null; dropped: boolean; star: boolean; idea: boolean; created: number
 }
-/** A bullet as it stands on one page. sign is what it left behind when it moved on. */
-export interface Line { item: Item; order: number; sign: null | 'migrated' | 'scheduled'; children: Line[] }
+/** A bullet as it stands on one page. sign is what it left behind when it moved on. loose is outside its own page. */
+export interface Line { item: Item; order: number; sign: null | 'migrated' | 'scheduled'; children: Line[]; loose?: boolean }
 export interface Collection { id: string; title: string; order: number; archived: boolean }
 export interface Habit { id: string; name: string; goal: number; order: number; archived: boolean }
 export interface Conflict { id: string; item: string; field: string; value: string; at: number }

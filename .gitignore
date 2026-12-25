@@ -12,3 +12,4 @@ server/web/dist/*
 !server/web/dist/.keep
 *.apk
 /screenshots/
+*.keystore.password
