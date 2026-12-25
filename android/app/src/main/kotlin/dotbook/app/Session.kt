@@ -1,0 +1,188 @@
+package dotbook.app
+
+import android.app.Application
+import android.content.Context
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import dotbook.core.*
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.concurrent.Executors
+import kotlin.concurrent.thread
+
+enum class SyncState(val label: String) { synced("Synced"), syncing("Syncing"), offline("Offline"), signin("Sign in again"), refused("Sync problem") }
+class Notice(val text: String, val undo: Undo?)
+
+class App : Application() {
+    val session by lazy { Session(this) }
+    override fun onCreate() {
+        super.onCreate()
+        session.open()
+    }
+}
+val Context.session get() = (applicationContext as App).session
+
+/** Who is signed in, their journal, and what the screens watch. */
+class Session(private val context: Context, private val file: String = SqlDisk.FILE) {
+    private val prefs = context.getSharedPreferences("session", Context.MODE_PRIVATE)
+    private val main = Handler(Looper.getMainLooper())
+    private var version by mutableIntStateOf(0)
+    private var disk: SqlDisk? = null
+    private var syncer: Syncer? = null
+
+    /** null until the local copy has been read. */
+    var journal by mutableStateOf<Journal?>(null); private set
+    var signedIn by mutableStateOf(prefs.contains(TOKEN)); private set
+    var today by mutableStateOf(LocalDate.now().toString())
+    var state by mutableStateOf(SyncState.syncing); private set
+    var notice by mutableStateOf<Notice?>(null)
+    val address: String get() = prefs.getString(ADDRESS, "").orEmpty()
+    val http get() = Http(address, prefs.getString(TOKEN, "").orEmpty())
+
+    fun say(text: String, undo: Undo? = null) { notice = Notice(text, undo) }
+    fun dayOf(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+
+    private var opening: Thread? = null
+    fun open() {
+        if (!signedIn || journal != null || opening != null) return
+        opening = thread(name = "open") {
+            val j = load()
+            main.post { opening = null; use(j) }
+        }
+    }
+    /** The screens and the background work share one store, whichever asks first. */
+    @Volatile private var loaded: Journal? = null
+    @Synchronized private fun load(): Journal = loaded ?: run {
+        val d = SqlDisk(context, file).also { disk = it }
+        Journal(Store(Clock(prefs.getString(DEVICE, "new")!!), d)).also { loaded = it }
+    }
+    private fun use(j: Journal) {
+        if (journal != null || !signedIn) return
+        // Reading this number while drawing makes the drawing depend on it.
+        j.onRead = { version }
+        j.store.subscribe { mine ->
+            if (Looper.myLooper() == Looper.getMainLooper()) version++ else main.post { version++ }
+            if (mine) syncer?.nudge()
+        }
+        journal = j
+        if (visible) startSync()
+    }
+    /** For tests and previews. */
+    fun useForTest(j: Journal, today: String, state: SyncState = SyncState.synced) { signedIn = true; this.today = today; this.state = state; use(j) }
+
+    // ---- sync ----
+
+    private var visible = false
+    fun shown() {
+        visible = true
+        today = LocalDate.now().toString()
+        startSync()
+    }
+    fun hidden() {
+        visible = false
+        syncer?.stop()
+        syncer = null
+        SyncWork.soon(context, onlyIf = (journal?.store?.waiting ?: 0) > 0)
+    }
+    private fun startSync() {
+        val j = journal ?: return
+        if (syncer != null || address.isEmpty()) return
+        syncer = Syncer(j.store, http) { s -> main.post { state = s } }.also { it.start() }
+    }
+    fun syncNow() { syncer?.nudge() }
+
+    /** One exchange from the background. Returns false when it should be tried again. */
+    fun syncOnce(): Boolean {
+        if (!signedIn) return true
+        val store = (journal ?: load()).store
+        return try { exchange(store, http); true } catch (_: SignInNeeded) { true } catch (_: Exception) { false }
+    }
+
+    // ---- signing in and out ----
+
+    /** Runs off the main thread. */
+    fun signIn(address: String, password: String, device: String) {
+        val link = Http(address)
+        val s = link.signIn(password, device)
+        prefs.edit(commit = true) { putString(ADDRESS, link.base); putString(TOKEN, s.token); putString(DEVICE, s.device) }
+        main.post {
+            signedIn = true
+            state = SyncState.syncing
+            syncer?.stop()
+            syncer = null
+            if (journal == null) open() else startSync()
+            SyncWork.regularly(context)
+        }
+    }
+    fun signOut() {
+        val link = http
+        thread { runCatching { link.call("POST", "/api/logout", kotlinx.serialization.json.JsonObject(emptyMap())) } }
+        syncer?.stop()
+        syncer = null
+        SyncWork.stop(context)
+        prefs.edit(commit = true) { remove(TOKEN); remove(DEVICE) }
+        disk?.close()
+        context.deleteDatabase(file)
+        journal = null
+        loaded = null
+        signedIn = false
+    }
+
+    companion object {
+        private const val ADDRESS = "address"
+        private const val TOKEN = "token"
+        private const val DEVICE = "device"
+        val phoneName: String get() = Build.MODEL ?: "Android phone"
+    }
+}
+
+/** While the app is on screen: sends changes at once and hears about others within a second or so. */
+class Syncer(private val store: Store, private val link: Http, private val changed: (SyncState) -> Unit) {
+    private val pushes = Executors.newSingleThreadScheduledExecutor()
+    @Volatile private var stopped = false
+    @Volatile private var ok = false
+    private var fails = 0
+    private lateinit var listener: Thread
+
+    fun start() {
+        pushes.execute(::run)
+        listener = thread(name = "listen") {
+            while (!stopped) try {
+                if (!ok) { Thread.sleep(1000); continue }
+                val before = store.meta.cursor
+                if (link.wait(before) != before && !stopped) pushes.submit(::run).get()
+            } catch (_: InterruptedException) {
+                return@thread
+            } catch (_: Exception) {
+                ok = false
+                if (!stopped) nudge()
+            }
+        }
+    }
+    fun nudge() { if (!stopped) runCatching { pushes.schedule(::run, 200, java.util.concurrent.TimeUnit.MILLISECONDS) } }
+    fun stop() { stopped = true; listener.interrupt(); thread { link.letGo() }; pushes.shutdown() }
+
+    private fun run() {
+        if (stopped) return
+        try {
+            if (store.waiting > 0) changed(SyncState.syncing)
+            exchange(store, link)
+            fails = 0
+            ok = true
+            changed(SyncState.synced)
+        } catch (e: Exception) {
+            ok = false
+            if (stopped) return
+            changed(when (e) { is SignInNeeded -> SyncState.signin; is Refused -> SyncState.refused; else -> SyncState.offline })
+            val wait = minOf(60, 2 shl minOf(fails++, 5)).toLong()
+            runCatching { pushes.schedule(::run, wait, java.util.concurrent.TimeUnit.SECONDS) }
+        }
+    }
+}

@@ -359,7 +359,11 @@ func bullet(l line, link func(string) string) string {
 	if it.idea {
 		text = "💡 " + text
 	}
-	if it.date != "" {
+	if it.date != "" && it.log == "d/"+it.date && !it.by && l.marker == "" { // the page already says which day
+		if it.clock != "" {
+			text = it.clock + " " + text
+		}
+	} else if it.date != "" {
 		when := "[[" + it.date + "]]"
 		if it.clock != "" {
 			when += " " + it.clock

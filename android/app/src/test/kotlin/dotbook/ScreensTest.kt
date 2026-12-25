@@ -1,0 +1,118 @@
+package dotbook
+
+import android.app.Application
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import dotbook.app.Session
+import dotbook.core.*
+import dotbook.ui.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = Application::class, sdk = [36], qualifiers = "w411dp-h891dp-420dpi")
+class ScreensTest(private val mode: String) {
+    companion object {
+        @JvmStatic @ParameterizedRobolectricTestRunner.Parameters(name = "{0}") fun modes() = listOf("light", "dark")
+    }
+
+    @get:Rule val rule = createComposeRule()
+    private lateinit var session: Session
+    private lateinit var journal: Journal
+
+    private fun show(route: Route = Route.Day(null)) {
+        journal = Journal(Store(Clock("test"), MemoryDisk())).also(Demo::fill)
+        session = Session(RuntimeEnvironment.getApplication()).also { it.useForTest(journal, Demo.TODAY) }
+        rule.setContent { DotbookTheme(mode == "dark") { Box(Modifier.fillMaxSize().paper()) { Shell(session, journal, route) } } }
+    }
+    private fun shot(name: String) { rule.waitForIdle(); captureScreenRoboImage("../../screenshots/android-$mode-$name.png") }
+
+    @Test fun today() { show(); shot("today") }
+    @Test fun month() { show(Route.Month(null)); shot("month"); rule.onNodeWithText("Add a habit").performScrollTo(); shot("habits") }
+    @Test fun future() { show(Route.Future); shot("future") }
+    @Test fun collections() { show(Route.Topics); shot("collections") }
+    @Test fun collection() { show(Route.Topic("kitchen")); shot("collection") }
+    @Test fun reviews() { show(Route.Reviews); shot("reviews") }
+    @Test fun week() { show(Route.Review("w:2027-03-01")); shot("week") }
+    @Test fun settings() { show(Route.Settings); shot("settings") }
+
+    @Test fun bullet() {
+        show()
+        rule.onNodeWithText("Call the plumber about the sink").performClick()
+        rule.onNodeWithText("Move from Today").assertExists()
+        shot("bullet")
+    }
+
+    @Test fun captureTaskEventNote() {
+        show()
+        for ((text, pen) in listOf("Order the paint" to "Task", "Neighbors came by" to "Event", "Paint is NCS 2050" to "Note")) {
+            rule.onNodeWithContentDescription("New bullet").performTextInput(text)
+            rule.onNodeWithText(pen).performClick()
+        }
+        assertEquals(listOf(Kind.task, Kind.event, Kind.note), journal.page("d/${Demo.TODAY}").takeLast(3).map { it.item.kind })
+        rule.onNodeWithText("Paint is NCS 2050").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun captureWithADate() {
+        show()
+        rule.onNodeWithContentDescription("New bullet").performTextInput("Dentist April 14 3pm")
+        rule.onNodeWithText("Goes to Future log, April 2027", substring = true).assertIsDisplayed()
+        shot("capture")
+        rule.onNodeWithText("Event").performClick()
+        val saved = journal.items().single { it.text == "Dentist" }
+        assertEquals("f/2027-04", saved.log)
+        assertEquals(Sign.scheduled, journal.page("d/${Demo.TODAY}").last().sign)
+        rule.onNodeWithText("Undo").performClick()
+        assertTrue(journal.items().none { it.text == "Dentist" })
+    }
+
+    @Test fun keepADateOnToday() {
+        show()
+        rule.onNodeWithContentDescription("New bullet").performTextInput("Plan the April 14 party")
+        rule.onNodeWithText("· change", substring = true).performClick()
+        rule.onNodeWithText("Stays on Today", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Not a date").performClick()
+        rule.onNodeWithText("Task").performClick()
+        assertEquals("d/${Demo.TODAY}", journal.items().single { it.text == "Plan the April 14 party" }.log)
+    }
+
+    @Test fun migrateADay() {
+        show()
+        rule.onNodeWithText("Migrate").performClick()
+        rule.onNodeWithText("Moved 3 times. Still worth writing down again?").assertIsDisplayed()
+        shot("migrate")
+        rule.onNodeWithText("March tasks").performClick()
+        rule.onNodeWithText("Send Dana the agenda").assertIsDisplayed()
+        rule.onNodeWithText("Drop").performClick()
+        rule.onNodeWithText("Earlier days are settled. 2 decisions made.").assertIsDisplayed()
+        rule.onNodeWithText("Undo").performClick()
+        rule.onNodeWithText("Send Dana the agenda").assertIsDisplayed()
+        assertEquals("m/2027-03", journal.items().single { it.text == "Compare boiler quotes" }.log)
+    }
+
+    @Test fun finishAndTick() {
+        show()
+        rule.onNodeWithContentDescription("Done: Call the plumber about the sink").performClick()
+        assertNotNull(journal.item("plumber")?.done)
+        assertTrue(journal.ticked("h1", Demo.TODAY))
+        rule.onNodeWithText("Read").performScrollTo().performClick()
+        assertFalse(journal.ticked("h1", Demo.TODAY))
+    }
+
+    @Test fun signIn() {
+        session = Session(RuntimeEnvironment.getApplication())
+        rule.setContent { DotbookTheme(mode == "dark") { Box(Modifier.fillMaxSize().paper()) { SignIn(session) } } }
+        shot("signin")
+    }
+}

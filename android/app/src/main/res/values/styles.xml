@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- From design/tokens.json: page, sheet, ink, ink2, pen -->
+    <color name="page">#F6F7F9</color>
+    <color name="sheet">#FFFFFF</color>
+    <color name="ink2">#566074</color>
+    <color name="pen">#2B4ACB</color>
+    <color name="icon_dot">#8FA1EA</color>
+
+    <style name="Dotbook" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:colorAccent">@color/pen</item>
+    </style>
+    <style name="Dotbook.Capture">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:windowIsFloating">false</item>
+    </style>
+</resources>

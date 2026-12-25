@@ -1,0 +1,81 @@
+package dotbook
+
+import android.app.Application
+import android.os.Looper
+import dotbook.app.Session
+import dotbook.app.SqlDisk
+import dotbook.app.SyncState
+import dotbook.core.*
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.File
+import java.net.URI
+
+/** The app's own database and sign-in, against the real server. */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [36])
+class PhoneTest {
+    private val address = "http://127.0.0.1:18451"
+    private val app get() = RuntimeEnvironment.getApplication()
+    private lateinit var server: Process
+    private val dir = kotlin.io.path.createTempDirectory("dotbook").toFile()
+
+    @Before fun start() {
+        val bin = File("../../build/dotbook")
+        check(bin.exists()) { "build the server first: (cd server && go build -o ../build/dotbook .)" }
+        server = ProcessBuilder(bin.path).apply {
+            environment() += mapOf("DOTBOOK_DATA" to dir.path, "DOTBOOK_PASSWORD" to "a long password", "DOTBOOK_ADDR" to "127.0.0.1:18451")
+            redirectErrorStream(true).redirectOutput(File(dir, "log"))
+        }.start()
+        until("server") { runCatching { URI("$address/healthz").toURL().readText() }.isSuccess }
+        androidx.work.WorkManager.initialize(app, androidx.work.Configuration.Builder().build())
+    }
+    @After fun stop() { server.destroy(); server.waitFor(); dir.deleteRecursively() }
+
+    private fun until(what: String, ok: () -> Boolean) {
+        repeat(200) { shadowOf(Looper.getMainLooper()).idle(); if (ok()) return; Thread.sleep(30) }
+        fail("still waiting for $what")
+    }
+
+    @Test fun databaseKeepsEverything() {
+        val first = Journal(Store(Clock("one"), SqlDisk(app, "a.db"))).also(Demo::fill)
+        val again = Journal(Store(Clock("one"), SqlDisk(app, "a.db")))
+        assertEquals(first.items().toSet(), again.items().toSet())
+        assertEquals(first.store.waiting, again.store.waiting)
+        assertTrue(again.store.clock.next() > first.store.clock.next().take(9))
+    }
+
+    @Test fun signInLogOfflineAndCatchUp() {
+        val phone = Session(app)
+        phone.shown()
+        phone.signIn(address, "a long password", "Test phone")
+        until("the journal") { phone.journal != null && phone.state == SyncState.synced }
+        val page = "d/" + phone.today
+        phone.journal!!.add(Captured("From the phone"), Kind.task, page, phone.today)
+        until("the push") { phone.journal!!.store.waiting == 0 }
+
+        val laptop = Http(address, Http(address).signIn("a long password", "Laptop").token)
+        val other = Journal(Store(Clock("laptop"), MemoryDisk()))
+        exchange(other.store, laptop)
+        assertEquals(listOf("From the phone"), other.items().map { it.text })
+        other.setDone(other.items()[0].id, true)
+        exchange(other.store, laptop)
+        until("the news from the laptop") { phone.journal!!.items()[0].done != null }
+
+        phone.hidden()
+        phone.journal!!.add(Captured("Written with the app closed to the network"), Kind.note, page, phone.today)
+        assertEquals(1, phone.journal!!.store.waiting)
+        assertTrue(phone.syncOnce()) // what the background job does
+        exchange(other.store, laptop)
+        assertEquals(2, other.items().size)
+        phone.signOut()
+        until("sign-out") { !phone.signedIn && phone.journal == null }
+    }
+}

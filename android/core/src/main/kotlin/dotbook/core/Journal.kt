@@ -25,13 +25,17 @@ private val byOrder = compareBy<Item>({ it.order }, { it.id })
 private val byDate = compareBy<Item>({ it.date ?: "z" }, { it.time ?: "" }, { it.order }, { it.id })
 
 class Journal(val store: Store, private val now: () -> Long = System::currentTimeMillis) {
+    /** Called on every read, so that whatever is drawing knows to draw again when the journal changes. */
+    @Volatile var onRead: () -> Unit = {}
     @Volatile private var cache: List<Item>? = null
     init { store.subscribe { cache = null } }
 
     // ---- reading ----
 
     private fun <T> all(type: String, fn: (Rec) -> T): List<T> =
-        store.read { recs -> recs.values.filter { it.type == type && !it.f["deleted"]?.v.truthy }.map(fn) }
+        read { recs -> recs.values.filter { it.type == type && !it.f["deleted"]?.v.truthy }.map(fn) }
+    private fun <T> read(fn: (Map<String, Rec>) -> T): T { onRead(); return store.read(fn) }
+    private fun get(id: String, field: String) = read { it[id]?.f?.get(field)?.v }
     private fun Rec.s(k: String) = f[k]?.v.string
     private fun Rec.b(k: String) = f[k]?.v.truthy
     private fun Rec.n(k: String) = f[k]?.v.number
@@ -41,8 +45,8 @@ class Journal(val store: Store, private val now: () -> Long = System::currentTim
         r.s("date").ifEmpty { null }, r.s("time").ifEmpty { null }, r.b("by"), r.s("parent").ifEmpty { null },
         r.n("done").toLong().takeIf { it != 0L }, r.b("dropped"), r.b("star"), r.b("idea"), r.n("created").toLong(),
     )
-    fun items(): List<Item> = cache ?: all("item", ::toItem).also { cache = it }
-    fun item(id: String): Item? = store.read { it[id] }?.takeIf { it.type == "item" && !it.b("deleted") }?.let(::toItem)
+    fun items(): List<Item> { onRead(); return cache ?: all("item", ::toItem).also { cache = it } }
+    fun item(id: String): Item? = read { it[id] }?.takeIf { it.type == "item" && !it.b("deleted") }?.let(::toItem)
 
     private class Mark(val item: String, val log: String, val order: Double, val to: String)
     private fun marks() = all("mark") { Mark(it.s("item"), it.s("log"), it.n("order"), it.s("to")) }
@@ -106,14 +110,14 @@ class Journal(val store: Store, private val now: () -> Long = System::currentTim
     fun collection(id: String) = all("collection", ::toCollection).find { it.id == id }
     fun habits() = all("habit") { Habit(it.id, it.s("name"), it.n("goal").toInt().takeIf { g -> g > 0 } ?: 7, it.n("order"), it.b("archived")) }
         .filter { !it.archived }.sortedWith(compareBy({ it.order }, { it.id }))
-    fun ticked(habit: String, day: String) = store.get("tick:$habit:$day", "on").truthy
+    fun ticked(habit: String, day: String) = get("tick:$habit:$day", "on").truthy
     fun ticks(habit: String, days: List<String>) = days.count { ticked(habit, it) }
     fun conflicts(item: String? = null) = all("conflict") { r ->
         Conflict(r.id, r.s("item"), r.s("field"), r.s("value")).takeIf { !r.b("resolved") && (item == null || it.item == item) }
-    }.filterNotNull().filter { store.type(it.item) != null && !store.get(it.item, "deleted").truthy }
-    fun review(id: String) = ReviewState((1..4).map { store.get(id, "a$it").string }, store.get(id, "done").number.toLong().takeIf { it != 0L })
+    }.filterNotNull().filter { store.type(it.item) != null && !get(it.item, "deleted").truthy }
+    fun review(id: String) = ReviewState((1..4).map { get(id, "a$it").string }, get(id, "done").number.toLong().takeIf { it != 0L })
     fun reviews() = all("review") { it.id to it.n("done").toLong().takeIf { d -> d != 0L } }.sortedByDescending { it.first.drop(2) }
-    val firstWeekday: Int get() = store.get("settings", "weekStart")?.number?.toInt() ?: 1
+    val firstWeekday: Int get() = get("settings", "weekStart")?.number?.toInt() ?: 1
 
     /** The one thing worth a nudge now, most basic first. */
     fun nudge(today: String): Nudge? {

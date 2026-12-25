@@ -1,0 +1,277 @@
+package dotbook.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import dotbook.app.BuildConfig
+import dotbook.app.Session
+import dotbook.app.SyncState
+import dotbook.core.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+
+sealed class Route(val name: String) {
+    /** null is always today, also after midnight. */
+    data class Day(val day: String?) : Route("day/" + day.orEmpty())
+    data class Month(val month: String?) : Route("month/" + month.orEmpty())
+    data object Future : Route("future/")
+    data object Topics : Route("topics/")
+    data class Topic(val id: String) : Route("topic/$id")
+    data object Reviews : Route("reviews/")
+    data class Review(val id: String) : Route("review/$id")
+    data class Migrate(val month: Boolean) : Route("migrate/" + if (month) "month" else "")
+    data object Settings : Route("settings/")
+
+    companion object {
+        fun parse(s: String): Route = s.substringAfter('/').let { arg ->
+            when (s.substringBefore('/')) {
+                "month" -> Month(arg.ifEmpty { null }); "future" -> Future; "topics" -> Topics; "topic" -> Topic(arg); "reviews" -> Reviews
+                "review" -> Review(arg); "migrate" -> Migrate(arg == "month"); "settings" -> Settings; else -> Day(arg.ifEmpty { null })
+            }
+        }
+    }
+}
+
+private class Tab(val name: String, val icon: String, val route: Route, val owns: (Route) -> Boolean)
+private val TABS = listOf(
+    Tab("Today", Icons.today, Route.Day(null)) { it is Route.Day },
+    Tab("Month", Icons.month, Route.Month(null)) { it is Route.Month },
+    Tab("Future", Icons.future, Route.Future) { it == Route.Future },
+    Tab("Collections", Icons.collections, Route.Topics) { it == Route.Topics || it is Route.Topic },
+    Tab("Review", Icons.review, Route.Reviews) { it == Route.Reviews || it is Route.Review || it is Route.Migrate },
+)
+
+@Composable
+fun Root(session: Session) = DotbookTheme {
+    Box(Modifier.fillMaxSize().paper()) {
+        val journal = session.journal
+        if (!session.signedIn) Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(Space.l, 64.dp)) { SignIn(session) }
+        else if (journal != null) Shell(session, journal)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Shell(session: Session, journal: Journal, start: Route = Route.Day(null)) {
+    val stack = rememberSaveable(saver = Saver({ s -> ArrayList(s.map { it.name }) }, { l: ArrayList<String> -> l.map(Route::parse).toMutableStateList() })) { mutableStateListOf(start) }
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    var signing by remember { mutableStateOf(false) }
+    val route = stack.last()
+    val nav = remember {
+        Nav({ to ->
+            // A tab, or the next day or month, replaces what is there. Anything else can be backed out of.
+            val here = stack.last()
+            val sideways = (to is Route.Day && here is Route.Day) || (to is Route.Month && here is Route.Month)
+            if (TABS.any { it.route == to }) { stack.clear(); if (to != Route.Day(null)) stack += Route.Day(null) }
+            else if (sideways && stack.size > 1) stack.removeAt(stack.lastIndex)
+            if (stack.lastOrNull() != to) stack += to
+        }, { opened = it })
+    }
+    BackHandler(stack.size > 1) { stack.removeAt(stack.lastIndex) }
+
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
+        SyncLine(session) { if (session.state == SyncState.signin) signing = true else nav.go(Route.Settings) }
+        Box(Modifier.weight(1f)) {
+            key(route) {
+                when (route) {
+                    is Route.Day -> DayPage(session, journal, route.day ?: session.today, nav)
+                    is Route.Month -> MonthPage(session, journal, route.month ?: monthOf(session.today), nav)
+                    Route.Future -> FuturePage(session, journal, nav)
+                    Route.Topics -> CollectionsPage(session, journal, nav)
+                    is Route.Topic -> TopicPage(session, journal, route.id, nav)
+                    Route.Reviews -> ReviewHome(session, journal, nav)
+                    is Route.Review -> ReviewPage(session, journal, route.id, nav)
+                    is Route.Migrate -> MigratePage(session, journal, route.month, nav)
+                    Route.Settings -> SettingsPage(session, journal)
+                }
+            }
+            NoticeBar(session, Modifier.align(Alignment.BottomCenter))
+        }
+        // The keyboard needs the room more than the tabs do.
+        if (WindowInsets.isImeVisible) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime)) else Tabs(route, nav)
+    }
+    opened?.let { ItemSheet(session, journal, it) { opened = null } }
+    if (signing) Sheet({ signing = false }) { SignIn(session, again = true) { signing = false } }
+}
+
+@Composable
+private fun Tabs(route: Route, nav: Nav) {
+    val p = palette
+    Column(Modifier.background(p.sheet).windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
+        Row(Modifier.fillMaxWidth().height(60.dp)) {
+            for (t in TABS) {
+                val on = t.owns(route)
+                Column(Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Tab) { nav.go(t.route) }.semantics(mergeDescendants = true) { selected = on }, Arrangement.Center, Alignment.CenterHorizontally) {
+                    PathIcon(t.icon, color = if (on) p.pen else p.ink2)
+                    Text(t.name, color = if (on) p.pen else p.ink2, maxLines = 1, softWrap = false, style = if (on) Type.small.copy(fontWeight = Type.title.fontWeight) else Type.small)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SyncLine(session: Session, onClick: () -> Unit) {
+    val p = palette
+    val bad = session.state == SyncState.signin || session.state == SyncState.refused
+    val ink = if (bad) p.red else p.ink2
+    Row(Modifier.fillMaxWidth().padding(horizontal = Space.m), Arrangement.End) {
+        Row(Modifier.clip(RoundedCornerShape(Radius.control)).clickable(role = Role.Button, onClickLabel = "Settings", onClick = onClick).heightIn(min = 32.dp).padding(horizontal = Space.s), Arrangement.spacedBy(Space.s), Alignment.CenterVertically) {
+            Box(Modifier.size(9.dp).border(2.dp, ink, CircleShape).background(if (session.state == SyncState.synced) ink else ink.copy(alpha = 0f), CircleShape))
+            Quiet(session.state.label, color = ink)
+        }
+    }
+}
+
+@Composable
+fun NoticeBar(session: Session, modifier: Modifier = Modifier) {
+    val n = session.notice ?: return
+    val p = palette
+    LaunchedEffect(n) { delay(if (n.undo != null) 7000 else 4000); if (session.notice === n) session.notice = null }
+    Row(
+        modifier.padding(Space.m).padding(bottom = 120.dp).clip(RoundedCornerShape(Radius.control)).background(p.ink).heightIn(min = 48.dp).padding(horizontal = Space.l).semantics { liveRegion = LiveRegionMode.Polite },
+        Arrangement.spacedBy(Space.l), Alignment.CenterVertically,
+    ) {
+        Text(n.text, Modifier.weight(1f, fill = false), color = p.page, style = Type.body)
+        n.undo?.let { undo -> Text("Undo", Modifier.clickable(role = Role.Button) { undo(); session.notice = null }.padding(vertical = Space.m), color = p.page, style = Type.strong) }
+    }
+}
+
+/** Only the capture bar, above the keyboard. */
+@Composable
+fun QuickCapture(session: Session, start: String, onDone: () -> Unit) = DotbookTheme {
+    val journal = session.journal
+    Box(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClickLabel = "Close", onClick = onDone).safeDrawingPadding(), Alignment.BottomCenter) {
+        if (journal != null) Box(Modifier.padding(Space.s).widthIn(max = Size.column).clip(RoundedCornerShape(Radius.sheet)).background(palette.sheet).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}.padding(Space.m)) {
+            CaptureBar(session, journal, "d/" + session.today, start, focus = true, onDone = onDone)
+        }
+    }
+}
+
+@Composable
+fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
+    var address by rememberSaveable { mutableStateOf(session.address) }
+    var password by remember { mutableStateOf("") }
+    var device by rememberSaveable { mutableStateOf(Session.phoneName) }
+    var problem by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun go() {
+        if (address.isBlank() || password.isEmpty() || busy) return
+        busy = true
+        problem = ""
+        scope.launch {
+            problem = withContext(Dispatchers.IO) {
+                try { session.signIn(address, password, device); "" }
+                catch (_: SignInNeeded) { "That password is not right." }
+                catch (_: TooManyTries) { "Too many tries. Wait half a minute, then try again." }
+                catch (e: java.net.UnknownHostException) { "No server was found at that address." }
+                catch (e: javax.net.ssl.SSLException) { "The server's certificate could not be checked." }
+                catch (e: Exception) { e.message ?: "The server did not answer." }
+            }
+            busy = false
+            if (problem.isEmpty()) onDone()
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+        Text(if (again) "Sign in again" else "Dotbook", style = if (again) Type.title else Type.display)
+        if (!again) Text("Your journal lives on your own server. Enter its address to connect this phone.", style = Type.body)
+        Column {
+            Text("Server address", Modifier.padding(bottom = Space.xs), style = Type.body)
+            Field(address, { address = it }, "Server address", hint = "journal.example.com", options = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Next))
+            if (address.trim().startsWith("http://", ignoreCase = true)) Quiet("Without https, others on the network could read your journal and password.", Modifier.padding(top = Space.xs), palette.red)
+        }
+        Column {
+            Text("Password", Modifier.padding(bottom = Space.xs), style = Type.body)
+            Field(password, { password = it }, "Password", Modifier.semantics { contentType = androidx.compose.ui.autofill.ContentType.Password }, secret = true,
+                options = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go), actions = androidx.compose.foundation.text.KeyboardActions(onGo = { go() }))
+        }
+        Column {
+            Text("Name this device", Modifier.padding(bottom = Space.xs), style = Type.body)
+            Field(device, { device = it.take(60) }, "Name this device")
+        }
+        if (problem.isNotEmpty()) Text(problem, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, color = palette.red, style = Type.body)
+        Btn(if (busy) "Signing in" else "Sign in", Modifier.fillMaxWidth(), primary = true, enabled = !busy, onClick = ::go)
+    }
+}
+
+private val SYNC_TEXT = mapOf(
+    SyncState.synced to "Everything is on the server.", SyncState.syncing to "Syncing now.",
+    SyncState.offline to "The server is out of reach. Changes are saved here and will be sent.",
+    SyncState.signin to "This device needs to sign in again. Changes are saved here.",
+    SyncState.refused to "The server refused a change. Update the server, then try again.",
+)
+private class DeviceRow(val id: String, val name: String, val seen: Long)
+
+@Composable
+fun SettingsPage(session: Session, journal: Journal) {
+    val scope = rememberCoroutineScope()
+    var devices by remember { mutableStateOf<List<DeviceRow>?>(null) }
+    var me by remember { mutableStateOf("") }
+    var server by remember { mutableStateOf("") }
+    var leaving by remember { mutableStateOf(false) }
+    suspend fun load() = withContext(Dispatchers.IO) {
+        runCatching {
+            val o = session.http.call("GET", "/api/devices")
+            val v = session.http.call("GET", "/api/me").text("version")
+            withContext(Dispatchers.Main) {
+                me = o.text("this")
+                devices = o["devices"]!!.jsonArray.map { it.jsonObject }.map { DeviceRow(it.text("id"), it.text("name"), it["seen"]!!.jsonPrimitive.long) }
+                server = v
+            }
+        }
+    }
+    LaunchedEffect(session.state) { load() }
+    val waiting = journal.store.waiting
+    fun changes(verb: Pair<String, String>) = if (waiting == 1) "1 change ${verb.first}" else "$waiting changes ${verb.second}"
+    PageFrame(session, journal) {
+        Title("Settings")
+        Text("Sync", style = Type.title)
+        Text(SYNC_TEXT[session.state]!! + if (waiting > 0) " ${changes("waiting" to "waiting")}." else "", Modifier.padding(vertical = Space.s), style = Type.body)
+        Btn("Sync now") { session.syncNow() }
+        Heading("Week starts on")
+        Choice(journal.firstWeekday, listOf(Triple(1, "Monday", null), Triple(0, "Sunday", null))) { journal.setFirstWeekday(it) }
+        Heading("Devices")
+        if (devices == null) Quiet("Shown when the server is in reach.")
+        for (d in devices.orEmpty()) Row(Modifier.padding(vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text(d.name, style = Type.body); Quiet(if (d.id == me) "This device" else "Last seen " + dayLabel(session.dayOf(d.seen), session.today)) }
+            if (d.id != me) Btn("Sign out") {
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) { runCatching { session.http.call("DELETE", "/api/devices/${d.id}") }.isSuccess }
+                    session.say(if (ok) "${d.name} was signed out" else "That did not work. Try again when you are online.")
+                    load()
+                }
+            }
+        }
+        Heading("This phone")
+        Quiet(session.address, Modifier.padding(bottom = Space.s))
+        Btn("Sign out", danger = true) { leaving = true }
+        Quiet("App ${BuildConfig.VERSION_NAME}" + if (server.isNotEmpty()) ", server $server" else "", Modifier.padding(top = Space.l))
+    }
+    if (leaving) Sheet({ leaving = false }) {
+        Text("Sign out of this phone?", style = Type.title)
+        Text(if (waiting > 0) "${changes("has" to "have")} not reached the server and will be lost." else "The copy on this phone is erased. The server keeps everything.", Modifier.padding(vertical = Space.m), style = Type.body)
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.s, Alignment.End)) { Btn("Cancel") { leaving = false }; Btn("Sign out", danger = true) { session.signOut() } }
+    }
+}

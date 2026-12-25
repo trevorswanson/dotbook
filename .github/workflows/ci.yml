@@ -40,6 +40,8 @@ jobs:
 
   android:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # for the screenshots branch
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -54,6 +56,15 @@ jobs:
       - run: cd server && go build -o ../build/dotbook .
       - run: ./gradlew :core:test :app:testDebugUnitTest :app:lintRelease :app:assembleRelease --console=plain
         working-directory: android
+      - if: always() && github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          cp -r android/app/build/test-results/testDebugUnitTest screenshots/ || true
+          cp android/app/build/reports/lint-results-release.txt screenshots/ || true
+          cd screenshots
+          git init -q -b screenshots-android
+          git add .
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Screenshots of $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" screenshots-android
 
   browser:
     runs-on: ubuntu-latest
