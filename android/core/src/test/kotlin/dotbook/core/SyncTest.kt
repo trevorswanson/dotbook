@@ -1,0 +1,171 @@
+package dotbook.core
+
+import org.junit.AfterClass
+import org.junit.Assert.*
+import org.junit.BeforeClass
+import org.junit.Test
+import java.io.File
+import java.net.URI
+import kotlin.concurrent.thread
+
+/** Two phones against the real server. */
+class SyncTest {
+    companion object {
+        private const val ADDRESS = "http://127.0.0.1:18441"
+        private const val PASS = "a long password"
+        private lateinit var server: Process
+        private val dir = createTempDir()
+
+        @Suppress("DEPRECATION") private fun createTempDir() = kotlin.io.createTempDir("dotbook")
+
+        @BeforeClass @JvmStatic fun start() {
+            val bin = File(System.getProperty("repo"), "build/dotbook")
+            check(bin.exists()) { "build the server first: (cd server && go build -o ../build/dotbook .)" }
+            server = ProcessBuilder(bin.path).apply {
+                environment() += mapOf("DOTBOOK_DATA" to dir.path, "DOTBOOK_PASSWORD" to PASS, "DOTBOOK_ADDR" to "127.0.0.1:18441")
+                redirectErrorStream(true).redirectOutput(File(dir, "log"))
+            }.start()
+            repeat(100) {
+                if (runCatching { URI("$ADDRESS/healthz").toURL().readText() }.isSuccess) return
+                Thread.sleep(50)
+            }
+            error("server did not start")
+        }
+        @AfterClass @JvmStatic fun stop() { server.destroy(); server.waitFor(); dir.deleteRecursively() }
+    }
+
+    private val today = "2026-12-25"
+    private val page = "d/$today"
+
+    private inner class Phone(name: String, val wall: () -> Long = System::currentTimeMillis) {
+        val signedIn = Http(ADDRESS).signIn(PASS, name)
+        val link = Http(ADDRESS, signedIn.token)
+        val disk = MemoryDisk()
+        var journal = open()
+        fun open() = Journal(Store(Clock(signedIn.device, wall), disk), wall).also { journal = it }
+        val store get() = journal.store
+        fun sync() = exchange(store, link, wall)
+        fun log(text: String, kind: Kind = Kind.task) = journal.add(capture(text, today), kind, page, today).id
+        fun texts(log: String = page) = journal.page(log).map { (when (it.sign) { Sign.migrated -> "> "; Sign.scheduled -> "< "; null -> "" }) + it.item.text }
+    }
+    private fun pair(test: (a: Phone, b: Phone, both: () -> Unit) -> Unit) {
+        val a = Phone("A")
+        val b = Phone("B")
+        test(a, b) { a.sync(); b.sync(); a.sync() }
+    }
+    private fun dump(p: Phone) = p.store.read { r -> r.toSortedMap().mapValues { it.value.f.toSortedMap().toString() } }
+
+    @Test fun finishedHereMovedThere() = pair { a, b, both ->
+        val id = a.log("Water the ficus")
+        both()
+        a.journal.setDone(id, true)
+        b.journal.move(id, "d/2026-12-26")
+        both()
+        for (p in listOf(a, b)) {
+            assertEquals("d/2026-12-26", p.journal.item(id)?.log)
+            assertNotNull(p.journal.item(id)?.done)
+            assertEquals(1, p.journal.items().count { it.text == "Water the ficus" })
+            assertTrue("> Water the ficus" in p.texts())
+        }
+        assertEquals(dump(a), dump(b))
+    }
+
+    @Test fun rewordedOnBoth() = pair { a, b, both ->
+        val id = a.log("Call plumber")
+        both()
+        a.journal.change(id, "text" to "Call plumber re boiler")
+        Thread.sleep(5)
+        b.journal.change(id, "text" to "Email plumber")
+        both()
+        for (p in listOf(a, b)) {
+            assertEquals("Email plumber", p.journal.item(id)?.text)
+            assertEquals(listOf("Call plumber re boiler"), p.journal.conflicts(id).map { it.value })
+        }
+        b.journal.settle(b.journal.conflicts(id)[0], true)
+        both()
+        assertEquals("Call plumber re boiler", a.journal.item(id)?.text)
+        assertTrue(a.journal.conflicts(id).isEmpty())
+    }
+
+    @Test fun futureDatesLeaveAMark() = pair { a, b, both ->
+        a.log("Dentist Jan 14 3pm", Kind.event)
+        both()
+        assertTrue("Dentist" in b.texts("f/2027-01"))
+        assertTrue("< Dentist" in b.texts())
+    }
+
+    @Test fun lostReplyThenRestart() = pair { a, b, _ ->
+        val id = a.log("Sent but not confirmed")
+        a.link.sync(a.store.meta, a.store.outgoing(500))
+        a.open()
+        assertTrue(a.store.waiting > 0)
+        b.sync()
+        b.journal.change(id, "text" to "Edited after")
+        b.sync()
+        a.sync()
+        assertEquals("Edited after", a.journal.item(id)?.text)
+        assertTrue(a.journal.conflicts(id).isEmpty())
+        assertEquals(0, a.store.waiting)
+    }
+
+    @Test fun clockAYearAhead() {
+        val fast = Phone("Fast") { System.currentTimeMillis() + 365 * 86400_000L }
+        val b = Phone("B")
+        val id = fast.log("Written in the future")
+        fast.sync()
+        b.sync()
+        assertNotNull(b.journal.item(id))
+        Thread.sleep(30)
+        b.journal.change(id, "text" to "Edited in the present")
+        b.sync()
+        fast.sync()
+        assertEquals("Edited in the present", fast.journal.item(id)?.text)
+    }
+
+    @Test fun manyThreadsAtOnce() = pair { a, b, both ->
+        val writers = (1..4).map { t -> thread { repeat(60) { a.log("T$t-$it") } } }
+        repeat(20) { a.sync() }
+        writers.forEach { it.join() }
+        both()
+        assertEquals(240, b.journal.items().count { it.text.matches(Regex("T\\d-\\d+")) })
+    }
+
+    @Test fun waitWakesUp() = pair { a, b, both ->
+        both()
+        var woke = 0L
+        val t = thread { woke = b.link.wait(b.store.meta.cursor) }
+        Thread.sleep(100)
+        a.log("Wake up")
+        a.sync()
+        t.join(3000)
+        assertTrue(woke > b.store.meta.cursor)
+    }
+
+    @Test fun wrongPasswordAndWrongAddress() {
+        assertThrows(SignInNeeded::class.java) { Http(ADDRESS).signIn("nope", "X") }
+        assertThrows(java.io.IOException::class.java) { Http("http://127.0.0.1:1").signIn(PASS, "X") }
+        assertEquals("https://journal.example.com", Http.cleanAddress(" journal.example.com/ "))
+    }
+
+    @Test fun migrationAndReviews() {
+        val p = Phone("Solo")
+        val j = Journal(Store(Clock("solo"), MemoryDisk()))
+        assertNull(j.nudge(today))
+        val old = j.add(Captured("Old"), Kind.task, "d/2026-12-22", "2026-12-22").id
+        val kid = j.add(Captured("Part of it"), Kind.note, "d/2026-12-22", "2026-12-22", parent = old).id
+        assertEquals(Nudge(Nudge.What.day, 1), j.nudge(today))
+        assertEquals(listOf("Part of it"), j.page("d/2026-12-22")[0].children.map { it.item.text })
+        val undo = j.move(old, page)
+        assertEquals(page, j.item(kid)?.log)
+        assertEquals(1, j.timesMoved(old))
+        undo()
+        assertEquals("d/2026-12-22", j.item(old)?.log)
+        assertEquals(0, j.timesMoved(old))
+        j.schedule(old, "2027-01-03", today)
+        assertEquals("f/2027-01", j.item(old)?.log)
+        assertEquals(1, j.waitingFor("2027-01").size) // the note goes with its task
+        assertEquals("Old", j.alsoToday("2027-01-03").single().text)
+        assertEquals(Nudge.What.week, j.nudge("2026-12-29")?.kind ?: Nudge.What.week)
+        p.link.letGo()
+    }
+}

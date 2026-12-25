@@ -40,6 +40,8 @@ jobs:
 
   browser:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # for the screenshots branch
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -61,3 +63,12 @@ jobs:
           path: |
             e2e/shots
             e2e/results
+
+      # The latest pictures of every page, on a branch of their own without history.
+      - if: always() && github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          cd e2e/shots
+          git init -q -b screenshots
+          git add .
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Screenshots of $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" screenshots
