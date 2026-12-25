@@ -1,0 +1,224 @@
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"math/rand"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+	"time"
+)
+
+var base = time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
+
+func open(t *testing.T, dir string) *Store {
+	t.Helper()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.now = func() time.Time { return base }
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+func at(sec int, node string) string { return MakeStamp(base.UnixMilli()-3600_000+int64(sec)*1000, 0, node) }
+
+func set(id, field string, v any, ts, on string) Change {
+	raw, _ := json.Marshal(v)
+	return Change{ID: id, Type: "item", Fields: map[string]FieldChange{field: {V: raw, TS: ts, Base: on}}}
+}
+
+func push(t *testing.T, s *Store, ch ...Change) {
+	t.Helper()
+	if err := s.Push(ch); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func byType(t *testing.T, s *Store, typ string) []Record {
+	t.Helper()
+	all, err := s.All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []Record
+	for _, r := range all {
+		if r.Type == typ {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func value(r Record, f string) string { return string(r.Fields[f].V) }
+
+func TestDifferentFieldsBothSurvive(t *testing.T) {
+	s := open(t, t.TempDir())
+	push(t, s, set("a", "text", "Call plumber", at(1, "phone"), ""))
+	push(t, s, set("a", "log", "d/2026-12-26", at(5, "laptop"), ""))
+	push(t, s, set("a", "done", true, at(3, "phone"), ""))
+	it := byType(t, s, "item")[0]
+	if value(it, "log") != `"d/2026-12-26"` || value(it, "done") != "true" {
+		t.Fatalf("lost a change: %v", it.Fields)
+	}
+}
+
+func TestSameTextKeepsTheLosingWording(t *testing.T) {
+	first := set("a", "text", "Call plumber", at(1, "phone"), "")
+	phone := set("a", "text", "Call plumber re boiler", at(10, "phone"), at(1, "phone"))
+	laptop := set("a", "text", "Email plumber", at(20, "laptop"), at(1, "phone"))
+	for name, order := range map[string][]Change{"phone first": {phone, laptop}, "laptop first": {laptop, phone}} {
+		t.Run(name, func(t *testing.T) {
+			s := open(t, t.TempDir())
+			push(t, s, first)
+			push(t, s, order[0])
+			push(t, s, order[1])
+			push(t, s, order[0]) // a retry after a lost reply
+			push(t, s, order[1])
+			if got := value(byType(t, s, "item")[0], "text"); got != `"Email plumber"` {
+				t.Fatalf("text = %s", got)
+			}
+			c := byType(t, s, "conflict")
+			if len(c) != 1 || value(c[0], "value") != `"Call plumber re boiler"` || value(c[0], "item") != `"a"` {
+				t.Fatalf("conflicts = %+v", c)
+			}
+		})
+	}
+}
+
+func TestNormalEditsAreNotConflicts(t *testing.T) {
+	s := open(t, t.TempDir())
+	one := set("a", "text", "One", at(1, "phone"), "")
+	push(t, s, one)
+	push(t, s, set("a", "text", "Two", at(2, "laptop"), at(1, "phone")))
+	push(t, s, one) // the phone never heard that this arrived
+	push(t, s, set("a", "text", "Three", at(3, "phone"), at(2, "laptop")))
+	push(t, s, set("a", "text", "Four", at(4, "phone"), at(2, "laptop"))) // same device again before a reply
+	if c := byType(t, s, "conflict"); len(c) != 0 {
+		t.Fatalf("made up a conflict: %+v", c)
+	}
+	if got := value(byType(t, s, "item")[0], "text"); got != `"Four"` {
+		t.Fatalf("text = %s", got)
+	}
+}
+
+func TestAnyOrderGivesTheSameJournal(t *testing.T) {
+	rng := rand.New(rand.NewSource(7))
+	var changes []Change
+	for i := range 120 {
+		id := string(rune('a' + rng.Intn(4)))
+		f := []string{"text", "log", "done"}[rng.Intn(3)]
+		changes = append(changes, set(id, f, rng.Intn(1000), at(i, []string{"phone", "laptop", "tablet"}[rng.Intn(3)]), "*"))
+	}
+	var want map[string]string
+	for range 20 {
+		s := open(t, t.TempDir())
+		rng.Shuffle(len(changes), func(i, j int) { changes[i], changes[j] = changes[j], changes[i] })
+		push(t, s, changes[:70]...)
+		push(t, s, changes[40:]...)
+		got := map[string]string{}
+		for _, r := range byType(t, s, "item") {
+			for f := range r.Fields {
+				got[r.ID+"."+f] = value(r, f) + r.Fields[f].TS
+			}
+		}
+		if want == nil {
+			want = got
+		} else if !reflect.DeepEqual(want, got) {
+			t.Fatal("the result depends on the order changes arrive in")
+		}
+	}
+}
+
+func TestRefusals(t *testing.T) {
+	s := open(t, t.TempDir())
+	good := set("a", "text", "x", at(1, "phone"), "")
+	future := set("b", "text", "x", MakeStamp(base.Add(time.Hour).UnixMilli(), 0, "phone"), "")
+	if err := s.Push([]Change{good, future}); !errors.Is(err, ErrClock) {
+		t.Fatalf("future stamp: %v", err)
+	}
+	var bad BadChange
+	if err := s.Push([]Change{good, set("../x", "text", "x", at(1, "phone"), "")}); !errors.As(err, &bad) {
+		t.Fatalf("bad id: %v", err)
+	}
+	other := good
+	other.Type = "habit"
+	if err := s.Push([]Change{good, other}); !errors.As(err, &bad) {
+		t.Fatalf("changed type: %v", err)
+	}
+	if all, _ := s.All(); len(all) != 0 || s.State().Cursor != 0 {
+		t.Fatal("a refused push left something behind")
+	}
+}
+
+func TestBackupRestoresWithNewEpoch(t *testing.T) {
+	dir := t.TempDir()
+	s := open(t, dir)
+	push(t, s, set("a", "text", "Kept", at(1, "phone"), ""))
+	name, err := s.Backup()
+	if err != nil || name == "" {
+		t.Fatal(name, err)
+	}
+	if again, _ := s.Backup(); again != "" {
+		t.Fatal("second backup on the same day")
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "backups", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir2 := t.TempDir()
+	os.WriteFile(filepath.Join(dir2, "dotbook.db"), raw, 0o600)
+	r := open(t, dir2)
+	if r.State().Epoch == s.State().Epoch || len(byType(t, r, "item")) != 1 {
+		t.Fatal("a restored backup must hold the data and have its own epoch")
+	}
+}
+
+func TestUpgradeSavesACopyAndRollsBack(t *testing.T) {
+	dir := t.TempDir()
+	s := open(t, dir)
+	push(t, s, set("a", "text", "Kept", at(1, "phone"), ""))
+	s.Close()
+	shipped := migrations
+	defer func() { migrations = shipped }()
+
+	migrations = append(append([]string{}, shipped...), `CREATE TABLE extra (x); BROKEN SQL;`)
+	if _, err := Open(dir); err == nil {
+		t.Fatal("a broken upgrade must stop the server")
+	}
+	if copies, _ := filepath.Glob(filepath.Join(dir, "backups", "before-*.db")); len(copies) != 1 {
+		t.Fatalf("copies = %v", copies)
+	}
+	migrations = shipped
+	s = open(t, dir)
+	if len(byType(t, s, "item")) != 1 {
+		t.Fatal("the failed upgrade changed the data")
+	}
+	s.Close()
+
+	migrations = append(append([]string{}, shipped...), `CREATE TABLE extra (x);`)
+	s = open(t, dir)
+	s.Close()
+	migrations = shipped
+	if _, err := Open(dir); err == nil {
+		t.Fatal("an older server must refuse a newer database")
+	}
+}
+
+func TestSinceIsPagedAndComplete(t *testing.T) {
+	s := open(t, t.TempDir())
+	for page := range 3 {
+		var ch []Change
+		for i := range 900 {
+			ch = append(ch, set("i"+randomID(8), "text", i, at(page*1000+i, "phone"), ""))
+		}
+		push(t, s, ch...)
+	}
+	all, err := s.All()
+	if err != nil || len(all) != 2700 {
+		t.Fatal(len(all), err)
+	}
+}

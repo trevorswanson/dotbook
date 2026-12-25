@@ -18,11 +18,11 @@ Everything is a **record**: an id, a type, and a set of fields. Each field carri
 | Type | Id | Fields |
 |---|---|---|
 | `item` | random | `kind` task/event/note, `text`, `body`, `log`, `order`, `date`, `time`, `by`, `parent`, `done`, `dropped`, `star`, `idea`, `created` |
-| `mark` | hash of item + page | `item`, `log`, `order`, `to`, `at` |
+| `mark` | item + page | `item`, `log`, `order`, `to`, `at` |
 | `collection` | random | `title`, `order`, `archived` |
 | `habit` | random | `name`, `goal` (days a week), `order`, `archived`, `created` |
 | `tick` | habit + date | `habit`, `date`, `on` |
-| `review` | period, such as `w:2026-W52` | `a1` to `a4`, `done` |
+| `review` | period, such as `w:2026-12-21` (first day of the week) or `m:2026-12` | `a1` to `a4`, `done` |
 | `settings` | `settings` | `weekStart` |
 | `conflict` | hash | `item`, `field`, `value`, `at`, `resolved` (made by the server only) |
 
@@ -115,7 +115,7 @@ next to other notes, and can be read without this app. Set `DOTBOOK_VAULT` to a 
 current:
 
     Daily/2026-12-25.md   Monthly/2026-12.md   Future log.md
-    Collections/<title>.md   Reviews/2026-W52.md
+    Collections/<title>.md   Reviews/Week of 2026-12-21.md
 
 Tasks use `- [ ]`, `- [x]`, `- [>]`, `- [<]` and `- [-]`, and events use `- [o]`, which bullet journal themes
 for Obsidian draw as symbols. The server only rewrites files whose content changed and only touches files it made.
