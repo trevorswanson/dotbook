@@ -1,0 +1,283 @@
+import { useState } from 'preact/hooks'
+import { Capture } from './capture'
+import { addDays, addMonths, dayLabel, daysIn, isDay, longDay, monthName, monthOf, weekday, weekdayName, weekStart, type Day, type Month } from './core/dates'
+import type { Habit, Item } from './core/journal'
+import { plainLine, Row, Rows, whenLabel } from './item'
+import { Sorter } from './sorter'
+import { go, journal, opened, say, today, version } from './state'
+import { Choice, Glyph, Link, Sheet } from './ui'
+
+function Turn({ back, next, label }: { back: string; next: string; label: string }) {
+  return (
+    <span class="turn">
+      <Link to={back} class="icon" aria-label={`Previous ${label}`}><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6l6 6" /></svg></Link>
+      <Link to={next} class="icon" aria-label={`Next ${label}`}><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6l-6 6" /></svg></Link>
+    </span>
+  )
+}
+
+function Nudge() {
+  const n = journal.nudge(today.value)
+  if (!n) return null
+  const month = monthName(monthOf(today.value)).split(' ')[0]
+  if (n.kind === 'conflict') return <button type="button" class="nudge" onClick={() => { opened.value = n.id! }}><Glyph name="event" /><span>{n.count === 1 ? 'A bullet was' : `${n.count} bullets were`} changed on two devices</span><strong>Look</strong></button>
+  const [text, to, verb] = {
+    day: [`${n.count} open ${n.count === 1 ? 'task' : 'tasks'} from earlier days`, '/migrate', 'Migrate'],
+    month: [`${n.count} waiting for ${month}`, '/migrate/month', `Set up ${month}`],
+    week: ['Last week is ready to look back on', '/review/' + n.id?.replace(':', '/'), 'Review'],
+  }[n.kind]
+  return <Link to={to} class="nudge"><Glyph name="migrated" /><span>{text}</span><strong>{verb}</strong></Link>
+}
+
+export function DayPage({ day }: { day: Day }) {
+  void version.value
+  const now = today.value
+  const log = 'd/' + day
+  const isToday = day === now
+  const lines = journal.page(log)
+  const also = isToday ? journal.alsoToday(now) : []
+  const path = (d: Day) => (d === now ? '/' : '/day/' + d)
+  return (
+    <div class="spread">
+      <section class="page">
+        <header>
+          <div><h1>{longDay(day)}</h1><p class="quiet">{isToday ? 'Today' : <Link to="/">Back to today</Link>}</p></div>
+          <Turn back={path(addDays(day, -1))} next={path(addDays(day, 1))} label="day" />
+        </header>
+        {isToday && <Nudge />}
+        {also.length > 0 && <><h2>{also.some((i) => i.date! < now) ? 'Dated today or due' : 'Dated today'}</h2><ul class="rows">{also.map((i) => <Row key={i.id} line={plainLine(i)} hint={i.log.startsWith('c/') ? journal.collection(i.log.slice(2))?.title : undefined} />)}</ul></>}
+        {also.length > 0 && lines.length > 0 && <h2>Log</h2>}
+        <Rows lines={lines} empty={also.length ? undefined : isToday ? 'Nothing yet. Write a line below and press Task, Event or Note.' : 'Nothing on this page.'} />
+        {day <= now && <HabitsToday day={day} />}
+        <Capture key={log} from={log} focus={matchMedia('(min-width: 1100px)').matches} />
+      </section>
+      <aside class="page facing"><MonthBody month={monthOf(day)} compact /></aside>
+    </div>
+  )
+}
+
+function HabitsToday({ day }: { day: Day }) {
+  const habits = journal.habits()
+  if (!habits.length) return null
+  const from = weekStart(day, journal.firstWeekday)
+  const week = Array.from({ length: 7 }, (_, i) => addDays(from, i))
+  return (
+    <>
+      <h2>Habits</h2>
+      <div class="habits">
+        {habits.map((h) => {
+          const on = journal.ticked(h.id, day)
+          return (
+            <button key={h.id} type="button" aria-pressed={on} onClick={() => journal.tick(h.id, day, !on)}>
+              <Glyph name={on ? 'done' : 'task'} draw={on} /><span>{h.name}</span><small>{journal.ticks(h.id, week)} of {h.goal} this week</small>
+            </button>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+export function MonthPage({ month }: { month: Month }) {
+  void version.value
+  return <div class="spread month"><MonthBody month={month} /></div>
+}
+
+function MonthBody({ month, compact }: { month: Month; compact?: boolean }) {
+  const now = today.value
+  const log = 'm/' + month
+  const cal = journal.calendar(month)
+  const tasks = journal.page(log)
+  const calendar = (
+    <ol class="calendar">
+      {[...cal].filter(([d, list]) => !compact || list.length > 0 || d === now).map(([d, list]) => (
+        <li key={d} class={`${d === now ? 'now' : ''} ${weekday(d) === journal.firstWeekday ? 'week' : ''}`}>
+          <Link to={d === now ? '/' : '/day/' + d} class="date" aria-label={longDay(d)}>{+d.slice(8)}<span>{weekdayName(d)[0]}</span></Link>
+          <div class="on-day">{list.map((i) => <CalItem key={i.id} i={i} />)}</div>
+        </li>
+      ))}
+    </ol>
+  )
+  const heading = (
+    <header>
+      <div>{compact ? <h2 class="big"><Link to={'/month/' + month}>{monthName(month)}</Link></h2> : <h1>{monthName(month)}</h1>}</div>
+      {!compact && <Turn back={'/month/' + addMonths(month, -1)} next={'/month/' + addMonths(month, 1)} label="month" />}
+    </header>
+  )
+  if (compact) return <>{heading}{calendar}<h2>Tasks for the month</h2><Rows lines={tasks} empty="No tasks set for this month." /></>
+  return (
+    <>
+      <section class="page">{heading}{calendar}</section>
+      <section class="page">
+        <h2 class="big">Tasks for the month</h2>
+        <Rows lines={tasks} empty="What do you want to get done this month?" />
+        <HabitGrid month={month} />
+        <Capture key={log} from={log} />
+      </section>
+    </>
+  )
+}
+
+function CalItem({ i }: { i: Item }) {
+  const time = i.time ? whenLabel({ ...i, date: null, by: false }, today.value) : ''
+  return <button type="button" class={i.done ? 'done' : ''} onClick={() => { opened.value = i.id }}><Glyph name={i.done && i.kind === 'task' ? 'done' : i.kind} /><span>{i.text}{time && <small> {time}</small>}</span></button>
+}
+
+function HabitGrid({ month }: { month: Month }) {
+  const [editing, setEditing] = useState<Habit | 'new' | null>(null)
+  const now = today.value
+  const days = daysIn(month)
+  const habits = journal.habits()
+  return (
+    <>
+      <h2>Habits</h2>
+      {habits.length > 0 && (
+        <div class="grid-wrap" tabIndex={0} role="region" aria-label="Habit grid">
+          <table class="grid">
+            <thead><tr><th /><>{days.map((d) => <th key={d} scope="col" class={d === now ? 'now' : ''}>{+d.slice(8)}</th>)}</></tr></thead>
+            <tbody>
+              {habits.map((h) => (
+                <tr key={h.id}>
+                  <th scope="row"><button type="button" class="link" onClick={() => setEditing(h)}>{h.name}</button></th>
+                  {days.map((d) => {
+                    const on = journal.ticked(h.id, d)
+                    return <td key={d}><button type="button" disabled={d > now} aria-pressed={on} aria-label={`${h.name}, ${dayLabel(d, now)}`} onClick={() => journal.tick(h.id, d, !on)}>{on ? <Glyph name="done" /> : null}</button></td>
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {!habits.length && <p class="empty">Track something you want to do often, like reading or a walk.</p>}
+      <button type="button" class="add" onClick={() => setEditing('new')}>Add a habit</button>
+      {editing && <HabitSheet habit={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+    </>
+  )
+}
+
+function HabitSheet({ habit, onClose }: { habit: Habit | null; onClose: () => void }) {
+  const [name, setName] = useState(habit?.name ?? '')
+  const [goal, setGoal] = useState(habit?.goal ?? 7)
+  return (
+    <Sheet title="Habit" onClose={onClose}>
+      <h2>{habit ? 'Change habit' : 'Add a habit'}</h2>
+      <form onSubmit={(e) => {
+        e.preventDefault()
+        if (!name.trim()) return
+        if (habit) journal.changeHabit(habit.id, { name: name.trim(), goal })
+        else journal.addHabit(name.trim(), goal)
+        onClose()
+      }}>
+        <label class="field">Name<input value={name} onInput={(e) => setName(e.currentTarget.value)} maxLength={60} autocomplete="off" autofocus /></label>
+        <p class="field-label">Days a week</p>
+        <Choice label="Days a week" value={goal} options={[1, 2, 3, 4, 5, 6, 7].map((v) => ({ v, text: String(v) }))} onPick={setGoal} />
+        <div class="ends">
+          {habit && <button type="button" class="danger" onClick={() => { say('Habit removed. Its past ticks are kept.', journal.changeHabit(habit.id, { archived: true })); onClose() }}>Remove</button>}
+          <button type="button" onClick={onClose}>Cancel</button>
+          <button class="primary">Save</button>
+        </div>
+      </form>
+    </Sheet>
+  )
+}
+
+export function FuturePage() {
+  void version.value
+  const now = today.value
+  const [adding, setAdding] = useState<string | null>(null)
+  const months = Array.from({ length: 12 }, (_, i) => addMonths(monthOf(now), i + 1))
+  const early = journal.waitingFor(monthOf(now))
+  const beyond = [...new Set(journal.items().filter((i) => i.log.startsWith('f/') && i.log.slice(2) > months[11] && i.log !== 'f/someday').map((i) => i.log.slice(2)))].sort()
+  return (
+    <section class="page wide-page">
+      <header><h1>Future log</h1></header>
+      {early.length > 0 && <Link to="/migrate/month" class="nudge"><Glyph name="migrated" /><span>{early.length} waiting for {monthName(monthOf(now)).split(' ')[0]}</span><strong>Bring in</strong></Link>}
+      <div class="future">
+        {[...months, ...beyond, 'someday'].map((m) => (
+          <section key={m}>
+            <h2>{monthName(m)}<button type="button" class="icon" aria-label={`Add to ${monthName(m)}`} onClick={() => setAdding(m)}><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg></button></h2>
+            <Rows lines={journal.page('f/' + m)} />
+          </section>
+        ))}
+      </div>
+      {adding && <Sheet title={monthName(adding)} onClose={() => setAdding(null)}><h2>{monthName(adding)}</h2><Capture from={'f/' + adding} focus /><button type="button" class="wide" onClick={() => setAdding(null)}>Close</button></Sheet>}
+    </section>
+  )
+}
+
+export function CollectionsPage() {
+  void version.value
+  const [query, setQuery] = useState('')
+  const now = today.value
+  const found = journal.search(query)
+  const list = journal.collections()
+  const old = journal.collections(true)
+  const open = (id: string) => { const n = journal.items().filter((i) => i.log === 'c/' + id && journal.isOpen(i)).length; return n ? `${n} open` : '' }
+  return (
+    <section class="page">
+      <header><h1>Collections</h1></header>
+      <input type="search" value={query} onInput={(e) => setQuery(e.currentTarget.value)} placeholder="Search the whole journal" aria-label="Search" />
+      {query.trim() ? (
+        found.length ? <ul class="rows">{found.map((i) => <Row key={i.id} line={plainLine(i)} hint={i.log.startsWith('d/') ? dayLabel(i.log.slice(2), now) : journal.collection(i.log.slice(2))?.title} />)}</ul> : <p class="empty">Nothing with those words.</p>
+      ) : (
+        <>
+          <div class="list">{list.map((c) => <Link key={c.id} to={'/c/' + c.id}><span>{c.title}</span><small>{open(c.id)}</small></Link>)}</div>
+          {!list.length && <p class="empty">A page for anything that isn't one day: a project, a trip, books to read.</p>}
+          <form class="inline" onSubmit={(e) => {
+            e.preventDefault()
+            const title = new FormData(e.currentTarget).get('title')!.toString().trim()
+            if (title) go('/c/' + journal.addCollection(title))
+          }}><input name="title" placeholder="New collection" aria-label="New collection" maxLength={120} autocomplete="off" /><button>Add</button></form>
+          {old.length > 0 && <><h2>Put away</h2><div class="list">{old.map((c) => <Link key={c.id} to={'/c/' + c.id}><span>{c.title}</span></Link>)}</div></>}
+        </>
+      )}
+    </section>
+  )
+}
+
+export function CollectionPage({ id }: { id: string }) {
+  void version.value
+  const [editing, setEditing] = useState(false)
+  const c = journal.collection(id)
+  if (!c) return <section class="page"><header><h1>Not found</h1></header><p><Link to="/collections">All collections</Link></p></section>
+  return (
+    <section class="page">
+      <header>
+        <div><h1>{c.title}</h1>{c.archived && <p class="quiet">Put away</p>}</div>
+        <button type="button" onClick={() => setEditing(true)}>Edit</button>
+      </header>
+      <Rows lines={journal.page('c/' + id)} empty="Nothing here yet. Tasks you move to a day stay listed here, and get an X when they're done." />
+      <Capture key={id} from={'c/' + id} />
+      {editing && (
+        <Sheet title="Collection" onClose={() => setEditing(false)}>
+          <h2>Edit collection</h2>
+          <form onSubmit={(e) => { e.preventDefault(); const title = new FormData(e.currentTarget).get('title')!.toString().trim(); if (title) journal.changeCollection(id, { title }); setEditing(false) }}>
+            <label class="field">Name<input name="title" defaultValue={c.title} maxLength={120} autocomplete="off" /></label>
+            <div class="ends">
+              <button type="button" onClick={() => { say(c.archived ? 'Brought back' : 'Put away', journal.changeCollection(id, { archived: !c.archived })); setEditing(false) }}>{c.archived ? 'Bring back' : 'Put away'}</button>
+              <button type="button" onClick={() => setEditing(false)}>Cancel</button>
+              <button class="primary">Save</button>
+            </div>
+          </form>
+        </Sheet>
+      )}
+    </section>
+  )
+}
+
+export function MigratePage({ month }: { month: boolean }) {
+  void version.value
+  const now = today.value
+  const m = monthOf(now)
+  const name = monthName(m).split(' ')[0]
+  return (
+    <section class="page">
+      <header><div><h1>{month ? `Set up ${name}` : 'Migrate'}</h1><p class="quiet">{month ? 'From the future log and earlier months' : 'Open tasks from earlier days'}</p></div></header>
+      {month ? <Sorter key="m" find={() => [...journal.waitingFor(m), ...journal.leftInMonths(m)]} done={`${name} is set up.`} />
+        : <Sorter key="d" find={() => journal.leftOpen(now)} done="Earlier days are settled." />}
+      <p class="after"><Link to="/">Go to today</Link></p>
+    </section>
+  )
+}
+export const dayFrom = (s: string) => (isDay(s) ? s : null)

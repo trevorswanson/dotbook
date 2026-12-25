@@ -1,0 +1,63 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - run: test -z "$(gofmt -l .)" && go vet ./... && go test -race ./...
+        working-directory: server
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: node design/build.mjs --check
+      - run: cd server && go build -o ../build/dotbook .
+      - run: npm ci && npm run check && npm test
+        working-directory: web
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: docker build -t dotbook:ci .
+      - name: Start the container
+        run: |
+          docker run -d --name dotbook --read-only --cap-drop ALL -e DOTBOOK_PASSWORD='a long password' -v dotbook:/data -p 8420:8080 dotbook:ci
+          timeout 30 sh -c 'until docker exec dotbook /dotbook healthcheck; do sleep 1; done'
+      - run: npm ci && npx playwright install --with-deps chromium && npx playwright test
+        working-directory: e2e
+      - if: always()
+        run: docker logs dotbook
+      - if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: browser
+          path: |
+            e2e/shots
+            e2e/results

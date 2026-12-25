@@ -1,0 +1,100 @@
+import '@fontsource-variable/atkinson-hyperlegible-next/wght.css'
+import './tokens.css'
+import './styles.css'
+import { render } from 'preact'
+import { useEffect, useState } from 'preact/hooks'
+import { Capture } from './capture'
+import { isMonth, monthOf } from './core/dates'
+import { ItemSheet } from './item'
+import { CollectionPage, CollectionsPage, dayFrom, DayPage, FuturePage, MigratePage, MonthPage } from './pages'
+import { ReviewHome, ReviewPage } from './review'
+import { SettingsPage, SignIn } from './settings'
+import { go, journal, path, ready, start, syncState, toast, today, version } from './state'
+import { Link, Sheet, typing } from './ui'
+
+const TABS = [
+  { to: '/', name: 'Today', key: 't', icon: 'M6 4.5h12v15H6zM9.5 9h5M9.5 12.5h5' },
+  { to: '/month', name: 'Month', key: 'm', icon: 'M5 6h14v13H5zM5 10h14M9 4v3M15 4v3' },
+  { to: '/future', name: 'Future', key: 'f', icon: 'M5 12h13M13 7l5 5l-5 5' },
+  { to: '/collections', name: 'Collections', key: 'c', icon: 'M5 7h14M5 12h14M5 17h9' },
+  { to: '/review', name: 'Review', key: 'r', icon: 'M19 12a7 7 0 1 1-2.2-5.1M19 4.5v3.5h-3.5' },
+]
+const tabOf = (p: string) => (p === '/' || p.startsWith('/day') ? '/' : p.startsWith('/c') ? '/collections' : p.startsWith('/migrate') ? '/review' : '/' + p.split('/')[1])
+
+function Page() {
+  const [, a, b, c] = path.value.split('/')
+  switch (a) {
+    case '': return <DayPage day={today.value} />
+    case 'day': return <DayPage day={dayFrom(b) ?? today.value} />
+    case 'month': return <MonthPage month={isMonth(b ?? '') ? b : monthOf(today.value)} />
+    case 'future': return <FuturePage />
+    case 'collections': return <CollectionsPage />
+    case 'c': return <CollectionPage key={b} id={b} />
+    case 'migrate': return <MigratePage key={b} month={b === 'month'} />
+    case 'review': return b === 'w' || b === 'm' ? <ReviewPage key={b + c} kind={b} period={c} /> : <ReviewHome />
+    case 'settings': return <SettingsPage />
+    case 'share': return <SharePage />
+  }
+  return <DayPage day={today.value} />
+}
+
+/** Text shared from another app, or a quick capture shortcut. */
+function SharePage() {
+  const q = new URLSearchParams(location.search)
+  const text = [q.get('title'), q.get('text'), q.get('url')].filter(Boolean).join(' ')
+  return <section class="page"><header><h1>Quick log</h1></header><Capture from={'d/' + today.value} start={text} focus onDone={() => go('/', true)} /></section>
+}
+
+const DOTS = { synced: 'Synced', syncing: 'Syncing', offline: 'Offline', signin: 'Sign in again', refused: 'Sync problem' }
+
+function Shell() {
+  void version.value
+  const [asking, setAsking] = useState(false)
+  const at = tabOf(path.value)
+  const state = syncState.value
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || typing() || path.value.startsWith('/migrate') || path.value.startsWith('/review/')) return
+      const tab = TABS.find((t) => t.key === e.key)
+      if (tab) { e.preventDefault(); go(tab.to) }
+      if (e.key === '/') { e.preventDefault(); go('/collections'); setTimeout(() => document.querySelector<HTMLInputElement>('input[type=search]')?.focus()) }
+    }
+    addEventListener('keydown', key)
+    return () => removeEventListener('keydown', key)
+  }, [])
+  return (
+    <div class="shell">
+      <nav aria-label="Pages">
+        {TABS.map((t) => (
+          <Link key={t.to} to={t.to} class="tab" aria-current={at === t.to ? 'page' : undefined}>
+            <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d={t.icon} /></svg>{t.name}
+          </Link>
+        ))}
+        <div class="nav-collections">{journal.collections().map((c) => <Link key={c.id} to={'/c/' + c.id} aria-current={path.value === '/c/' + c.id ? 'page' : undefined}>{c.title}</Link>)}</div>
+      </nav>
+      <button type="button" class={'sync ' + state} onClick={() => (state === 'signin' ? setAsking(true) : go('/settings'))} aria-label={`${DOTS[state]}. Settings`}><i /><span>{DOTS[state]}</span></button>
+      <main><Page /></main>
+      <ItemSheet />
+      {asking && <Sheet title="Sign in" onClose={() => setAsking(false)}><SignIn again={() => setAsking(false)} /></Sheet>}
+      <Toast />
+    </div>
+  )
+}
+
+function Toast() {
+  const t = toast.value
+  return <div class="toasts" role="status">{t && <div class="toast" key={t.key}><span>{t.text}</span>{t.undo && <button type="button" onClick={() => { t.undo!(); toast.value = null }}>Undo</button>}</div>}</div>
+}
+
+export function App() {
+  switch (ready.value) {
+    case 'loading': return null
+    case 'signin': return <main class="alone"><SignIn /></main>
+    case 'broken': return <main class="alone"><h1>This browser can't open the journal</h1><p>It may be blocking storage, as some private windows do. Your entries on the server are not affected. Try a normal window.</p></main>
+  }
+  return <Shell />
+}
+
+render(<App />, document.getElementById('app')!)
+void start()
+if ('serviceWorker' in navigator && import.meta.env.PROD) void navigator.serviceWorker.register('/sw.js')

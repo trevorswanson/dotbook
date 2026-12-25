@@ -1,0 +1,24 @@
+services:
+  dotbook:
+    image: ghcr.io/trevorswanson/dotbook:latest
+    container_name: dotbook
+    restart: unless-stopped
+    user: "99:100" # nobody:users on Unraid; the data folder must belong to it
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      DOTBOOK_PASSWORD: ${DOTBOOK_PASSWORD:?set a password of at least 10 characters}
+      # DOTBOOK_VAULT: /vault # writes the journal as Markdown for Obsidian
+    volumes:
+      - /mnt/user/appdata/dotbook:/data
+      # - /mnt/user/obsidian/Dotbook:/vault
+    ports:
+      - "8420:8080"
+    # Behind Traefik, use labels instead of ports:
+    # labels:
+    #   traefik.enable: "true"
+    #   traefik.http.routers.dotbook.rule: Host(`journal.example.com`)
+    #   traefik.http.routers.dotbook.entrypoints: websecure
+    #   traefik.http.routers.dotbook.tls: "true"
+    #   traefik.http.services.dotbook.loadbalancer.server.port: "8080"

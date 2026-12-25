@@ -1,0 +1,46 @@
+/* Made by design/build.mjs from design/tokens.json. Change it there. */
+:root {
+  color-scheme: light dark;
+  --page: #F6F7F9;
+  --sheet: #FFFFFF;
+  --dot: #CBD1DB;
+  --line: #DCE0E7;
+  --ink: #1B2230;
+  --ink-2: #566074;
+  --pen: #2B4ACB;
+  --pen-soft: #E3E8FB;
+  --on-pen: #FFFFFF;
+  --red: #B3261E;
+  --space-xs: 4px;
+  --space-s: 8px;
+  --space-m: 12px;
+  --space-l: 16px;
+  --space-xl: 24px;
+  --space-xxl: 32px;
+  --radius-control: 8px;
+  --radius-sheet: 16px;
+  --size-row: 44px;
+  --size-grid: 24px;
+  --size-column: 680px;
+  --motion-draw: 180ms;
+  --type-display: 700 1.75rem/2rem var(--font);
+  --type-title: 650 1.1875rem/1.5rem var(--font);
+  --type-body: 400 1.0625rem/1.5rem var(--font);
+  --type-strong: 600 1.0625rem/1.5rem var(--font);
+  --type-small: 400 0.875rem/1.25rem var(--font);
+  --font: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #12161D;
+    --sheet: #1B212B;
+    --dot: #2F3846;
+    --line: #2A323F;
+    --ink: #E7EAF0;
+    --ink-2: #9AA5B8;
+    --pen: #9DB0FF;
+    --pen-soft: #26305A;
+    --on-pen: #101838;
+    --red: #FF9A90;
+  }
+}
