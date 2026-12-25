@@ -100,7 +100,7 @@ button.bullet[aria-pressed='true'] { background: none; }
 .pens { display: flex; border-top: 1px solid var(--line); padding: var(--space-xs); gap: var(--space-xs); }
 .pen { flex: 1; border-color: transparent; background: none; padding: 0; gap: var(--space-xs); }
 .pen.on { background: var(--pen); color: var(--on-pen); }
-.reading { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-m); padding: 0 0 0 var(--space-m); min-height: 40px; margin-bottom: var(--space-s); border-radius: var(--radius-control); background: var(--pen-soft); font: var(--type-small); position: relative; padding-right: 44px; }
+.reading { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-m); padding: 0 0 0 var(--space-m); min-height: 40px; padding-top: 6px; margin-bottom: var(--space-s); border-radius: var(--radius-control); background: var(--pen-soft); font: var(--type-small); position: relative; padding-right: 44px; }
 .reading button.link { min-height: 36px; }
 .reading .icon { position: absolute; right: 0; top: 0; bottom: 0; min-height: 0; font-size: 1.4rem; }
 
@@ -149,7 +149,7 @@ button.bullet[aria-pressed='true'] { background: none; }
 .grid tbody th { position: sticky; left: 0; background: var(--page); padding-right: var(--space-m); text-align: left; min-width: 104px; max-width: 130px; }
 .grid tbody th button { min-height: 36px; }
 .grid td { padding: 1px; }
-.grid td button { width: 34px; min-height: 34px; padding: 0; border-radius: 4px; background: var(--sheet); }
+.grid td button { display: flex; width: 34px; min-height: 34px; padding: 0; border-radius: 4px; background: var(--sheet); }
 .grid td button[aria-pressed='true'] { border-color: var(--pen); color: var(--pen); }
 .add { align-self: flex-start; margin-top: var(--space-m); }
 .future { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 0 var(--space-xxl); }

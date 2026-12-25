@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { pageName } from './capture'
 import { addMonths, dayLabel, monthName, monthOf, type Month } from './core/dates'
 import type { Item, Undo } from './core/journal'
@@ -35,16 +35,20 @@ export function Sorter({ find, month, done }: { find: () => Item[]; month?: Mont
     ...(item.kind === 'task' ? [{ key: 'x', name: 'Already done', run: () => act('Done', () => journal.setDone(item.id, true)) }] : []),
     { key: 'd', name: 'Drop', run: () => act('Dropped', () => journal.setDropped(item.id, true)) },
   ]
+  // Always the choices for the bullet on screen, even for keys pressed in quick succession.
+  const latest = useRef({ back, choices })
+  latest.current = { back, choices }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || typing() || opened.value) return
+      const { back, choices } = latest.current
       if (e.key === 'z' && back) { back(); return }
       const c = choices.find((c) => c.key === e.key)
       if (c) { e.preventDefault(); c.run() }
     }
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
-  })
+  }, [])
 
   if (!item) {
     return (
