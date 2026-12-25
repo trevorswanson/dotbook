@@ -1,0 +1,142 @@
+# Dotbook design
+
+A digital bullet journal for one person. One small container holds the data. A browser app and a native
+Android app both work offline and sync through it.
+
+## What it has to be good at
+
+1. **Capture without markup.** Type, then press one of three pens: Task, Event, Note. Nobody types a symbol.
+2. **Migration as a daily decision.** Open tasks do not roll over by themselves. Each one is carried forward,
+   scheduled, moved to a collection, finished or dropped, one at a time.
+3. **Dates decide where a bullet belongs.** A bullet with a later date leaves today for the page it belongs to,
+   and today's page keeps a `<` mark that says where it went.
+
+## Data model
+
+Everything is a **record**: an id, a type, and a set of fields. Each field carries its own timestamp.
+
+| Type | Id | Fields |
+|---|---|---|
+| `item` | random | `kind` task/event/note, `text`, `body`, `log`, `order`, `date`, `time`, `by`, `parent`, `done`, `dropped`, `star`, `idea`, `created` |
+| `mark` | hash of item + page | `item`, `log`, `order`, `to`, `at` |
+| `collection` | random | `title`, `order`, `archived` |
+| `habit` | random | `name`, `goal` (days a week), `order`, `archived`, `created` |
+| `tick` | habit + date | `habit`, `date`, `on` |
+| `review` | period, such as `w:2026-W52` | `a1` to `a4`, `done` |
+| `settings` | `settings` | `weekStart` |
+| `conflict` | hash | `item`, `field`, `value`, `at`, `resolved` (made by the server only) |
+
+Any record can have `deleted`.
+
+`log` is the page a bullet lives on:
+
+| Value | Page |
+|---|---|
+| `d/2026-12-25` | daily log |
+| `m/2026-12` | monthly log, task page |
+| `f/2027-03`, `f/someday` | future log |
+| `c/<id>` | collection |
+
+### One bullet, many pages
+
+On paper, migrating means writing the task again, and the old page keeps a `>`. Copying records would do the
+same here, but copies are bad for sync: two offline devices that migrate the same task would make two tasks, and
+finishing one copy while the other device moves it would lose the completion.
+
+So a bullet is **one** record. Migrating changes its `log` and leaves a `mark` on the old page. Old pages still
+read as they do on paper (`>` moved forward, `<` put in the future log), while done, text and page are separate
+fields that merge separately. The number of marks is how often a task has been put off, which the migration
+screen shows.
+
+The cost: rewording a task rewords it on its old pages too.
+
+### Where a dated bullet goes
+
+- Written on a day, dated later this month: goes to that day's page.
+- Dated in a later month: goes to that month in the future log.
+- "by Friday" is a deadline. The bullet stays where it was written and shows the due date.
+- Written in a collection: stays there and shows up on Today when the date arrives.
+- The place is shown before saving, and one tap keeps it on today's page instead.
+
+A bullet dated today always shows on Today, whichever page it lives on, so a skipped monthly review can't hide it.
+
+## Sync
+
+**Per-field last write wins, ordered by a hybrid logical clock, through one server.**
+
+- Every edit stamps the fields it changes with `<ms>-<counter>-<device>`, a string that sorts in time order.
+- A device keeps a full local copy and a list of pending field changes. Everything works from the local copy.
+- `POST /api/sync` sends pending changes and a cursor, and returns every record changed since the cursor. The
+  server merges field by field, in one transaction, and gives each changed record a new sequence number.
+- Merging is idempotent and order-independent, so a request that is retried or half received does no harm.
+- `GET /api/wait` holds a request open until something changes, so an open app updates within a second or so.
+
+**When two devices change the same thing offline**
+
+| Both changed | Result |
+|---|---|
+| Different fields (one finished it, one moved it) | Both changes are kept |
+| The same page, flag or date | The later change wins |
+| The same words | The later wording shows. The other is saved as a `conflict` record, and the bullet offers it back |
+
+The server can tell a real conflict from a normal edit because each pending change names the version it was based
+on (`base`).
+
+**Clocks.** Devices correct their stamps by the server's clock. The server refuses stamps more than five minutes
+ahead, and the device restamps and retries. Otherwise one phone set to next year would win every edit until then.
+
+**Restoring a backup.** Every database has an epoch id, and every backup is written with a new one. A device that
+sees an unknown epoch starts again from zero and sends everything it has, so entries made after the backup come
+back from the devices.
+
+**Why not something else**
+
+- *A CRDT library (Automerge, Yjs):* needed for people typing in the same paragraph at once. Bullets are one-line
+  records with one owner. It would add an opaque storage format and a second implementation to trust on Android.
+- *CouchDB and PouchDB:* conflicts are per document, so "finished here, moved there" would conflict every time.
+- *Files and a file syncer:* see Obsidian below.
+
+**Versions.** The server and the phone update separately. The server never needs to know every field: unknown
+types and fields are stored and passed on. Changes to the protocol add things and never rename or reuse them. Each
+request carries a protocol number, and the server keeps accepting older ones.
+
+## Obsidian
+
+**Decision: the server writes a Markdown vault. It doesn't read one back.**
+
+Two-way sync would make the files the source of truth. The daily note would then be one file that both devices
+write to all day, which is exactly where file syncing conflicts, and Obsidian Sync, Syncthing and Git all settle
+that per file or per line. Bullets also have no identity in Markdown, so an edited and moved line looks like one
+deletion and one new line. Keeping ids in the text would mean symbols in every line, which is what this app is
+meant to avoid.
+
+A one-way vault keeps most of the value: the journal is in plain files, can be searched and linked in Obsidian
+next to other notes, and can be read without this app. Set `DOTBOOK_VAULT` to a folder and the server keeps it
+current:
+
+    Daily/2026-12-25.md   Monthly/2026-12.md   Future log.md
+    Collections/<title>.md   Reviews/2026-W52.md
+
+Tasks use `- [ ]`, `- [x]`, `- [>]`, `- [<]` and `- [-]`, and events use `- [o]`, which bullet journal themes
+for Obsidian draw as symbols. The server only rewrites files whose content changed and only touches files it made.
+
+## Pieces
+
+| Piece | Choice | Why |
+|---|---|---|
+| Server | Go, one static binary, SQLite | A small image with no shell and no second container for a database. Writes are a few pages per sync. |
+| Browser | TypeScript, Preact, IndexedDB, service worker | Installable, and works offline. |
+| Android | Kotlin, Jetpack Compose, SQLite | Native. The sync engine and page logic are plain Kotlin, tested on the JVM against the real server. |
+| Shared rules | `spec/*.json` | The date reader, clock and merge exist in two or three languages. All of them run the same test cases. |
+
+## Sign-in
+
+One password, set in the environment, and a separate revocable token for each device. The apps can't follow a
+proxy's login redirect in the background, so a forward-auth proxy must not sit in front of `/api`. The app does
+its own sign-in for that reason.
+
+## Database upgrades
+
+Migrations run at start, each in a transaction, after a copy of the database is saved to `backups/`. If one fails,
+the server exits and the old data is untouched. A server that finds a database from a newer version refuses to
+start instead of guessing.

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+build/
+.gradle/
+local.properties
+*.jks
+*.keystore
+*.db
+*.db-*
+.idea/
+server/web/dist/*
+!server/web/dist/.keep
+*.apk
+/screenshots/
