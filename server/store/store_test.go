@@ -24,7 +24,9 @@ func open(t *testing.T, dir string) *Store {
 	return s
 }
 
-func at(sec int, node string) string { return MakeStamp(base.UnixMilli()-3600_000+int64(sec)*1000, 0, node) }
+func at(sec int, node string) string {
+	return MakeStamp(base.UnixMilli()-3600_000+int64(sec)*1000, 0, node)
+}
 
 func set(id, field string, v any, ts, on string) Change {
 	raw, _ := json.Marshal(v)
