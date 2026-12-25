@@ -34,7 +34,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     return () => { d.close?.(); before?.focus?.() }
   }, [])
   return (
-    <dialog ref={ref} class="sheet" aria-label={title}
+    <dialog ref={ref} class="sheet" aria-label={title} autofocus
       onCancel={(e) => { e.preventDefault(); close.current() }}
       onPointerDown={(e) => { if (e.target === ref.current) close.current() }}>
       <div class="sheet-body">{children}</div>

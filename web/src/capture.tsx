@@ -18,7 +18,7 @@ export function pageName(log: string, now: Day): string {
 type Picked = Pick<Captured, 'date' | 'month'>
 
 /** Type, then press one of three pens. Dates are read from the text and shown before anything is saved. */
-export function Capture({ from, start = '', onDone, focus }: { from: string; start?: string; onDone?: () => void; focus?: boolean }) {
+export function Capture({ from, start = '', onDone, focus, inline }: { from: string; start?: string; onDone?: () => void; focus?: boolean; inline?: boolean }) {
   const [text, setText] = useState(start)
   const [plain, setPlain] = useState(false) // the date in the text is only text
   const [picked, setPicked] = useState<Picked | null>(null)
@@ -59,7 +59,7 @@ export function Capture({ from, start = '', onDone, focus }: { from: string; sta
 
   const when = [c.date && (c.by ? 'Due ' : '') + dayLabel(c.date, now), c.month && monthName(c.month), c.time && (c.by && !c.date ? 'by ' : '') + timeLabel(c.time)].filter(Boolean).join(', ')
   return (
-    <form class="capture" onSubmit={(e) => { e.preventDefault(); log(suggested) }}>
+    <form class={inline ? 'capture inline-capture' : 'capture'} onSubmit={(e) => { e.preventDefault(); log(suggested) }}>
       {dated && text && (
         <div class="reading" aria-live="polite">
           <span><strong>{when}</strong></span>
@@ -71,6 +71,7 @@ export function Capture({ from, start = '', onDone, focus }: { from: string; sta
           <button type="button" class="icon" {...keepFocus} aria-label="Not a date" onClick={() => { setPicked(null); setPlain(true); setKeep(undefined) }}>×</button>
         </div>
       )}
+      <div class="capture-box">
       <div class="capture-line">
         <input ref={input} type="text" value={text} placeholder={`Log to ${pageName(from, now)}`} aria-label="New bullet" autocomplete="off" enterkeyhint="done" maxLength={2000}
           onInput={(e) => { setText(e.currentTarget.value); if (!e.currentTarget.value) { setPlain(false); setKeep(undefined) } }}
@@ -91,6 +92,7 @@ export function Capture({ from, start = '', onDone, focus }: { from: string; sta
             <Glyph name={kind} />{name}
           </button>
         ))}
+      </div>
       </div>
       {picking && <LaterSheet title="When?" today onClose={() => setPicking(false)} onPick={(p) => { setPicked(p); setPicking(false); setKeep(undefined); input.current?.focus() }} />}
     </form>

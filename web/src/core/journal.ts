@@ -24,13 +24,18 @@ export const isFuture = (log: string) => log.startsWith('f/')
 
 export class Journal {
   private cache: Item[] | null = null
+  /** Called on every read, so that whatever is drawing knows to draw again when the journal changes. */
+  onRead: () => void = () => {}
   constructor(readonly store: Store, private now: () => number = Date.now) {
     store.subscribe(() => { this.cache = null })
   }
 
   // ---- reading ----
 
+  private rec(id: string) { this.onRead(); return this.store.recs.get(id) }
+  private get(id: string, field: string) { return this.rec(id)?.f[field]?.[0] }
   private *all(type: string): Generator<Rec> {
+    this.onRead()
     for (const r of this.store.recs.values()) if (r.type === type && !r.f.deleted?.[0]) yield r
   }
   private toItem(r: Rec): Item {
@@ -42,10 +47,10 @@ export class Journal {
     }
   }
   item(id: string): Item | null {
-    const r = this.store.recs.get(id)
+    const r = this.rec(id)
     return r?.type === 'item' && !r.f.deleted?.[0] ? this.toItem(r) : null
   }
-  items(): Item[] { return (this.cache ??= [...this.all('item')].map((r) => this.toItem(r))) }
+  items(): Item[] { this.onRead(); return (this.cache ??= [...this.all('item')].map((r) => this.toItem(r))) }
 
   page(log: string): Line[] {
     const lines: Line[] = this.items().filter((i) => i.log === log).map((item) => ({ item, order: item.order, sign: null, children: [] }))
@@ -118,14 +123,14 @@ export class Journal {
   }
   timesMoved(id: string): number {
     let n = 0
-    for (const m of this.all('mark')) if (m.f.item?.[0] === id && m.f.log?.[0] !== this.store.get(id, 'log') && /^[dm]\//.test(str(m.f.log?.[0]))) n++
+    for (const m of this.all('mark')) if (m.f.item?.[0] === id && m.f.log?.[0] !== this.get(id, 'log') && /^[dm]\//.test(str(m.f.log?.[0]))) n++
     return n
   }
   /** The collection a bullet came from, to offer it back. */
   cameFrom(id: string): Collection | null {
     for (const m of this.all('mark')) {
       const log = str(m.f.log?.[0])
-      if (m.f.item?.[0] === id && log.startsWith('c/') && log !== this.store.get(id, 'log')) return this.collection(log.slice(2))
+      if (m.f.item?.[0] === id && log.startsWith('c/') && log !== this.get(id, 'log')) return this.collection(log.slice(2))
     }
     return null
   }
@@ -133,7 +138,7 @@ export class Journal {
     return [...this.all('collection')].map((r) => this.toCollection(r)).filter((c) => c.archived === archived).sort(byOrder)
   }
   collection(id: string): Collection | null {
-    const r = this.store.recs.get(id)
+    const r = this.rec(id)
     return r?.type === 'collection' && !r.f.deleted?.[0] ? this.toCollection(r) : null
   }
   private toCollection(r: Rec): Collection {
@@ -144,21 +149,21 @@ export class Journal {
       id: r.id, name: str(r.f.name?.[0]), goal: num(r.f.goal?.[0]) || 7, order: num(r.f.order?.[0]), archived: !!r.f.archived?.[0],
     })).filter((h) => h.archived === archived).sort(byOrder)
   }
-  ticked(habit: string, day: Day) { return !!this.store.get(`tick:${habit}:${day}`, 'on') }
+  ticked(habit: string, day: Day) { return !!this.get(`tick:${habit}:${day}`, 'on') }
   ticks(habit: string, days: Day[]) { return days.filter((d) => this.ticked(habit, d)).length }
   conflicts(item?: string): Conflict[] {
     return [...this.all('conflict')].filter((r) => !r.f.resolved?.[0] && (!item || r.f.item?.[0] === item)).map((r) => ({
       id: r.id, item: str(r.f.item?.[0]), field: str(r.f.field?.[0]), value: str(r.f.value?.[0]), at: num(r.f.at?.[0]),
-    })).filter((c) => this.store.recs.has(c.item) && !this.store.get(c.item, 'deleted'))
+    })).filter((c) => this.rec(c.item) && !this.get(c.item, 'deleted'))
   }
   review(id: string) {
-    const g = (k: string) => this.store.get(id, k)
+    const g = (k: string) => this.get(id, k)
     return { answers: ['a1', 'a2', 'a3', 'a4'].map((k) => str(g(k))), done: num(g('done')) || null }
   }
   reviews(): { id: string; done: number | null }[] {
     return [...this.all('review')].map((r) => ({ id: r.id, done: num(r.f.done?.[0]) || null })).sort((a, b) => b.id.slice(2).localeCompare(a.id.slice(2)))
   }
-  get firstWeekday() { const v = this.store.get('settings', 'weekStart'); return typeof v === 'number' ? v : 1 }
+  get firstWeekday() { const v = this.get('settings', 'weekStart'); return typeof v === 'number' ? v : 1 }
 
   /** The one thing worth a nudge now, most basic first. */
   nudge(today: Day): { kind: 'month' | 'day' | 'week' | 'conflict'; count: number; id?: string } | null {
@@ -288,7 +293,7 @@ export class Journal {
   setFirstWeekday(day: number): Undo { return this.put('settings', { weekStart: day }, 'settings') }
   settle(c: Conflict, useOther: boolean): Undo {
     const edits: Edit[] = [{ id: c.id, type: 'conflict', f: { resolved: true } }]
-    const type = this.store.recs.get(c.item)?.type
+    const type = this.rec(c.item)?.type
     if (useOther && type) edits.unshift({ id: c.item, type, f: { [c.field]: c.value } })
     return this.store.edit(edits)
   }

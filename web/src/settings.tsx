@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { dayLabel, dayOf } from './core/dates'
 import { SignInNeeded } from './core/sync'
-import { http, journal, say, signIn, signOut, syncer, syncState, today, version } from './state'
+import { http, journal, say, signIn, signOut, syncer, syncState, today } from './state'
 import { Choice, Sheet } from './ui'
 
 const browser = () => {
@@ -47,7 +47,6 @@ const STATES = {
 interface Device { id: string; name: string; created: number; seen: number }
 
 export function SettingsPage() {
-  void version.value
   const [devices, setDevices] = useState<{ devices: Device[]; this: string } | null>(null)
   const [server, setServer] = useState('')
   const [leaving, setLeaving] = useState(false)

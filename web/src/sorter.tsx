@@ -4,12 +4,11 @@ import { addMonths, dayLabel, monthName, monthOf, type Month } from './core/date
 import type { Item, Undo } from './core/journal'
 import { whenLabel } from './item'
 import { CollectionSheet, LaterSheet } from './later'
-import { journal, opened, say, today, version } from './state'
+import { journal, opened, say, today } from './state'
 import { Glyph, typing } from './ui'
 
 /** Migration: one bullet at a time, one decision each. Every decision has a key and can be undone. */
 export function Sorter({ find, month, done }: { find: () => Item[]; month?: Month; done: string }) {
-  void version.value
   const now = today.value
   const target = month ?? monthOf(now)
   const [skipped, setSkipped] = useState<string[]>([])

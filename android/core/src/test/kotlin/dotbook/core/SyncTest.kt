@@ -14,9 +14,7 @@ class SyncTest {
         private const val ADDRESS = "http://127.0.0.1:18441"
         private const val PASS = "a long password"
         private lateinit var server: Process
-        private val dir = createTempDir()
-
-        @Suppress("DEPRECATION") private fun createTempDir() = kotlin.io.createTempDir("dotbook")
+        private val dir = kotlin.io.path.createTempDirectory("dotbook").toFile()
 
         @BeforeClass @JvmStatic fun start() {
             val bin = File(System.getProperty("repo"), "build/dotbook")
@@ -41,8 +39,8 @@ class SyncTest {
         val signedIn = Http(ADDRESS).signIn(PASS, name)
         val link = Http(ADDRESS, signedIn.token)
         val disk = MemoryDisk()
-        var journal = open()
-        fun open() = Journal(Store(Clock(signedIn.device, wall), disk), wall).also { journal = it }
+        var journal: Journal = open()
+        fun open(): Journal = Journal(Store(Clock(signedIn.device, wall), disk), wall)
         val store get() = journal.store
         fun sync() = exchange(store, link, wall)
         fun log(text: String, kind: Kind = Kind.task) = journal.add(capture(text, today), kind, page, today).id
@@ -97,7 +95,7 @@ class SyncTest {
     @Test fun lostReplyThenRestart() = pair { a, b, _ ->
         val id = a.log("Sent but not confirmed")
         a.link.sync(a.store.meta, a.store.outgoing(500))
-        a.open()
+        a.journal = a.open()
         assertTrue(a.store.waiting > 0)
         b.sync()
         b.journal.change(id, "text" to "Edited after")

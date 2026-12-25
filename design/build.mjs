@@ -7,7 +7,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const t = JSON.parse(readFileSync(root + 'design/tokens.json', 'utf8'))
 const note = 'Made by design/build.mjs from design/tokens.json. Change it there.'
 const { about: _, ...glyphs } = t.glyph
-const dash = (s) => s.replace(/[A-Z0-9]+/g, (m) => '-' + m.toLowerCase())
+const dash = (s) => s.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())
 const vars = (mode) => Object.entries(t.color).map(([k, v]) => `  --${dash(k)}: ${v[mode]};`).join('\n')
 
 const css = `/* ${note} */
@@ -19,7 +19,7 @@ ${Object.entries(t.radius).map(([k, v]) => `  --radius-${k}: ${v}px;`).join('\n'
 ${Object.entries(t.size).map(([k, v]) => `  --size-${k}: ${v}px;`).join('\n')}
 ${Object.entries(t.motion).map(([k, v]) => `  --motion-${k}: ${v}ms;`).join('\n')}
 ${Object.entries(t.type).map(([k, v]) => `  --type-${k}: ${v.weight} ${v.size / 16}rem/${v.line / 16}rem var(--font);`).join('\n')}
-  --font: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  --font: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root {

@@ -4,7 +4,7 @@ import { addDays, addMonths, dayLabel, daysIn, isDay, longDay, monthName, monthO
 import type { Habit, Item } from './core/journal'
 import { plainLine, Row, Rows, whenLabel } from './item'
 import { Sorter } from './sorter'
-import { go, journal, opened, say, today, version } from './state'
+import { go, journal, opened, say, today } from './state'
 import { Choice, Glyph, Link, Sheet } from './ui'
 
 function Turn({ back, next, label }: { back: string; next: string; label: string }) {
@@ -30,7 +30,6 @@ function Nudge() {
 }
 
 export function DayPage({ day }: { day: Day }) {
-  void version.value
   const now = today.value
   const log = 'd/' + day
   const isToday = day === now
@@ -79,7 +78,6 @@ function HabitsToday({ day }: { day: Day }) {
 }
 
 export function MonthPage({ month }: { month: Month }) {
-  void version.value
   return <div class="spread month"><MonthBody month={month} /></div>
 }
 
@@ -112,8 +110,8 @@ function MonthBody({ month, compact }: { month: Month; compact?: boolean }) {
         <h2 class="big">Tasks for the month</h2>
         <Rows lines={tasks} empty="What do you want to get done this month?" />
         <HabitGrid month={month} />
-        <Capture key={log} from={log} />
       </section>
+      <Capture key={log} from={log} />
     </>
   )
 }
@@ -183,7 +181,6 @@ function HabitSheet({ habit, onClose }: { habit: Habit | null; onClose: () => vo
 }
 
 export function FuturePage() {
-  void version.value
   const now = today.value
   const [adding, setAdding] = useState<string | null>(null)
   const months = Array.from({ length: 12 }, (_, i) => addMonths(monthOf(now), i + 1))
@@ -207,7 +204,6 @@ export function FuturePage() {
 }
 
 export function CollectionsPage() {
-  void version.value
   const [query, setQuery] = useState('')
   const now = today.value
   const found = journal.search(query)
@@ -237,7 +233,6 @@ export function CollectionsPage() {
 }
 
 export function CollectionPage({ id }: { id: string }) {
-  void version.value
   const [editing, setEditing] = useState(false)
   const c = journal.collection(id)
   if (!c) return <section class="page"><header><h1>Not found</h1></header><p><Link to="/collections">All collections</Link></p></section>
@@ -267,7 +262,6 @@ export function CollectionPage({ id }: { id: string }) {
 }
 
 export function MigratePage({ month }: { month: boolean }) {
-  void version.value
   const now = today.value
   const m = monthOf(now)
   const name = monthName(m).split(' ')[0]

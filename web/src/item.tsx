@@ -4,7 +4,7 @@ import { addDays, dayLabel, monthOf, timeLabel, type Day } from './core/dates'
 import type { Item, Line } from './core/journal'
 import type { GlyphName } from './glyphs'
 import { CollectionSheet, LaterSheet } from './later'
-import { journal, opened, say, today, version } from './state'
+import { journal, opened, say, today } from './state'
 import { Choice, Glyph, Sheet } from './ui'
 
 export function whenLabel(i: Item, now: Day): string {
@@ -29,7 +29,8 @@ export function Row({ line, nested, hint }: { line: Line; nested?: boolean; hint
   const name = sign(line)
   const gone = !!line.sign
   const clash = !gone && journal.conflicts(i.id).length > 0
-  const shown = i.date && !(i.log === 'd/' + i.date && !i.time) ? whenLabel(i, now) : i.time ? timeLabel(i.time) : ''
+  const here = 'd/' + i.date === i.log && !i.by // the page already says which day
+  const shown = here ? i.time && timeLabel(i.time) : whenLabel(i, now)
   const late = !!i.by && !!i.date && i.date < now && journal.isOpen(i)
   const toggles = i.kind === 'task' && !i.dropped && (!gone || !!i.done)
   return (
@@ -67,7 +68,6 @@ export function Rows({ lines, empty }: { lines: Line[]; empty?: string }) {
 const WORDS: Record<string, string> = { text: 'wording', body: 'details' }
 
 export function ItemSheet() {
-  void version.value
   const id = opened.value
   const i = id ? journal.item(id) : null
   if (!i) return null
@@ -115,8 +115,7 @@ function Editor({ i }: { i: Item }) {
         {i.kind === 'task' && !i.dropped && <button type="button" aria-pressed={!!i.done} onClick={() => journal.setDone(i.id, !i.done)}><Glyph name="done" />Done</button>}
       </div>
 
-      <h3>Move</h3>
-      <p class="quiet">On {pageName(i.log, now)}</p>
+      <h3>Move from {pageName(i.log, now)}</h3>
       <div class="chips">
         {i.log !== 'd/' + now && <button type="button" onClick={() => moveTo('d/' + now)}>Today</button>}
         {i.log !== 'd/' + addDays(now, 1) && <button type="button" onClick={() => act('Moved to tomorrow', () => journal.move(i.id, 'd/' + addDays(now, 1)))}>Tomorrow</button>}

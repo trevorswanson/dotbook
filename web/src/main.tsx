@@ -9,7 +9,7 @@ import { ItemSheet } from './item'
 import { CollectionPage, CollectionsPage, dayFrom, DayPage, FuturePage, MigratePage, MonthPage } from './pages'
 import { ReviewHome, ReviewPage } from './review'
 import { SettingsPage, SignIn } from './settings'
-import { go, journal, path, ready, start, syncState, toast, today, version } from './state'
+import { go, journal, path, ready, start, syncState, toast, today } from './state'
 import { Link, Sheet, typing } from './ui'
 
 const TABS = [
@@ -48,7 +48,6 @@ function SharePage() {
 const DOTS = { synced: 'Synced', syncing: 'Syncing', offline: 'Offline', signin: 'Sign in again', refused: 'Sync problem' }
 
 function Shell() {
-  void version.value
   const [asking, setAsking] = useState(false)
   const at = tabOf(path.value)
   const state = syncState.value

@@ -30,6 +30,7 @@ export async function openJournal() {
   disk.onOtherTab = (recs, pending) => store.absorb(recs, pending)
   await store.load()
   journal = new Journal(store)
+  journal.onRead = () => void version.value
   store.subscribe(() => { version.value++ })
   syncer = new Syncer(store, http, (s) => { syncState.value = s })
   syncer.start()

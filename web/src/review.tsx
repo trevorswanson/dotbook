@@ -3,7 +3,7 @@ import { addDays, addMonths, dayLabel, dayOf, daysIn, isDay, isMonth, longDay, m
 import type { Item } from './core/journal'
 import { plainLine, Row } from './item'
 import { Sorter } from './sorter'
-import { go, journal, say, today, version } from './state'
+import { go, journal, say, today } from './state'
 import { Glyph, Link } from './ui'
 import { useState } from 'preact/hooks'
 
@@ -18,7 +18,6 @@ export function reviewName(id: string): string {
 const link = (id: string) => '/review/' + id.replace(':', '/')
 
 export function ReviewHome() {
-  void version.value
   const now = today.value
   const week = weekStart(now, journal.firstWeekday)
   const offer = [`w:${week}`, `w:${addDays(week, -7)}`, `m:${monthOf(now)}`, `m:${addMonths(monthOf(now), -1)}`]
@@ -55,7 +54,6 @@ function Group({ title, items, hint }: { title: string; items: Item[]; hint: (i:
 }
 
 export function ReviewPage({ kind, period }: { kind: 'w' | 'm'; period: string }) {
-  void version.value
   const now = today.value
   if (kind === 'w' ? !isDay(period) : !isMonth(period)) return <ReviewHome />
   const id = `${kind}:${period}`
@@ -106,6 +104,7 @@ export function ReviewPage({ kind, period }: { kind: 'w' | 'm'; period: string }
 
       <Step>Look ahead</Step>
       {ahead.length ? <ul class="rows">{ahead.map((i) => <Row key={i.id} line={plainLine(i)} />)}</ul> : <p class="empty">Nothing dated {kind === 'w' ? 'in the next week' : 'next month'} yet.</p>}
+      <Capture key={id} from={'d/' + now} inline />
 
       <Step>Reflect</Step>
       {PROMPTS[kind].map((q, n) => (
@@ -123,7 +122,6 @@ export function ReviewPage({ kind, period }: { kind: 'w' | 'm'; period: string }
         say('Review done', journal.finishReview(id))
         go('/')
       }}>{done ? 'Open this review again' : 'Finish review'}</button>
-      {kind === 'w' && <Capture key={id} from={'d/' + now} />}
     </section>
   )
 }
