@@ -1,5 +1,9 @@
 /** Whose journal a device has. The username is empty until the first account has been set up. */
-export interface Account { id: string; username: string; admin: boolean }
+export interface Account {
+  id: string
+  username: string
+  admin: boolean
+}
 
 /** Whether a device that has the journal of `had` may sign in to `to`. If not, that journal would be sent there. */
 export function mayTakeOver(had: Account | null, to: Account) {

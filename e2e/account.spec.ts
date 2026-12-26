@@ -50,7 +50,10 @@ test('change the password, and sign in again where that ended the sign-in', asyn
 })
 
 test('a forgotten password', async ({ browser }) => {
-  const link = () => execSync(`${process.env.DOTBOOK_RESET ?? 'docker exec dotbook /dotbook reset'} ${USER}`).toString().match(/\/reset#\w+/)![0]
+  const link = () =>
+    execSync(`${process.env.DOTBOOK_RESET ?? 'docker exec dotbook /dotbook reset'} ${USER}`)
+      .toString()
+      .match(/\/reset#\w+/)![0]
   const { context, page } = await open(browser, phone, 'Phone', false)
   const used = link()
   await page.goto(used)
@@ -71,13 +74,17 @@ test('a forgotten password', async ({ browser }) => {
 
 test("another account's sign-in can't take over the journal that is here", async ({ browser }) => {
   const { context, page } = await open(browser, desktop, 'Laptop')
-  await page.evaluate(() => localStorage.setItem('dotbook-account', JSON.stringify({ id: 'someone', username: 'dana', admin: false })))
+  await page.evaluate(() =>
+    localStorage.setItem('dotbook-account', JSON.stringify({ id: 'someone', username: 'dana', admin: false })),
+  )
   await context.clearCookies()
   await page.goto('/')
   await page.getByRole('button', { name: 'Sign in again', exact: true }).click()
   const again = page.getByRole('dialog')
   await expect(again.getByLabel('Username')).toHaveValue('dana')
-  await again.getByLabel('Username').evaluate((e: HTMLInputElement) => { e.value = 'robin' })
+  await again.getByLabel('Username').evaluate((e: HTMLInputElement) => {
+    e.value = 'robin'
+  })
   await again.getByLabel('Password').fill(PASSWORD)
   await again.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('alert')).toContainText('This browser has the journal of dana')

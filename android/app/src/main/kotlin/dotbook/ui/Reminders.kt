@@ -14,11 +14,18 @@ import dotbook.app.Session
 /** Sets when reminders come, and asks for Android's permission first where that is needed. */
 @Composable
 fun rememberReminders(session: Session): (Remind) -> Unit {
-    fun tell() = session.say(if (session.canNotify) "Reminders are on" else "Android is keeping reminders off. See Settings.")
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { session.checkNotify(); tell() }
+    fun tell() =
+        session.say(if (session.canNotify) "Reminders are on" else "Android is keeping reminders off. See Settings.")
+    val ask =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+            session.checkNotify()
+            tell()
+        }
     return { at ->
         session.remindAt(at)
-        if (at != Remind.off) { if (Build.VERSION.SDK_INT >= 33 && !session.canNotify) ask.launch(Reminders.PERMISSION) else tell() }
+        if (at != Remind.off) {
+            if (Build.VERSION.SDK_INT >= 33 && !session.canNotify) ask.launch(Reminders.PERMISSION) else tell()
+        }
     }
 }
 
@@ -28,7 +35,12 @@ fun ReminderSettings(session: Session) {
     val set = rememberReminders(session)
     val now = session.remind ?: Remind.off
     Panel("Reminders", "Only on this phone.") {
-        Setting("Remind me to review", now, listOf(Remind.off to "Off", Remind.evening to "Last evening", Remind.morning to "Morning after"), set)
+        Setting(
+            "Remind me to review",
+            now,
+            listOf(Remind.off to "Off", Remind.evening to "Last evening", Remind.morning to "Morning after"),
+            set,
+        )
         Quiet(
             when (now) {
                 Remind.off -> "No notification when a week or month is ready to review."

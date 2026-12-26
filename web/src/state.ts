@@ -1,11 +1,11 @@
-import { signal, effect } from '@preact/signals'
-import { mayTakeOver, type Account } from './core/account'
+import { effect, signal } from '@preact/signals'
+import { type Account, mayTakeOver } from './core/account'
 import { Clock, randomId } from './core/clock'
-import { dayOf, timeLabel, type Day } from './core/dates'
+import { type Day, dayOf, timeLabel } from './core/dates'
 import { IdbDisk } from './core/disk'
 import { Http } from './core/http'
 import { Journal, type Undo } from './core/journal'
-import { newKdf, signInSecret, type Kdf } from './core/secret'
+import { type Kdf, newKdf, signInSecret } from './core/secret'
 import { Store } from './core/store'
 import { Syncer, type SyncState } from './core/sync'
 
@@ -18,7 +18,7 @@ export const toast = signal<{ text: string; undo?: Undo; key: number } | null>(n
 export const opened = signal<string | null>(null)
 export const ready = signal<'loading' | 'signin' | 'open' | 'broken'>('loading')
 
-let disk = new IdbDisk()
+const disk = new IdbDisk()
 export let journal: Journal
 export let syncer: Syncer
 
@@ -36,19 +36,28 @@ function remember(a: Account) {
   account.value = a
 }
 export async function whoAmI() {
-  try { remember((await http.call<{ account: Account }>('GET', '/api/me')).account) } catch { /* offline: what was known before will do */ }
+  try {
+    remember((await http.call<{ account: Account }>('GET', '/api/me')).account)
+  } catch {
+    /* offline: what was known before will do */
+  }
 }
 
 export async function openJournal() {
   // Two tabs share a device but need their own clocks, so each adds two letters.
   const store = new Store(new Clock((deviceId() ?? 'new') + randomId(2)), disk)
-  store.onSaveError = () => say('This browser could not save. Free up space, and keep the page open until it has synced.')
+  store.onSaveError = () =>
+    say('This browser could not save. Free up space, and keep the page open until it has synced.')
   disk.onOtherTab = (recs, pending) => store.absorb(recs, pending)
   await store.load()
   journal = new Journal(store)
   journal.onRead = () => void version.value
-  store.subscribe(() => { version.value++ })
-  syncer = new Syncer(store, http, (s) => { syncState.value = s })
+  store.subscribe(() => {
+    version.value++
+  })
+  syncer = new Syncer(store, http, (s) => {
+    syncState.value = s
+  })
   syncer.start()
   ready.value = 'open'
   if (!account.value) void whoAmI()
@@ -66,10 +75,18 @@ export async function start() {
 }
 
 /** Signing in to another account over a journal that is here would send that journal to it. */
-export class OtherAccount extends Error { constructor(public username: string) { super('other_account') } }
+export class OtherAccount extends Error {
+  constructor(public username: string) {
+    super('other_account')
+  }
+}
 
 async function enter(path: string, body: object, device: string) {
-  const out = await http.call<{ account: Account; device: { id: string } }>('POST', path, { ...body, device, cookie: true })
+  const out = await http.call<{ account: Account; device: { id: string } }>('POST', path, {
+    ...body,
+    device,
+    cookie: true,
+  })
   const mine = account.value
   if (deviceId() && !mayTakeOver(mine, out.account)) {
     await http.call('POST', '/api/logout', {})
@@ -101,11 +118,19 @@ export async function resetPassword(code: string, username: string, password: st
   await enter('/api/reset', { code, ...(await newLogin(password)) }, device)
 }
 export const changePassword = async (username: string, current: string, password: string, keep: boolean) =>
-  http.call('POST', '/api/password', { current: await secretFor(username, current), ...(await newLogin(password)), keep })
+  http.call('POST', '/api/password', {
+    current: await secretFor(username, current),
+    ...(await newLogin(password)),
+    keep,
+  })
 
 export async function signOut() {
   syncer.stop()
-  try { await http.call('POST', '/api/logout', {}) } catch { /* offline: the device can be removed from another one */ }
+  try {
+    await http.call('POST', '/api/logout', {})
+  } catch {
+    /* offline: the device can be removed from another one */
+  }
   await journal.store.saved()
   await disk.erase()
   localStorage.removeItem(DEVICE)
@@ -119,20 +144,32 @@ export function go(to: string, replace = false) {
   path.value = location.pathname
   scrollTo(0, 0)
 }
-addEventListener('popstate', () => { path.value = location.pathname; opened.value = null })
+addEventListener('popstate', () => {
+  path.value = location.pathname
+  opened.value = null
+})
 addEventListener('online', () => syncer?.nudge())
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return
   today.value = dayOf(new Date())
   syncer?.nudge()
 })
-setInterval(() => { today.value = dayOf(new Date()) }, 30000)
+setInterval(() => {
+  today.value = dayOf(new Date())
+}, 30000)
 
 let count = 0
-export function say(text: string, undo?: Undo) { toast.value = { text, undo, key: ++count } }
+export function say(text: string, undo?: Undo) {
+  toast.value = { text, undo, key: ++count }
+}
 effect(() => {
   const t = toast.value
   if (!t) return
-  const timer = setTimeout(() => { toast.value = null }, t.undo ? 7000 : 4000)
+  const timer = setTimeout(
+    () => {
+      toast.value = null
+    },
+    t.undo ? 7000 : 4000,
+  )
   return () => clearTimeout(timer)
 })

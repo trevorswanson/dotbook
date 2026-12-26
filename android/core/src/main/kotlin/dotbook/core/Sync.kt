@@ -1,20 +1,32 @@
 package dotbook.core
 
-import kotlinx.serialization.json.*
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
+import kotlinx.serialization.json.*
 
 class SignInNeeded(val reason: String = "sign_in") : IOException(reason)
+
 class ClockRefused(val now: Long) : IOException("clock")
+
 class Refused(val reason: String) : IOException(reason)
+
 class NotFound : IOException("not found")
+
 class TooManyTries : IOException("too many tries")
 
-class SyncReply(val epoch: String, val now: Long, val cursor: Long, val more: Boolean, val reset: Boolean, val records: List<Rec>)
+class SyncReply(
+    val epoch: String,
+    val now: Long,
+    val cursor: Long,
+    val more: Boolean,
+    val reset: Boolean,
+    val records: List<Rec>,
+)
 
 interface Link {
     fun sync(meta: Meta, changes: List<Pending>): SyncReply
+
     /** Returns once the server is past [cursor], or after about 25 seconds. */
     fun wait(cursor: Long): Long
 }
@@ -28,14 +40,18 @@ fun exchange(store: Store, link: Link, wall: () -> Long = System::currentTimeMil
     while (true) {
         val changes = store.outgoing(BATCH)
         val started = wall()
-        val reply = try {
-            link.sync(store.meta, changes)
-        } catch (e: ClockRefused) {
-            if (restamped++ > 2) throw e
-            store.restamp(e.now)
+        val reply =
+            try {
+                link.sync(store.meta, changes)
+            } catch (e: ClockRefused) {
+                if (restamped++ > 2) throw e
+                store.restamp(e.now)
+                continue
+            }
+        if (reply.reset) {
+            store.startOver(reply.epoch)
             continue
         }
-        if (reply.reset) { store.startOver(reply.epoch); continue }
         val took = wall() - started
         if (took < 5000) store.clock.offset = reply.now - (started + took / 2)
         store.receive(reply.records, changes, Meta(reply.epoch, reply.cursor))
@@ -45,22 +61,34 @@ fun exchange(store: Store, link: Link, wall: () -> Long = System::currentTimeMil
 
 /** Whose journal a device has. The username is empty until the first account has been set up. */
 data class Account(val id: String, val username: String, val admin: Boolean) {
-    /** Whether a device that has the journal of [had] may sign in to this account. If not, that journal would be sent here. */
-    fun mayTakeOver(had: Account?): Boolean = when {
-        had?.id == id -> true
-        // From before accounts, or before it had a name. That journal belongs to the first account, which is the admin's.
-        had == null || had.username.isEmpty() -> admin
-        // The server was set up from nothing again, and gets the journal back from this device.
-        else -> had.username == username
-    }
+    /**
+     * Whether a device that has the journal of [had] may sign in to this account. If not, that journal would be sent
+     * here.
+     */
+    fun mayTakeOver(had: Account?): Boolean =
+        when {
+            had?.id == id -> true
+            // From before accounts, or before it had a name. That journal belongs to the first account, which is the
+            // admin's.
+            had == null || had.username.isEmpty() -> admin
+            // The server was set up from nothing again, and gets the journal back from this device.
+            else -> had.username == username
+        }
 }
+
 class SignedIn(val device: String, val token: String, val account: Account?)
 
 class Http(address: String, private val token: String = "") : Link {
     val base = cleanAddress(address)
     @Volatile private var held: HttpURLConnection? = null
 
-    fun call(method: String, path: String, body: JsonElement? = null, readTimeout: Int = 30_000, hold: Boolean = false): JsonObject {
+    fun call(
+        method: String,
+        path: String,
+        body: JsonElement? = null,
+        readTimeout: Int = 30_000,
+        hold: Boolean = false,
+    ): JsonObject {
         val c = URI(base + path).toURL().openConnection() as HttpURLConnection
         if (hold) held = c
         try {
@@ -76,9 +104,11 @@ class Http(address: String, private val token: String = "") : Link {
                 c.outputStream.use { it.write(body.toString().toByteArray()) }
             }
             val code = c.responseCode
-            val text = (if (code < 400) c.inputStream else c.errorStream)?.use { it.readBytes().decodeToString() }.orEmpty()
-            val out = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull()
-                ?: throw IOException("This address does not answer like a Dotbook server ($code)")
+            val text =
+                (if (code < 400) c.inputStream else c.errorStream)?.use { it.readBytes().decodeToString() }.orEmpty()
+            val out =
+                runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull()
+                    ?: throw IOException("This address does not answer like a Dotbook server ($code)")
             if (code == 200) return out
             val reason = out["error"]?.jsonPrimitive?.content.orEmpty()
             when {
@@ -94,57 +124,115 @@ class Http(address: String, private val token: String = "") : Link {
             c.disconnect()
         }
     }
+
     /** Ends a held [wait] at once. */
-    fun letGo() { held?.disconnect() }
+    fun letGo() {
+        held?.disconnect()
+    }
 
     override fun sync(meta: Meta, changes: List<Pending>): SyncReply {
-        val o = call("POST", "/api/sync", buildJsonObject {
-            put("protocol", PROTOCOL); put("epoch", meta.epoch); put("cursor", meta.cursor)
-            putJsonArray("changes") { changes.forEach { add(it.toJson()) } }
-        })
-        return SyncReply(o.text("epoch"), o["now"]!!.jsonPrimitive.long, o["cursor"]!!.jsonPrimitive.long, o["more"]!!.jsonPrimitive.boolean,
-            o["reset"]!!.jsonPrimitive.boolean, o["records"]!!.jsonArray.map { recFrom(it.jsonObject) })
+        val o =
+            call(
+                "POST",
+                "/api/sync",
+                buildJsonObject {
+                    put("protocol", PROTOCOL)
+                    put("epoch", meta.epoch)
+                    put("cursor", meta.cursor)
+                    putJsonArray("changes") { changes.forEach { add(it.toJson()) } }
+                },
+            )
+        return SyncReply(
+            o.text("epoch"),
+            o["now"]!!.jsonPrimitive.long,
+            o["cursor"]!!.jsonPrimitive.long,
+            o["more"]!!.jsonPrimitive.boolean,
+            o["reset"]!!.jsonPrimitive.boolean,
+            o["records"]!!.jsonArray.map { recFrom(it.jsonObject) },
+        )
     }
-    override fun wait(cursor: Long) = call("GET", "/api/wait?cursor=$cursor", readTimeout = 40_000, hold = true)["cursor"]!!.jsonPrimitive.long
+
+    override fun wait(cursor: Long) =
+        call("GET", "/api/wait?cursor=$cursor", readTimeout = 40_000, hold = true)["cursor"]!!.jsonPrimitive.long
 
     // ---- accounts ----
 
     /** Whether the server's first account has a username and password yet. null for a server from before accounts. */
-    fun claimed(): Boolean? = try { call("GET", "/api/server")["claimed"]!!.jsonPrimitive.boolean } catch (_: NotFound) { null }
+    fun claimed(): Boolean? =
+        try {
+            call("GET", "/api/server")["claimed"]!!.jsonPrimitive.boolean
+        } catch (_: NotFound) {
+            null
+        }
 
     /** null for a server from before accounts. */
     fun whoAmI(): Account? = accountIn(call("GET", "/api/me"))
 
     fun signIn(username: String, password: String, device: String) =
-        enter("/api/login", device) { put("username", username); put("secret", secretFor(username, password)) }
+        enter("/api/login", device) {
+            put("username", username)
+            put("secret", secretFor(username, password))
+        }
 
     /** For a server from before accounts, or one whose first account has no username yet. */
-    fun signInWithServerPassword(password: String, device: String) = enter("/api/login", device) { put("password", password) }
+    fun signInWithServerPassword(password: String, device: String) =
+        enter("/api/login", device) { put("password", password) }
 
     /** Names the first account. [serverPassword] shows that this is its owner. */
     fun claim(serverPassword: String, username: String, password: String, device: String) =
-        enter("/api/claim", device) { put("password", serverPassword); put("username", username); putLogin(password) }
+        enter("/api/claim", device) {
+            put("password", serverPassword)
+            put("username", username)
+            putLogin(password)
+        }
 
     /** With [keep], other devices stay signed in. */
     fun changePassword(username: String, current: String, password: String, keep: Boolean) {
-        call("POST", "/api/password", buildJsonObject { put("current", secretFor(username, current)); putLogin(password); put("keep", keep) })
+        call(
+            "POST",
+            "/api/password",
+            buildJsonObject {
+                put("current", secretFor(username, current))
+                putLogin(password)
+                put("keep", keep)
+            },
+        )
     }
 
-    fun signOut() { call("POST", "/api/logout", JsonObject(emptyMap())) }
+    fun signOut() {
+        call("POST", "/api/logout", JsonObject(emptyMap()))
+    }
 
     private fun secretFor(username: String, password: String): String =
-        signInSecret(password, kdfFrom(call("POST", "/api/kdf", buildJsonObject { put("username", username) })["kdf"]!!.jsonObject))
+        signInSecret(
+            password,
+            kdfFrom(call("POST", "/api/kdf", buildJsonObject { put("username", username) })["kdf"]!!.jsonObject),
+        )
 
     private fun JsonObjectBuilder.putLogin(password: String) {
         val kdf = newKdf()
-        put("kdf", kdf.toJson()); put("secret", signInSecret(password, kdf))
+        put("kdf", kdf.toJson())
+        put("secret", signInSecret(password, kdf))
     }
+
     private fun enter(path: String, device: String, fill: JsonObjectBuilder.() -> Unit): SignedIn {
-        val o = call("POST", path, buildJsonObject { fill(); put("device", device) })
+        val o =
+            call(
+                "POST",
+                path,
+                buildJsonObject {
+                    fill()
+                    put("device", device)
+                },
+            )
         // A device that was signed in already keeps the token it has.
         return SignedIn(o["device"]!!.jsonObject.text("id"), o["token"]?.jsonPrimitive?.content ?: token, accountIn(o))
     }
-    private fun accountIn(o: JsonObject) = o["account"]?.jsonObject?.let { Account(it.text("id"), it.text("username"), it["admin"]!!.jsonPrimitive.boolean) }
+
+    private fun accountIn(o: JsonObject) =
+        o["account"]?.jsonObject?.let {
+            Account(it.text("id"), it.text("username"), it["admin"]!!.jsonPrimitive.boolean)
+        }
 
     companion object {
         fun cleanAddress(typed: String): String {

@@ -1,6 +1,6 @@
 import { chromium, expect, type FullConfig } from '@playwright/test'
 import { desktop, open, PASSWORD, phone, synced, USER } from './helpers'
-import { seed, PASSWORD as SERVER_PASSWORD } from './seed'
+import { PASSWORD as SERVER_PASSWORD, seed } from './seed'
 
 /** Fills the journal the way an app from before there were accounts did, then sets up the account in a browser. */
 export default async function setup(config: FullConfig) {
@@ -13,7 +13,12 @@ export default async function setup(config: FullConfig) {
     await page.screenshot({ path: `shots/${name}-setup.png`, fullPage: true })
     await context.close()
   }
-  const { context, page } = await open(browser, { ...desktop, baseURL: use.baseURL, timezoneId: use.timezoneId, locale: use.locale }, '', false)
+  const { context, page } = await open(
+    browser,
+    { ...desktop, baseURL: use.baseURL, timezoneId: use.timezoneId, locale: use.locale },
+    '',
+    false,
+  )
   const send = async (server: string, username: string, fresh: string, again: string) => {
     await page.getByLabel('Server password').fill(server)
     await page.getByLabel('Username').fill(username)
