@@ -27,7 +27,12 @@ class SqlDisk(context: Context, name: String = FILE) : Disk, SQLiteOpenHelper(co
         Disk.Saved(all("recs", ::recFrom), all("pending", ::pendingFrom), meta)
     }
 
-    override fun save(recs: List<Rec>, pending: List<Pending>, settled: List<String>, meta: Meta) {
+    private var closed = false
+    /** For good. A sync that was still running at sign-out must not write the journal back after it was erased. */
+    @Synchronized override fun close() { closed = true; super.close() }
+
+    @Synchronized override fun save(recs: List<Rec>, pending: List<Pending>, settled: List<String>, meta: Meta) {
+        if (closed) return
         writableDatabase.transaction {
             compileStatement("INSERT OR REPLACE INTO recs VALUES (?, ?)").use { s ->
                 for (r in recs) { s.bindString(1, r.id); s.bindString(2, r.toJson().toString()); s.executeInsert() }
