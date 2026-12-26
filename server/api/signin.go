@@ -76,7 +76,7 @@ func (s *Server) refuse(w http.ResponseWriter, err error) {
 // about tells an app that isn't signed in what to ask for.
 func (s *Server) about(w http.ResponseWriter, r *http.Request) {
 	_, unclaimed := s.Accounts.Unclaimed()
-	reply(w, 200, map[string]any{"claimed": !unclaimed, "version": s.Version, "protocol": Protocol})
+	reply(w, 200, map[string]any{"claimed": !unclaimed, "open": s.open(), "mail": s.Mail != nil, "version": s.Version, "protocol": Protocol})
 }
 
 func (s *Server) kdf(w http.ResponseWriter, r *http.Request) {
@@ -132,6 +132,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) signIn(w http.ResponseWriter, r *http.Request, acc accounts.Account, on where) {
+	if acc.Disabled {
+		fail(w, 403, "disabled")
+		return
+	}
 	d, token, err := s.Accounts.AddDevice(acc.ID, on.Device)
 	if err != nil {
 		s.oops(w, err)

@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -21,8 +22,25 @@ func start(t *testing.T) *httptest.Server {
 	return srv
 }
 
+type letter struct{ to, subject, body string }
+
+// letters are the mails that a test server sends.
+type letters chan letter
+
+func (l letters) Send(_ context.Context, to, subject, body string) error {
+	l <- letter{to, subject, body}
+	return nil
+}
+
 func startWith(t *testing.T) (*httptest.Server, *accounts.Accounts) {
 	t.Helper()
+	srv, acc, _ := startMailing(t)
+	return srv, acc
+}
+
+func startMailing(t *testing.T) (*httptest.Server, *accounts.Accounts, letters) {
+	t.Helper()
+	outbox := make(letters, 20)
 	dir := t.TempDir()
 	acc, err := accounts.Open(dir)
 	if err != nil {
@@ -38,9 +56,9 @@ func startWith(t *testing.T) (*httptest.Server, *accounts.Accounts) {
 	}
 	done()
 	web := fstest.MapFS{"index.html": {Data: []byte("<app>")}, "assets/a.js": {Data: []byte("1")}}
-	srv := httptest.NewServer(New(Config{Accounts: acc, Journals: journals, Password: pass, Version: "test", Web: web, Changed: func(string) {}}))
+	srv := httptest.NewServer(New(Config{Accounts: acc, Journals: journals, Password: pass, Version: "test", Web: web, Changed: func(string) {}, Mail: outbox, URL: "https://journal.example.com"}))
 	t.Cleanup(func() { srv.Close(); journals.Close(); acc.Close() })
-	return srv, acc
+	return srv, acc, outbox
 }
 
 func call(t *testing.T, method, url, token string, body any) (int, map[string]any, *http.Response) {
