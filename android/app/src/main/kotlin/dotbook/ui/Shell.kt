@@ -174,7 +174,7 @@ fun Shell(session: Session, journal: Journal, start: Route = Route.Day(null)) {
                     Column {
                         TroubleLine(session, onSync)
                         when (shown) {
-                            is Route.Day -> DayPage(session, journal, shown.day ?: session.today, nav)
+                            is Route.Day -> DayPages(session, journal, shown.day ?: session.today, nav)
                             is Route.Month -> MonthPage(session, journal, shown.month ?: monthOf(session.today), nav)
                             Route.Future -> FuturePage(session, journal, nav)
                             Route.Topics -> CollectionsPage(session, journal, nav)

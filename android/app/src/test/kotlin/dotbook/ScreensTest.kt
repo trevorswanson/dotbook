@@ -35,11 +35,11 @@ class ScreensTest(private val mode: String) {
     private lateinit var session: Session
     private lateinit var journal: Journal
 
-    private fun show(route: Route = Route.Day(null)) {
+    private fun show(route: Route = Route.Day(null), today: String = Demo.TODAY) {
         journal = Journal(Store(Clock("test"), MemoryDisk())).also(Demo::fill)
         session =
             Session(RuntimeEnvironment.getApplication()).also {
-                it.useForTest(journal, Demo.TODAY)
+                it.useForTest(journal, today)
                 it.account = Account("a1", "robin", true)
             }
         rule.setContent {
@@ -160,6 +160,53 @@ class ScreensTest(private val mode: String) {
         }
         rule.onNodeWithText("Call the plumber about the sink").assertExists()
         shot("back")
+    }
+
+    /** Late in a month, today is far below the first screen. */
+    @Test
+    fun monthOpensAtToday() {
+        show(Route.Month(null), today = "2027-03-26")
+        rule.onNodeWithContentDescription("Friday, March 26").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Monday, March 1").assertIsNotDisplayed()
+        rule.onNodeWithContentDescription("Previous month").assertIsDisplayed()
+        shot("month-late")
+        // Scrolled away, a day opened, and back: as it was left.
+        rule.onNodeWithContentDescription("Monday, March 1").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Previous day").assertIsDisplayed()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.onNodeWithContentDescription("Monday, March 1").assertIsDisplayed()
+        // Another month starts at its first day.
+        rule.onNodeWithContentDescription("Previous month").performClick()
+        rule.onNodeWithContentDescription("Monday, February 1").assertIsDisplayed()
+        rule.onNodeWithText("Back to this month").performClick()
+        rule.onNodeWithContentDescription("Friday, March 26").assertIsDisplayed()
+    }
+
+    @Test
+    fun swipingTurnsTheDays() {
+        show()
+        fun on(day: String) = rule.onNodeWithContentDescription(day).assertIsDisplayed()
+        rule.onRoot().performTouchInput { swipeLeft() }
+        on("Thursday, March 11")
+        rule.onNodeWithText("Log to Tomorrow").assertExists()
+        rule.onRoot().performTouchInput { swipeLeft() }
+        on("Friday, March 12")
+        rule.onRoot().performTouchInput {
+            swipe(center, center - androidx.compose.ui.geometry.Offset(width / 8f, 0f), 600)
+        } // not far enough
+        on("Friday, March 12")
+        // Back leads to today, however many days were turned.
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        on("Wednesday, March 10")
+        rule.onNodeWithText("Log to Today").assertExists()
+        rule.onRoot().performTouchInput { swipeRight() }
+        on("Tuesday, March 9")
+        rule.runOnUiThread { session.today = "2027-03-11" }
+        rule.onNodeWithText("Back to today").performClick()
+        on("Thursday, March 11")
+        rule.runOnUiThread { session.today = "2027-03-12" } // midnight
+        on("Friday, March 12")
+        rule.onNodeWithText("Log to Today").assertExists()
     }
 
     @Test

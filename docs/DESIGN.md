@@ -96,6 +96,13 @@ When that isn't the page on screen, the box says so while typing, and a notice w
 device and on two that sync, and check after each that every entry shows once where it belongs and that undo restores
 everything.
 
+### Turning pages
+
+A day turns with the arrows or a swipe to the side. In the Android app, Back leads to where the days were opened
+from, not through each day that was turned. A swipe that starts at the edge of the screen is always the device's own Back.
+
+This month opens with today a third of the way down, and its title stays in view. Coming back to it finds it as it was left.
+
 ### Zooming out
 
 Pressing a day's title, or the calendar between the arrows, shows its month as a grid, and pressing the month shows the year. A day is

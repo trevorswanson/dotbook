@@ -138,13 +138,18 @@ export async function signOut() {
   location.href = '/'
 }
 
+/** Whether this page was reached with Back or Forward, where the browser scrolls to the place that was left. */
+export let returned = false
+
 export function go(to: string, replace = false) {
   if (to === path.value) return
+  returned = false
   history[replace ? 'replaceState' : 'pushState'](null, '', to)
   path.value = location.pathname
   scrollTo(0, 0)
 }
 addEventListener('popstate', () => {
+  returned = true
   path.value = location.pathname
   opened.value = null
 })
