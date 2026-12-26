@@ -76,7 +76,7 @@ that was only a change of plan.
 
 The place is shown before saving, and one tap keeps a dated line on the page where it was written.
 
-`spec/journal.json` has these rules as cases that both apps must pass. Both also make thousands of random edits, on one
+`spec/journal.json` has these rules as cases that both apps and the Obsidian export must pass. The apps also make thousands of random edits, on one
 device and on two that sync, and check after each that every entry shows once where it belongs and that undo restores
 everything.
 
@@ -138,7 +138,9 @@ current:
     Collections/<title>.md   Reviews/Week of 2026-12-21.md
 
 Tasks use `- [ ]`, `- [x]`, `- [>]`, `- [<]` and `- [-]`, and events use `- [o]`, which bullet journal themes
-for Obsidian draw as symbols. The server only rewrites files whose content changed and only touches files it made.
+for Obsidian draw as symbols. Entries show where the apps show them (see above): a daily file has what is dated that day
+under "Dated", and a monthly file has the list and then the calendar. What is overdue, and which months are ahead, depends
+on the day, so the server also writes just after midnight in its time zone (`TZ`). The server only rewrites files whose content changed and only touches files it made.
 
 ## Pieces
 

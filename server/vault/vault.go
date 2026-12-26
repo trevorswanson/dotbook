@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -46,6 +47,7 @@ func (v *Vault) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-v.dirty:
+		case <-time.After(untilTomorrow(time.Now())): // what is overdue or in the future log depends on the day
 		}
 		// A burst of logging becomes one write.
 		select {
@@ -62,6 +64,11 @@ func (v *Vault) Run(ctx context.Context) {
 	}
 }
 
+func untilTomorrow(now time.Time) time.Duration {
+	y, m, d := now.Date()
+	return time.Date(y, m, d+1, 0, 0, 1, 0, now.Location()).Sub(now)
+}
+
 func sum(b []byte) string {
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])
@@ -74,7 +81,7 @@ func (v *Vault) Write() error {
 	if err != nil {
 		return err
 	}
-	files := Render(recs)
+	files := Render(recs, time.Now().Format(time.DateOnly))
 	if err := os.MkdirAll(v.dir, 0o755); err != nil {
 		return err
 	}
@@ -151,19 +158,6 @@ func (v *Vault) setAside(name, wrote string) error {
 
 // ---- rendering ----
 
-type item struct {
-	id, kind, text, body, log, date, clock, parent string
-	order                                          float64
-	by, done, dropped, star, idea                  bool
-}
-
-type line struct {
-	it     *item
-	order  float64
-	marker string // "" for the bullet's own page, or the sign it left behind
-	to     string
-}
-
 func get[T any](r store.Record, name string) T {
 	var v T
 	if f, ok := r.Fields[name]; ok {
@@ -180,10 +174,10 @@ func truthy(r store.Record, name string) bool {
 
 const header = "---\nsource: dotbook\n---\n\n"
 
-// Render turns records into Markdown files, keyed by path.
-func Render(recs []store.Record) map[string]string {
+// Render turns records into Markdown files, keyed by path. today is the day it is, as 2026-12-25.
+func Render(recs []store.Record, today string) map[string]string {
 	items := map[string]*item{}
-	pages := map[string][]line{}
+	j := &book{today: today, pages: map[string][]line{}}
 	titles := map[string]string{}
 	collections := map[string]store.Record{}
 	var reviews []store.Record
@@ -195,10 +189,19 @@ func Render(recs []store.Record) map[string]string {
 		}
 		switch r.Type {
 		case "item":
-			items[r.ID] = &item{id: r.ID, kind: get[string](r, "kind"), text: get[string](r, "text"), body: get[string](r, "body"),
+			it := &item{id: r.ID, kind: get[string](r, "kind"), text: get[string](r, "text"), body: get[string](r, "body"),
 				log: get[string](r, "log"), date: get[string](r, "date"), clock: get[string](r, "time"), parent: get[string](r, "parent"),
 				order: get[float64](r, "order"), by: truthy(r, "by"), done: truthy(r, "done"), dropped: truthy(r, "dropped"),
 				star: truthy(r, "star"), idea: truthy(r, "idea")}
+			if it.kind == "" {
+				it.kind = "task"
+			}
+			if !isDay(it.date) {
+				it.date = ""
+			}
+			items[r.ID] = it
+			j.items = append(j.items, it)
+			j.pages[it.log] = append(j.pages[it.log], line{it: it, order: it.order})
 		case "collection":
 			collections[r.ID] = r
 		case "review":
@@ -212,22 +215,13 @@ func Render(recs []store.Record) map[string]string {
 		}
 	}
 	used := map[string]bool{}
-	ids := make([]string, 0, len(collections))
-	for id := range collections {
-		ids = append(ids, id)
-	}
-	slices.Sort(ids)
-	for _, id := range ids {
+	for _, id := range slices.Sorted(maps.Keys(collections)) {
 		t := fileName(get[string](collections[id], "title"))
 		for n, base := 2, t; used[strings.ToLower(t)]; n++ {
 			t = fmt.Sprintf("%s %d", base, n)
 		}
 		used[strings.ToLower(t)] = true
 		titles[id] = t
-		pages["c/"+id] = nil
-	}
-	for _, it := range items {
-		pages[it.log] = append(pages[it.log], line{it: it, order: it.order})
 	}
 	for _, r := range recs {
 		if r.Type != "mark" || truthy(r, "deleted") {
@@ -237,21 +231,23 @@ func Render(recs []store.Record) map[string]string {
 		if it == nil || it.log == log {
 			continue
 		}
-		to := get[string](r, "to")
 		sign := ">"
-		if strings.HasPrefix(to, "f/") {
+		if strings.HasPrefix(get[string](r, "to"), "f/") {
 			sign = "<"
 		}
-		pages[log] = append(pages[log], line{it: it, order: get[float64](r, "order"), marker: sign, to: it.log})
+		j.pages[log] = append(j.pages[log], line{it: it, order: get[float64](r, "order"), marker: sign})
 	}
 
-	link := func(log string) string {
-		kind, rest, _ := strings.Cut(log, "/")
+	link := func(it *item) string {
+		kind, rest, _ := strings.Cut(it.log, "/")
 		switch kind {
 		case "d", "m":
 			return "[[" + rest + "]]"
 		case "f":
-			return "[[Future log#" + monthTitle(rest) + "|" + monthTitle(rest) + "]]"
+			if m := j.ahead(it); m != "" {
+				return "[[Future log#" + monthTitle(m) + "|" + monthTitle(m) + "]]"
+			}
+			return "[[" + rest + "]]" // its month has come
 		case "c":
 			if t := titles[rest]; t != "" {
 				return "[[" + t + "]]"
@@ -260,34 +256,46 @@ func Render(recs []store.Record) map[string]string {
 		return ""
 	}
 	out := map[string]string{}
-	var future []string
-	for log, lines := range pages {
-		kind, rest, _ := strings.Cut(log, "/")
-		body := renderLines(lines, link)
-		switch kind {
-		case "d":
-			if t, err := time.Parse("2006-01-02", rest); err == nil && body != "" {
-				out["Daily/"+rest+".md"] = header + "# " + t.Format("Monday, January 2, 2006") + "\n\n" + body
-			}
-		case "m":
-			if _, err := time.Parse("2006-01", rest); err == nil && body != "" {
-				out["Monthly/"+rest+".md"] = header + "# " + monthTitle(rest) + "\n\n" + body
-			}
-		case "f":
-			if body != "" {
-				future = append(future, rest)
-			}
-		case "c":
-			if t := titles[rest]; t != "" {
-				out["Collections/"+t+".md"] = header + "# " + get[string](collections[rest], "title") + "\n\n" + body
+	days, months := j.has()
+	for day := range days {
+		lines, also := j.day(day)
+		if len(lines)+len(also) == 0 {
+			continue
+		}
+		t, _ := time.Parse(time.DateOnly, day)
+		b := header + "# " + t.Format("Monday, January 2, 2006") + "\n"
+		if len(lines) > 0 {
+			b += "\n" + renderLines(lines, day, link)
+		}
+		if len(also) > 0 {
+			b += "\n## Dated\n\n" + renderLines(loose(also), day, link)
+		}
+		out["Daily/"+day+".md"] = b
+	}
+	for month := range months {
+		list, calendar := j.month(month)
+		if len(list)+len(calendar) == 0 {
+			continue
+		}
+		b := header + "# " + monthTitle(month) + "\n"
+		if len(list) > 0 {
+			b += "\n" + renderLines(list, "", link)
+		}
+		if len(calendar) > 0 {
+			b += "\n## Calendar\n\n"
+			for _, it := range calendar { // one line each: the daily page has the details
+				b += bullet(line{it: it}, "", link) + "\n"
 			}
 		}
+		out["Monthly/"+month+".md"] = b
 	}
-	if len(future) > 0 {
-		slices.Sort(future) // months are digits, so "someday" sorts last
+	for id, t := range titles {
+		out["Collections/"+t+".md"] = header + "# " + get[string](collections[id], "title") + "\n\n" + renderLines(j.page("c/"+id), "", link)
+	}
+	if future := j.future(); len(future) > 0 {
 		b := header + "# Future log\n"
-		for _, m := range future {
-			b += "\n## " + monthTitle(m) + "\n\n" + renderLines(pages["f/"+m], link)
+		for _, s := range future {
+			b += "\n## " + monthTitle(s.month) + "\n\n" + renderLines(append(s.lines, loose(s.also)...), "", link)
 		}
 		out["Future log.md"] = b
 	}
@@ -315,42 +323,36 @@ func monthTitle(m string) string {
 	return "Someday"
 }
 
-func renderLines(lines []line, link func(string) string) string {
-	slices.SortFunc(lines, func(a, b line) int {
-		return cmp.Or(cmp.Compare(a.order, b.order), cmp.Compare(a.it.id, b.it.id))
-	})
-	here := map[string]bool{}
-	for _, l := range lines {
-		here[l.it.id] = true
+// loose is for entries outside their own page, where they stand without what is nested under them.
+func loose(items []*item) []line {
+	var out []line
+	for _, it := range items {
+		out = append(out, line{it: it, order: it.order})
 	}
-	children := map[string][]line{}
-	var top []line
-	for _, l := range lines {
-		if p := l.it.parent; p != "" && p != l.it.id && here[p] {
-			children[p] = append(children[p], l)
-		} else {
-			top = append(top, l)
-		}
-	}
+	return out
+}
+
+// renderLines writes the bullets of a page. day is set on a daily page, which already says which day it is.
+func renderLines(lines []line, day string, link func(*item) string) string {
 	var b strings.Builder
 	write := func(l line, indent string) {
-		b.WriteString(indent + bullet(l, link) + "\n")
+		b.WriteString(indent + bullet(l, day, link) + "\n")
 		for _, s := range strings.Split(strings.TrimSpace(l.it.body), "\n") {
 			if s != "" && l.marker == "" {
 				b.WriteString(indent + "  " + s + "\n")
 			}
 		}
 	}
-	for _, l := range top {
+	for _, l := range lines {
 		write(l, "")
-		for _, c := range children[l.it.id] {
+		for _, c := range l.children {
 			write(c, "\t")
 		}
 	}
 	return b.String()
 }
 
-func bullet(l line, link func(string) string) string {
+func bullet(l line, day string, link func(*item) string) string {
 	it := l.it
 	text := strings.Join(strings.Fields(it.text), " ")
 	if it.star {
@@ -359,12 +361,16 @@ func bullet(l line, link func(string) string) string {
 	if it.idea {
 		text = "💡 " + text
 	}
-	if it.date != "" && it.log == "d/"+it.date && !it.by && l.marker == "" { // the page already says which day
+	date := it.date
+	if day == "" { // off a daily page, an undated event says which one it is on
+		date = it.calendarDay()
+	}
+	if date != "" && date == day && !it.by && l.marker == "" {
 		if it.clock != "" {
 			text = it.clock + " " + text
 		}
-	} else if it.date != "" {
-		when := "[[" + it.date + "]]"
+	} else if date != "" {
+		when := "[[" + date + "]]"
 		if it.clock != "" {
 			when += " " + it.clock
 		}
@@ -374,7 +380,7 @@ func bullet(l line, link func(string) string) string {
 		text += " (" + when + ")"
 	}
 	if l.marker != "" {
-		if to := link(l.to); to != "" {
+		if to := link(it); to != "" {
 			text += " → " + to
 		}
 		return "- [" + l.marker + "] " + text

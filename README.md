@@ -31,6 +31,7 @@ mkdir -p /mnt/user/appdata/dotbook && chown 99:100 /mnt/user/appdata/dotbook
 |---|---|
 | `DOTBOOK_PASSWORD` or `DOTBOOK_PASSWORD_FILE` | Required. Changing it doesn't sign out devices; do that in Settings. |
 | `DOTBOOK_VAULT` | A folder to keep the journal in as Markdown. Give it a folder of its own inside your vault. It is one way: edits made in Obsidian are set aside, not read back. |
+| `TZ` | Your time zone, such as `Europe/Amsterdam`, so that the Markdown copy knows which day it is. Defaults to UTC. |
 | `DOTBOOK_DATA`, `DOTBOOK_ADDR` | Default to `/data` and `:8080`. |
 
 **Use HTTPS.** Browsers only allow offline use over HTTPS, so put it behind your reverse proxy.
