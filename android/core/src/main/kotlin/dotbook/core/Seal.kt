@@ -162,7 +162,7 @@ class Seal(journalKey: ByteArray) {
 class SealedLink(private val link: Link, private val seal: Seal) : Link {
     override fun sync(meta: Meta, changes: List<Pending>, sealed: Boolean): SyncReply {
         val r = link.sync(meta, changes.map(seal::seal), sealed = true)
-        return SyncReply(r.epoch, r.now, r.cursor, r.more, r.reset, r.records.map(seal::open))
+        return SyncReply(r.epoch, r.now, r.cursor, r.more, r.reset, r.records.map(seal::open), r.at)
     }
 
     override fun wait(meta: Meta) = link.wait(meta)
