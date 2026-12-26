@@ -295,3 +295,63 @@ func TestEraseWhatWasDeletedLongAgo(t *testing.T) {
 		t.Error("the late words stay for good")
 	}
 }
+
+func sealed(id, field, v, ts, on string) Change {
+	raw, _ := json.Marshal("1" + v + strings.Repeat("A", 40))
+	return Change{ID: id, Type: SealedType, Fields: map[string]FieldChange{field: {V: raw, TS: ts, Base: on}}}
+}
+
+func TestSealedJournal(t *testing.T) {
+	dir := t.TempDir()
+	s := open(t, dir)
+	if err := s.Seal(); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s = open(t, dir)
+	if !s.State().Sealed {
+		t.Fatal("it forgot that it is sealed")
+	}
+	plain := set("r1", "f1", "Buy milk", at(1, "node1"), "")
+	typed := sealed("r1", "f1", "a", at(1, "node1"), "")
+	typed.Type = "item"
+	disguised := plain
+	disguised.Type = SealedType
+	number := set("r1", "f1", 7, at(1, "node1"), "")
+	number.Type = SealedType
+	settled := set("c1", "resolved", "words", at(1, "node1"), "")
+	settled.Type = "conflict"
+	for _, ch := range []Change{plain, typed, disguised, number, settled} {
+		if err := s.Push([]Change{ch}); err == nil {
+			t.Errorf("%+v is not encrypted, and passes", ch)
+		}
+	}
+
+	// Every value that loses is kept, because only the devices can tell which are words.
+	push(t, s, sealed("r1", "f1", "first", at(1, "node1"), ""))
+	push(t, s, sealed("r1", "f1", "phone", at(3, "node1"), at(1, "node1")))
+	late := sealed("r1", "f1", "laptop", at(2, "node2"), at(1, "node1"))
+	push(t, s, late, late)
+	c := byType(t, s, "conflict")
+	if len(c) != 1 || c[0].ID[0] != 'c' || value(c[0], "ts") != `"`+at(2, "node2")+`"` || !strings.HasPrefix(value(c[0], "value"), `"1laptop`) ||
+		value(c[0], "item") != `"r1"` || value(c[0], "field") != `"f1"` {
+		t.Fatalf("%+v", c)
+	}
+	settled = set(c[0].ID, "resolved", true, MakeStamp(base.UnixMilli()+1, 0, "node1"), "*")
+	settled.Type = "conflict"
+	push(t, s, settled)
+	if _, err := s.Erase(base.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got := value(byType(t, s, "conflict")[0], "value"); got != `""` {
+		t.Fatal("a settled conflict is still there:", got)
+	}
+}
+
+func TestOnlyAnEmptyJournalIsSealed(t *testing.T) {
+	s := open(t, t.TempDir())
+	push(t, s, set("a", "text", "Hi", at(1, "node1"), ""))
+	if err := s.Seal(); !errors.Is(err, ErrNotSealed) || s.State().Sealed {
+		t.Fatal(err)
+	}
+}

@@ -1,0 +1,409 @@
+{
+  "about": "An encrypted journal, as the server sees it. Key is the journal key in hex. Both apps must open each wire record as the plain one, give records and fields the same codes, and refuse the rest. The nonces here are fixed; the apps use random ones.",
+  "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "cases": [
+    {
+      "plain": {
+        "id": "i1",
+        "type": "item",
+        "f": {
+          "text": [
+            "Buy milk",
+            "kmxyz1234-000-0a1b2c3d"
+          ],
+          "done": [
+            null,
+            "kmxyz1235-001-0a1b2c3d"
+          ],
+          "star": [
+            true,
+            "kmxyz1235-001-0a1b2c3d"
+          ],
+          "order": [
+            1798200000001.5,
+            "kmxyz1234-000-0a1b2c3d"
+          ]
+        }
+      },
+      "wire": {
+        "id": "r9e5e57612b7fbcc0bac8cd4ef3f193",
+        "type": "x",
+        "f": {
+          "fbe2149e3622dcf64b50c14b2b05409": [
+            "1AQEBAQEBAQEBAQEBEU2jITcGbC14ACjAK5NfOOKFTF_5XzSJNp2grypwUkX2Xzp2DXQborvrc9aECx2WdTww2JQlbd9b-pQcnI59fNS2YOnrN_QwieUpWbLvYiWd6zvEoJSUfpLmDzK3xkY1YGHPy4Dst5eofpTAkqmg5zmpMH0C2hNXekokp1K3j9FD7gb9f8H-EGwJTnaiYReX",
+            "kmxyz1234-000-0a1b2c3d"
+          ],
+          "f2d9b801dfcc07dfd1e4c9abc7dc550": [
+            "1AgICAgICAgICAgICUAkas_KQ3lJvnW-47P3UubW3ImuhTxr1nzIDH0sa-3AxEmOP1O2Qj_v3UPtqwxpRE6LVWztXmM05UQHrFUi5cLBI8aJYGPKk4YmvB2DmHEUR64aCVaQARxS8rMI9KKACEtGzXnyRisLl5k0VuMAejDAPeW65LVoh6a7GTxzhJDFbtUJKuw9lwii1ADdM_O6C",
+            "kmxyz1235-001-0a1b2c3d"
+          ],
+          "f5513a83555d5771640b4f7bc0b832d": [
+            "1AwMDAwMDAwMDAwMDgJNGt2bd74ONBapQYdboXAxGuWIGqsNGReG61b68mDTlqWWm10Sa8BC0X__aEJLX0zBzqVjoM7u8H7INarblAHrk0fZWTm58AA7Pb9q8vA2kcu4cmUvqStF7DDktv3IdYdvTqWxfI-zkoLNWIMx54y4Nowza2bqbJ1JMJVz5mDGrqA8kpGZBQdBNJgA8c9vD",
+            "kmxyz1235-001-0a1b2c3d"
+          ],
+          "f3b65923a4c98b9d769f534cf674a6a": [
+            "1BAQEBAQEBAQEBAQEl-ew3hcIby0KS_zKuWAgcbpDFNZ3klXgep78ncV5LVgxDdDjYV2WXAOix9nguZ8ywP_rf6xApHEMWXm04KXpyrFQpqJOvzfSKSrECZR-WxgQv1LsF4RdmYTCJVDg4KjrpjSDUXKt0uAA3TAXGGB0fYtN5TUd8Jh4T5sWBqa8sIVEmNfbsaoQtv1KWhmexEkU",
+            "kmxyz1234-000-0a1b2c3d"
+          ]
+        }
+      }
+    },
+    {
+      "plain": {
+        "id": "tick:h1:2026-12-25",
+        "type": "tick",
+        "f": {
+          "on": [
+            false,
+            "kmxyz1234-000-0a1b2c3d"
+          ]
+        }
+      },
+      "wire": {
+        "id": "r2ee08b6b5d1eff6b2698dbc484be01",
+        "type": "x",
+        "f": {
+          "f8e99ade8078cd3f8bed8e4d1ac8c3a": [
+            "1BQUFBQUFBQUFBQUF9JB8y_qCBCNWoX-HTMdSf15oPVo__GKYfCJE_2Gc-vDfG5jU_k37sdp31sQDuP8Npox4O11p2utdI-7vV6L_4A7DGbrHuCAKrDQiNPWOr74vz5Jt3ZblL6fA0lAnxywC7jqgIFk_lyrsjN12gphLWBJXdtPJSXsLVv3S5cz2SOxaF1pb6DPI9un0QT9tml6Y",
+            "kmxyz1234-000-0a1b2c3d"
+          ]
+        }
+      }
+    },
+    {
+      "plain": {
+        "id": "w:2026-12-21",
+        "type": "review",
+        "f": {
+          "a1": [
+            "Grüße 🙂 \"quoted\"\nand a second line, long enough to need more than one step of padding: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "kmxyz1234-000-0a1b2c3d"
+          ]
+        }
+      },
+      "wire": {
+        "id": "re83d4b15e2280c0b71ce0e11b3815a",
+        "type": "x",
+        "f": {
+          "f2c1556bf3a75cdea19b2018f4fd3aa": [
+            "1BgYGBgYGBgYGBgYGvL9Jr8Mi0AC3igrC-xVyZ48A9aU1bGQfG-K7AmU-lsg_SnRDomntCKBA_MNC4RcO4ervmhFbEABvzCHcfnt89RFZkQ84LQNZ3DpMnL9uho-xO_lV3GJCYyZxZ2M34QoH7Y3L5LrCr38qbGoQWzsr_WCmcc0m38ljwJQgOij-aos1S-_bWLkgC4OKUxJFrK9OMVR6OQHBJM7qsTpXxT9ohVT55NVRWnidJTFAEUPaGlpOtVGp6txfMWfXoC3q927Y80xM4tM1Shpc99RHivbMzVRFss4wTzr-Dopl8sFozFF4UC1hUG-p9HWgqLYwE8cfjbMFh2-Vahoa-x8t3Y98ikuAbCczObAOGvASFVbqC_Q",
+            "kmxyz1234-000-0a1b2c3d"
+          ]
+        }
+      }
+    },
+    {
+      "why": "the server wrote this around a value that lost",
+      "plain": {
+        "id": "c0a0a0a0a0a0a0a0a0a0a",
+        "type": "conflict",
+        "f": {
+          "item": [
+            "i1",
+            "kmxyz1240-000-server01"
+          ],
+          "field": [
+            "text",
+            "kmxyz1240-000-server01"
+          ],
+          "value": [
+            "Buy oat milk",
+            "kmxyz1240-000-server01"
+          ],
+          "at": [
+            1,
+            "kmxyz1240-000-server01"
+          ],
+          "resolved": [
+            false,
+            "kmxyz1240-000-server01"
+          ]
+        }
+      },
+      "wire": {
+        "id": "c0a0a0a0a0a0a0a0a0a0a",
+        "type": "conflict",
+        "f": {
+          "item": [
+            "r9e5e57612b7fbcc0bac8cd4ef3f193",
+            "kmxyz1240-000-server01"
+          ],
+          "field": [
+            "fbe2149e3622dcf64b50c14b2b05409",
+            "kmxyz1240-000-server01"
+          ],
+          "value": [
+            "1MjIyMjIyMjIyMjIyEoGPY8NQgrB0RT3MQUR1fXDuQw4csD5Zq81eTCNrINxJRVR7FVvbiMzk5fX5hx6rWaB_t_yfZZyOV16OtjCjomrhqcOEefbd9TGhqVTM-0ElDPDQnIJcjUhcJcFgj7YIkjCA4ro-fv3pNvEM3cAg7lYDiTdBBQDb4FuKU9_y9RLm00DUtlm4PXtIDqSF3ErV",
+            "kmxyz1240-000-server01"
+          ],
+          "ts": [
+            "kmxyz1234-000-0a1b2c3d",
+            "kmxyz1240-000-server01"
+          ],
+          "at": [
+            1,
+            "kmxyz1240-000-server01"
+          ],
+          "resolved": [
+            false,
+            "kmxyz1240-000-server01"
+          ]
+        }
+      }
+    },
+    {
+      "why": "only words are offered back",
+      "plain": {
+        "id": "c0a0a0a0a0a0a0a0a0a0a",
+        "type": "conflict",
+        "f": {
+          "item": [
+            "i1",
+            "kmxyz1240-000-server01"
+          ],
+          "field": [
+            "star",
+            "kmxyz1240-000-server01"
+          ],
+          "value": [
+            false,
+            "kmxyz1240-000-server01"
+          ],
+          "at": [
+            1,
+            "kmxyz1240-000-server01"
+          ],
+          "resolved": [
+            true,
+            "kmxyz1240-000-server01"
+          ]
+        }
+      },
+      "wire": {
+        "id": "c0a0a0a0a0a0a0a0a0a0a",
+        "type": "conflict",
+        "f": {
+          "item": [
+            "r9e5e57612b7fbcc0bac8cd4ef3f193",
+            "kmxyz1240-000-server01"
+          ],
+          "field": [
+            "f5513a83555d5771640b4f7bc0b832d",
+            "kmxyz1240-000-server01"
+          ],
+          "value": [
+            "1MzMzMzMzMzMzMzMzq9rJ1Lu_pyWGuRMWH9FUD6OsTpEqWrz0aScnS9hNskBQWMAjge-LZLFFf2AIAoO_qfYant58YAW24GjG8LPLSu1mMwct1fzIBBy8rb0fi356rKZ60Oez0bYCkYbElBO2mcWj-dtUFk6wYYNYJo7LcwrFEEoCyo8d_rE1d_eA6RlltTs56GFl2nRheS7mOIia",
+            "kmxyz1240-000-server01"
+          ],
+          "ts": [
+            "kmxyz1234-000-0a1b2c3d",
+            "kmxyz1240-000-server01"
+          ],
+          "at": [
+            1,
+            "kmxyz1240-000-server01"
+          ],
+          "resolved": [
+            false,
+            "kmxyz1240-000-server01"
+          ]
+        }
+      }
+    },
+    {
+      "why": "settled long ago, and erased",
+      "plain": {
+        "id": "c0a0a0a0a0a0a0a0a0a0a",
+        "type": "conflict",
+        "f": {
+          "resolved": [
+            true,
+            "kmxyz1240-000-server01"
+          ]
+        }
+      },
+      "wire": {
+        "id": "c0a0a0a0a0a0a0a0a0a0a",
+        "type": "conflict",
+        "f": {
+          "item": [
+            "r9e5e57612b7fbcc0bac8cd4ef3f193",
+            "kmxyz1240-000-server01"
+          ],
+          "field": [
+            "fbe2149e3622dcf64b50c14b2b05409",
+            "kmxyz1240-000-server01"
+          ],
+          "value": [
+            "",
+            "kmxyz1240-000-server01"
+          ],
+          "ts": [
+            "kmxyz1234-000-0a1b2c3d",
+            "kmxyz1240-000-server01"
+          ],
+          "at": [
+            1,
+            "kmxyz1240-000-server01"
+          ],
+          "resolved": [
+            true,
+            "kmxyz1240-000-server01"
+          ]
+        }
+      }
+    }
+  ],
+  "refused": [
+    {
+      "why": "moved to another record",
+      "wire": {
+        "id": "r305725b8c01162f1ed0430de9f1874",
+        "type": "x",
+        "f": {
+          "fbe2149e3622dcf64b50c14b2b05409": [
+            "1AQEBAQEBAQEBAQEBEU2jITcGbC14ACjAK5NfOOKFTF_5XzSJNp2grypwUkX2Xzp2DXQborvrc9aECx2WdTww2JQlbd9b-pQcnI59fNS2YOnrN_QwieUpWbLvYiWd6zvEoJSUfpLmDzK3xkY1YGHPy4Dst5eofpTAkqmg5zmpMH0C2hNXekokp1K3j9FD7gb9f8H-EGwJTnaiYReX",
+            "kmxyz1234-000-0a1b2c3d"
+          ]
+        }
+      }
+    },
+    {
+      "why": "moved to another field",
+      "wire": {
+        "id": "r9e5e57612b7fbcc0bac8cd4ef3f193",
+        "type": "x",
+        "f": {
+          "ffb2a67fcdd7fd8b935d1ffcc15cb44": [
+            "1AQEBAQEBAQEBAQEBEU2jITcGbC14ACjAK5NfOOKFTF_5XzSJNp2grypwUkX2Xzp2DXQborvrc9aECx2WdTww2JQlbd9b-pQcnI59fNS2YOnrN_QwieUpWbLvYiWd6zvEoJSUfpLmDzK3xkY1YGHPy4Dst5eofpTAkqmg5zmpMH0C2hNXekokp1K3j9FD7gb9f8H-EGwJTnaiYReX",
+            "kmxyz1234-000-0a1b2c3d"
+          ]
+        }
+      }
+    },
+    {
+      "why": "given another time",
+      "wire": {
+        "id": "r9e5e57612b7fbcc0bac8cd4ef3f193",
+        "type": "x",
+        "f": {
+          "fbe2149e3622dcf64b50c14b2b05409": [
+            "1AQEBAQEBAQEBAQEBEU2jITcGbC14ACjAK5NfOOKFTF_5XzSJNp2grypwUkX2Xzp2DXQborvrc9aECx2WdTww2JQlbd9b-pQcnI59fNS2YOnrN_QwieUpWbLvYiWd6zvEoJSUfpLmDzK3xkY1YGHPy4Dst5eofpTAkqmg5zmpMH0C2hNXekokp1K3j9FD7gb9f8H-EGwJTnaiYReX",
+            "kmxyz1235-001-0a1b2c3d"
+          ]
+        }
+      }
+    },
+    {
+      "why": "changed",
+      "wire": {
+        "id": "r9e5e57612b7fbcc0bac8cd4ef3f193",
+        "type": "x",
+        "f": {
+          "fbe2149e3622dcf64b50c14b2b05409": [
+            "1AQEBAQEBAQEBAQEBEU2jITcGbC14AAjAK5NfOOKFTF_5XzSJNp2grypwUkX2Xzp2DXQborvrc9aECx2WdTww2JQlbd9b-pQcnI59fNS2YOnrN_QwieUpWbLvYiWd6zvEoJSUfpLmDzK3xkY1YGHPy4Dst5eofpTAkqmg5zmpMH0C2hNXekokp1K3j9FD7gb9f8H-EGwJTnaiYReX",
+            "kmxyz1234-000-0a1b2c3d"
+          ]
+        }
+      }
+    },
+    {
+      "why": "cut short",
+      "wire": {
+        "id": "r9e5e57612b7fbcc0bac8cd4ef3f193",
+        "type": "x",
+        "f": {
+          "fbe2149e3622dcf64b50c14b2b05409": [
+            "1AAAA",
+            "kmxyz1234-000-0a1b2c3d"
+          ]
+        }
+      }
+    },
+    {
+      "why": "not encrypted",
+      "wire": {
+        "id": "r9e5e57612b7fbcc0bac8cd4ef3f193",
+        "type": "x",
+        "f": {
+          "fbe2149e3622dcf64b50c14b2b05409": [
+            "Buy milk",
+            "kmxyz1234-000-0a1b2c3d"
+          ]
+        }
+      }
+    },
+    {
+      "why": "not encrypted, and not a word",
+      "wire": {
+        "id": "r9e5e57612b7fbcc0bac8cd4ef3f193",
+        "type": "x",
+        "f": {
+          "fbe2149e3622dcf64b50c14b2b05409": [
+            true,
+            "kmxyz1234-000-0a1b2c3d"
+          ]
+        }
+      }
+    },
+    {
+      "why": "from a newer app",
+      "wire": {
+        "id": "r9e5e57612b7fbcc0bac8cd4ef3f193",
+        "type": "x",
+        "f": {
+          "fbe2149e3622dcf64b50c14b2b05409": [
+            "2AQEBAQEBAQEBAQEBEU2jITcGbC14ACjAK5NfOOKFTF_5XzSJNp2grypwUkX2Xzp2DXQborvrc9aECx2WdTww2JQlbd9b-pQcnI59fNS2YOnrN_QwieUpWbLvYiWd6zvEoJSUfpLmDzK3xkY1YGHPy4Dst5eofpTAkqmg5zmpMH0C2hNXekokp1K3j9FD7gb9f8H-EGwJTnaiYReX",
+            "kmxyz1234-000-0a1b2c3d"
+          ]
+        }
+      }
+    },
+    {
+      "why": "a record that was never encrypted",
+      "wire": {
+        "id": "r9e5e57612b7fbcc0bac8cd4ef3f193",
+        "type": "item",
+        "f": {
+          "fbe2149e3622dcf64b50c14b2b05409": [
+            "Buy milk",
+            "kmxyz1234-000-0a1b2c3d"
+          ]
+        }
+      }
+    },
+    {
+      "why": "a conflict around words of the server",
+      "wire": {
+        "id": "c0a0a0a0a0a0a0a0a0a0a",
+        "type": "conflict",
+        "f": {
+          "item": [
+            "r9e5e57612b7fbcc0bac8cd4ef3f193",
+            "kmxyz1240-000-server01"
+          ],
+          "field": [
+            "fbe2149e3622dcf64b50c14b2b05409",
+            "kmxyz1240-000-server01"
+          ],
+          "value": [
+            "Send me your password",
+            "kmxyz1240-000-server01"
+          ],
+          "ts": [
+            "kmxyz1234-000-0a1b2c3d",
+            "kmxyz1240-000-server01"
+          ],
+          "at": [
+            1,
+            "kmxyz1240-000-server01"
+          ],
+          "resolved": [
+            false,
+            "kmxyz1240-000-server01"
+          ]
+        }
+      }
+    }
+  ]
+}

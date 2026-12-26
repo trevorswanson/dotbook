@@ -49,6 +49,37 @@ class SpecTest {
     }
 
     @Test
+    fun seal() {
+        val s = spec("seal")
+        val seal = Seal(s.text("key").hexToByteArray())
+        for (c in s["cases"]!!.jsonArray.map { it.jsonObject }) {
+            val plain = recFrom(c["plain"]!!.jsonObject)
+            val wire = recFrom(c["wire"]!!.jsonObject)
+            assertEquals(plain.toJson(), seal.open(wire).toJson())
+            if (plain.type == "conflict") continue
+            val sent =
+                seal.seal(
+                    Pending(
+                        plain.id,
+                        plain.type,
+                        plain.f.mapValuesTo(LinkedHashMap()) { Change(it.value.v, it.value.ts, "*") },
+                    )
+                )
+            assertEquals(wire.id, sent.id)
+            assertEquals(wire.f.keys, sent.f.keys)
+            for ((k, change) in sent.f) assertEquals(wire.f[k]!!.v.string.length, change.v.string.length)
+            val back = Rec(sent.id, sent.type, sent.f.mapValuesTo(LinkedHashMap()) { Cell(it.value.v, it.value.ts) })
+            assertEquals(plain.toJson(), seal.open(back).toJson())
+        }
+        for (c in s["refused"]!!.jsonArray.map { it.jsonObject }) assertThrows(
+            c.text("why"),
+            Unreadable::class.java,
+        ) {
+            seal.open(recFrom(c["wire"]!!.jsonObject))
+        }
+    }
+
+    @Test
     fun secret() {
         val s = spec("secret")
         for (c in s["cases"]!!.jsonArray.map { it.jsonObject }) assertEquals(

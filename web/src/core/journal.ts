@@ -356,16 +356,22 @@ export class Journal {
     return days.filter((d) => this.ticked(habit, d)).length
   }
   conflicts(item?: string): Conflict[] {
-    return [...this.all('conflict')]
-      .filter((r) => !r.f.resolved?.[0] && (!item || r.f.item?.[0] === item))
-      .map((r) => ({
-        id: r.id,
-        item: str(r.f.item?.[0]),
-        field: str(r.f.field?.[0]),
-        value: str(r.f.value?.[0]),
-        at: num(r.f.at?.[0]),
-      }))
-      .filter((c) => this.rec(c.item) && !this.get(c.item, 'deleted'))
+    return (
+      [...this.all('conflict')]
+        .filter((r) => !r.f.resolved?.[0] && (!item || r.f.item?.[0] === item))
+        .map((r) => ({
+          id: r.id,
+          item: str(r.f.item?.[0]),
+          field: str(r.f.field?.[0]),
+          value: str(r.f.value?.[0]),
+          at: num(r.f.at?.[0]),
+        }))
+        // The server can't compare the words of an encrypted journal, so they may be the same.
+        .filter(
+          (c) =>
+            this.rec(c.item) && !this.get(c.item, 'deleted') && c.value.trim() && c.value !== this.get(c.item, c.field),
+        )
+    )
   }
   review(id: string) {
     const g = (k: string) => this.get(id, k)

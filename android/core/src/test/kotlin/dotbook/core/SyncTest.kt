@@ -7,54 +7,66 @@ import org.junit.AfterClass
 import org.junit.Assert.*
 import org.junit.BeforeClass
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
 
-/** Two phones against the real server. */
-class SyncTest {
+/** Two phones against the real server, with a plain journal and with an encrypted one. */
+@RunWith(Parameterized::class)
+class SyncTest(private val sealed: Boolean) {
     companion object {
-        private const val ADDRESS = "http://127.0.0.1:18441"
         private const val PASS = "a long password"
-        private lateinit var server: Process
+        private val servers = ArrayList<Process>()
         private val dir = kotlin.io.path.createTempDirectory("dotbook").toFile()
+        private val seal = Seal(newJournalKey())
+
+        @JvmStatic @Parameterized.Parameters(name = "encrypted: {0}") fun kinds() = listOf(false, true)
+
+        private fun port(sealed: Boolean) = if (sealed) 18442 else 18441
 
         @BeforeClass
         @JvmStatic
         fun start() {
             val bin = File(System.getProperty("repo"), "build/dotbook")
             check(bin.exists()) { "build the server first: (cd server && go build -o ../build/dotbook .)" }
-            server =
+            for (kind in kinds()) servers +=
                 ProcessBuilder(bin.path)
                     .apply {
                         environment() +=
                             mapOf(
-                                "DOTBOOK_DATA" to dir.path,
+                                "DOTBOOK_DATA" to File(dir, "$kind").path,
                                 "DOTBOOK_PASSWORD" to PASS,
-                                "DOTBOOK_ADDR" to "127.0.0.1:18441",
+                                "DOTBOOK_ADDR" to "127.0.0.1:${port(kind)}",
                             )
-                        redirectErrorStream(true).redirectOutput(File(dir, "log"))
+                        redirectErrorStream(true).redirectOutput(File(dir, "$kind.log"))
                     }
                     .start()
-            repeat(100) {
-                if (runCatching { URI("$ADDRESS/healthz").toURL().readText() }.isSuccess) return
-                Thread.sleep(50)
+            for (kind in kinds()) check(
+                (1..100).any {
+                    Thread.sleep(50)
+                    runCatching { URI("http://127.0.0.1:${port(kind)}/healthz").toURL().readText() }.isSuccess
+                }
+            ) {
+                "server did not start"
             }
-            error("server did not start")
         }
 
         @AfterClass
         @JvmStatic
         fun stop() {
-            server.destroy()
-            server.waitFor()
+            servers.forEach(Process::destroy)
+            servers.forEach(Process::waitFor)
             dir.deleteRecursively()
         }
     }
 
+    private val address = "http://127.0.0.1:${port(sealed)}"
     private val today = "2026-12-25"
     private val page = "d/$today"
 
     private inner class Phone(name: String, val wall: () -> Long = System::currentTimeMillis) {
-        val signedIn = Http(ADDRESS).signInWithServerPassword(PASS, name)
-        val link = Http(ADDRESS, signedIn.token)
+        val signedIn = Http(address).signInWithServerPassword(PASS, name)
+        val http = Http(address, signedIn.token)
+        val link: Link = if (sealed) SealedLink(http, seal) else http
         val disk = MemoryDisk()
         var journal: Journal = open()
 
@@ -187,6 +199,17 @@ class SyncTest {
     }
 
     @Test
+    fun theServerHasNothingToRead() {
+        if (!sealed) return
+        val a = Phone("A")
+        val id = a.log("Only for my own eyes")
+        a.sync()
+        val seen = a.http.call("GET", "/api/export").toString()
+        for (word in listOf("Only for my", today, id)) assertFalse(word, word in seen)
+        assertEquals("sealed", assertThrows(Refused::class.java) { exchange(a.store, a.http) }.reason)
+    }
+
+    @Test
     fun waitWakesUp() = pair { a, b, both ->
         both()
         var woke = 0L
@@ -200,7 +223,7 @@ class SyncTest {
 
     @Test
     fun wrongPasswordAndWrongAddress() {
-        assertThrows(SignInNeeded::class.java) { Http(ADDRESS).signInWithServerPassword("nope", "X") }
+        assertThrows(SignInNeeded::class.java) { Http(address).signInWithServerPassword("nope", "X") }
         assertThrows(java.io.IOException::class.java) { Http("http://127.0.0.1:1").signInWithServerPassword(PASS, "X") }
         assertEquals("https://journal.example.com", Http.cleanAddress(" journal.example.com/ "))
     }
@@ -239,6 +262,6 @@ class SyncTest {
         assertEquals(1, j.waitingFor("2027-01").size) // the note goes with its task
         assertEquals("Old", j.dayPage("2027-01-03", "2027-01-03").also.single().text)
         assertEquals(Nudge.What.review, j.nudge("2026-12-29")?.kind ?: Nudge.What.review)
-        p.link.letGo()
+        p.http.letGo()
     }
 }
