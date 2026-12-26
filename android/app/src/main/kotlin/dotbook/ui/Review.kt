@@ -31,7 +31,7 @@ fun ReviewHome(session: Session, journal: Journal, nav: Nav) {
     val today = session.today
     val setReminders = rememberReminders(session)
     PageFrame(session, journal) {
-        Title("Review") { Btn("Settings") { nav.go(Route.Settings) } }
+        Title("Review")
         val open = journal.leftOpen(today).size
         if (open > 0) Banner("$open open ${if (open == 1) "task" else "tasks"} from earlier days", "Migrate") { nav.go(Route.Migrate(false)) }
         for (id in journal.dueReviews(today)) Banner(reviewReady(id), "Review") { nav.go(Route.Review(id)) }
@@ -84,7 +84,7 @@ fun ReviewPage(session: Session, journal: Journal, id: String, nav: Nav) {
     val cutoff = minOf(next, today)
     val review = journal.review(id)
     PageFrame(session, journal) {
-        Title(reviewName(id), "All reviews", { nav.go(Route.Reviews) }) {
+        Title(reviewName(id), "All reviews", { nav.go(Route.Reviews) }, oneLine = true) {
             fun shift(n: Int) = nav.go(Route.Review(if (week) "w:" + addDays(period, 7 * n) else "m:" + addMonths(period, n)))
             val name = if (week) "week" else "month"
             IconBtn(Icons.back, "Previous $name", width = TURN) { shift(-1) }

@@ -344,6 +344,22 @@ test('settings: first day of the week, devices, and a copy of everything', async
   expect((await file).suggestedFilename()).toBe('dotbook-2027-03-10.json')
 })
 
+test('settings are one press away on every tab, and losing the server moves nothing', async () => {
+  for (const url of ['/', '/month', '/future', '/collections', '/review']) {
+    await goto(url)
+    await expect(page.getByRole('button', { name: 'Settings. Synced' })).toBeVisible()
+  }
+  const top = () => page.locator('h1').first().boundingBox()
+  const before = await top()
+  await page.context().setOffline(true)
+  await page.evaluate(() => dispatchEvent(new Event('online'))) // asks for a sync at once
+  await expect(page.getByRole('button', { name: 'Settings. Offline' })).toBeVisible({ timeout: 15000 })
+  expect(await top()).toEqual(before)
+  await page.context().setOffline(false)
+  await page.getByRole('button', { name: /^Settings/ }).click()
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+})
+
 test('the keyboard', async () => {
   await page.locator('body').press('n')
   await page.keyboard.type('Typed without a mouse')

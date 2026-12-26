@@ -38,6 +38,9 @@ fun PageFrame(session: Session, journal: Journal, log: String? = null, content: 
     }
 }
 
+/** What every title ends with: the way to the settings. */
+val LocalPageEnd = staticCompositionLocalOf<@Composable () -> Unit> { {} }
+
 /** Beside a title there are up to three of these. */
 val TURN = 38.dp
 
@@ -51,6 +54,7 @@ fun Title(text: String, under: String = "", onUnder: (() -> Unit)? = null, onZoo
             if (under.isNotEmpty()) Text(under, if (onUnder != null) Modifier.clickable(role = Role.Button, onClick = onUnder).padding(vertical = Space.xs) else Modifier, color = if (onUnder != null) palette.pen else palette.ink2, style = Type.small)
         }
         actions()
+        LocalPageEnd.current()
     }
 }
 

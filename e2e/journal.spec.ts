@@ -69,7 +69,16 @@ test('two browsers go offline, change the same task, and agree afterwards', asyn
 
 test('migrate earlier days with the keyboard', async ({ browser }) => {
   const { context, page } = await open(browser, desktop, 'Laptop')
+  // A key pressed the moment the first card is drawn must count.
+  await page.evaluate(() => new MutationObserver((_, seen) => {
+    if (!document.querySelector('.card')) return
+    seen.disconnect()
+    dispatchEvent(new KeyboardEvent('keydown', { key: 's', cancelable: true }))
+  }).observe(document.body, { childList: true, subtree: true }))
   await page.getByRole('link', { name: /open tasks from earlier days/ }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toBeHidden()
   await expect(page.locator('.card')).toContainText('Compare boiler quotes')
   await expect(page.locator('.card')).toContainText('Moved 3 times')
   await page.keyboard.press('t')
