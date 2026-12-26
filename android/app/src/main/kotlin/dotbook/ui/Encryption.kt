@@ -220,7 +220,10 @@ private fun AboutNewKey() {
         "It also helps if you chose a new password and forgot the one from before, which still opens your journal.",
         style = Type.body,
     )
-    Text("You get a new recovery code, and your other devices ask for your password again.", style = Type.body)
+    Text(
+        "You get a new recovery code, and your other devices ask for your password again. Passkeys only sign in after this, until you let them open the journal again.",
+        style = Type.body,
+    )
 }
 
 @Composable
@@ -390,8 +393,10 @@ fun Unlock(session: Session, onDone: () -> Unit) {
     var now by remember { mutableStateOf("") }
     val fresh = remember { Fresh() }
     val t = rememberTrying()
+    var passkeys by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         own = withContext(Dispatchers.IO) { runCatching { session.http.keyInfo().own }.getOrNull() }
+        passkeys = withContext(Dispatchers.IO) { runCatching { session.http.about()?.passkeys }.getOrNull() == true }
     }
     var lost by remember { mutableStateOf(false) }
     if (lost) {
@@ -456,6 +461,7 @@ fun Unlock(session: Session, onDone: () -> Unit) {
             byCode = !byCode
             t.problem = ""
         }
+        if (passkeys) WithPasskey(session, session.address, t, onDone)
         Btn("I have neither", Modifier.fillMaxWidth(), enabled = !t.busy) { lost = true }
     }
 }

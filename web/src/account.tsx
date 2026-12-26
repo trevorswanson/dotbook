@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { Account } from './core/account'
 import { SignInNeeded } from './core/sync'
+import { WithPasskey } from './passkeys'
 import {
   account,
   changePassword,
@@ -53,6 +54,8 @@ export const PROBLEMS: Record<string, string> = {
   wrong_code: 'This link has been used or is more than an hour old. Make a new one.',
   taken: 'That is already in use here. Choose another one.',
   disabled: 'This account is turned off. Ask whoever runs this server.',
+  no_address: 'Passkeys need DOTBOOK_URL to be set on the server.',
+  wrong_passkey: 'This server could not use that passkey.',
   bad_email: 'That does not look like an email address.',
   no_mail: "This server can't send email. Ask whoever runs it for a link.",
   mail_failed: 'The mail could not be sent. The reason is in the log of the server.',
@@ -205,6 +208,8 @@ export interface Server {
   mail: boolean
   /** The name of the sign-in provider, or empty without one. */
   provider: string
+  /** The address where passkeys work, once someone has one. */
+  passkeys?: string
 }
 
 /** Goes to the page of the sign-in provider. */
@@ -272,6 +277,7 @@ export function SignIn({ again }: { again?: () => void }) {
       <div class="signin">
         {again ? <h2>Sign in again</h2> : <Logo />}
         <WithProvider name={server.provider} />
+        <WithPasskey origin={server.passkeys} done={again} />
       </div>
     )
   return (
@@ -280,6 +286,7 @@ export function SignIn({ again }: { again?: () => void }) {
       busy="Signing in"
       after={
         <>
+          <WithPasskey origin={server.passkeys} done={again} />
           {server.provider && <WithProvider name={server.provider} />}
           <p class="ways">
             <Link to="/forgot">Forgot your password?</Link>

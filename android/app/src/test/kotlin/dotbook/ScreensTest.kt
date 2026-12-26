@@ -454,7 +454,8 @@ class ScreensTest(private val mode: String) {
         val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
         for ((path, answer) in
             listOf(
-                "/api/server" to """{"claimed":true,"open":false,"provider":"Homelab"}""",
+                "/api/server" to
+                    """{"claimed":true,"open":false,"provider":"Homelab","passkeys":"https://journal.example.com"}""",
                 "/api/provider/start" to """{"url":"https://id.example.com/"}""",
                 "/api/provider/finish" to """{"new":true,"username":"dana"}""",
             )) server.createContext(path) { x ->
@@ -554,11 +555,12 @@ class ScreensTest(private val mode: String) {
 
     @Test
     fun unlock() =
-        answering("/api/key" to kdf) {
+        answering("/api/key" to kdf, "/api/server" to """{"claimed":true,"passkeys":"https://x.example"}""") {
             show()
             rule.runOnUiThread { session.useForTest(journal, Demo.TODAY, SyncState.locked) }
             rule.onNodeWithText("Locked").performClick()
             waitFor("Password from before")
+            waitFor("Use a passkey")
             shot("unlock")
             rule.onNodeWithText("Use your recovery code instead").performScrollTo().performClick()
             rule.onNodeWithContentDescription("Recovery code").performTextInput("1234")

@@ -47,6 +47,8 @@ var migrations = []string{
 	// Encrypted journals that nobody could open, with their keys.
 	`CREATE TABLE shelf (account TEXT PRIMARY KEY REFERENCES accounts(id), journal TEXT NOT NULL UNIQUE, until INTEGER NOT NULL,
 	   recovery TEXT NOT NULL, recovery_lock TEXT NOT NULL, proof TEXT NOT NULL);`,
+	`CREATE TABLE passkeys (id TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES accounts(id), name TEXT NOT NULL, key BLOB NOT NULL,
+	   created INTEGER NOT NULL, seen INTEGER NOT NULL, secret TEXT NOT NULL, lock TEXT NOT NULL);`,
 }
 
 const (

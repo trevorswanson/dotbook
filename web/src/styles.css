@@ -325,6 +325,7 @@ kbd { display: none; font: var(--type-small); color: var(--ink2); margin-left: a
 .setting .choice button { flex: 1; }
 .line { display: flex; align-items: center; justify-content: space-between; gap: var(--space-m); }
 .devices li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-m); }
+.devices + .line { box-shadow: 0 -1px var(--line); }
 .devices small, .line small { display: block; }
 .line button, .devices button { flex: none; }
 

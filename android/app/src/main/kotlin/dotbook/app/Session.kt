@@ -62,8 +62,8 @@ data class Look(
 /** This phone has the journal of [username], which is empty when the account has no name yet. */
 class OtherAccount(val username: String) : java.io.IOException("another account")
 
-/** The link that the sign-in provider's page ends with: a [ticket], or an [error]. */
-class Back(val ticket: String, val error: String)
+/** The link that the browser comes back with: a [ticket], or an [error]. [key] is a box from a [Handoff]. */
+class Back(val ticket: String, val error: String, val key: String = "")
 
 class Notice(val text: String, val undo: Undo?)
 
@@ -482,11 +482,18 @@ class Session(
         get() = prefs.getString(PROOF_FOR, "").orEmpty()
 
     /** Starts signing in at the provider, and returns the page to open. Android may stop the app meanwhile. */
-    fun toProvider(address: String): String {
+    fun toProvider(address: String): String = toBrowser(address, null)
+
+    /** The same for a passkey. It also opens an encrypted journal, if it was allowed to. */
+    fun toPasskey(address: String): String = toBrowser(address, Handoff.start())
+
+    private fun toBrowser(address: String, handoff: Handoff?): String {
         val proof = newProof()
         val link = Http(address)
-        val page = link.providerPage(context.packageName, proof)
+        val name = context.packageName
+        val page = if (handoff == null) link.providerPage(name, proof) else link.passkeyPage(name, proof, handoff)
         prefs.edit(commit = true) {
+            if (handoff == null) remove(HANDOFF) else putString(HANDOFF, box.close(handoff.toBytes()))
             putString(PROOF, proof)
             putString(PROOF_FOR, link.base)
         }
@@ -496,13 +503,15 @@ class Session(
     /** Any app or page can open such a link, so it counts only while a sign-in is under way. */
     fun cameBack(link: android.net.Uri) {
         if (link.scheme != context.packageName || link.path != "/provider" || !prefs.contains(PROOF)) return
-        back = Back(link.getQueryParameter("ticket").orEmpty(), link.getQueryParameter("error").orEmpty())
+        fun sent(name: String) = link.getQueryParameter(name).orEmpty()
+        back = Back(sent("ticket"), sent("error"), sent("key"))
     }
 
     fun doneWithProvider() {
         prefs.edit {
             remove(PROOF)
             remove(PROOF_FOR)
+            remove(HANDOFF)
         }
         back = null
     }
@@ -513,13 +522,22 @@ class Session(
         return when (val a = link.fromProvider(ticket, prefs.getString(PROOF, "").orEmpty(), device, username)) {
             is NewHere -> a.suggestion
             is SignedIn -> {
-                enter(link) { a }
+                val handoff = prefs.getString(HANDOFF, null)
+                val k = handoff?.let(box::open)?.let(Handoff::from)?.open(back?.key.orEmpty())
+                enter(link, journalKey = k) { a }
+                if (handoff != null && a.account?.sealed == true && key == null)
+                    say("That passkey can sign in, but was not allowed to open your journal.")
                 null
             }
         }
     }
 
-    private fun enter(link: Http, password: String? = null, by: (Http) -> SignedIn) {
+    private fun enter(
+        link: Http,
+        password: String? = null,
+        journalKey: ByteArray? = null,
+        by: (Http) -> SignedIn,
+    ) {
         val s = by(link)
         val a = s.account
         val had = account
@@ -528,19 +546,20 @@ class Session(
             runCatching { Http(link.base, s.token).signOut() }
             throw OtherAccount(had?.username.orEmpty())
         }
+        val before = http.takeIf { signedIn && address == link.base }
         prefs.edit(commit = true) {
             putString(ADDRESS, link.base)
             putString(TOKEN, s.token)
             putString(DEVICE, s.device)
         }
-        if (a?.sealed == true && password != null)
+        if (a?.sealed == true)
             runCatching {
                 val now = http
-                if (!now.keyInfo().own)
-                    now.keyByPassword(password).key.let {
-                        now.prove(it)
-                        keep(it)
-                    }
+                val k = journalKey ?: password?.takeIf { !now.keyInfo().own }?.let { now.keyByPassword(it).key }
+                if (k != null) {
+                    now.prove(k)
+                    keep(k)
+                }
             } // if not, the app asks for the password again
         main.post {
             signedIn = true
@@ -549,6 +568,8 @@ class Session(
             syncer = null
             if (journal == null) open() else startSync()
             SyncWork.regularly(context)
+            // Or this phone would be in the list of devices twice.
+            before?.let { thread { runCatching { it.signOut() } } }
             remind?.let { Reminders.plan(context, it) }
         }
         a?.let(::remember)
@@ -600,6 +621,7 @@ class Session(
         private const val KEY = "key"
         private const val PROOF = "proof"
         private const val PROOF_FOR = "proofFor"
+        private const val HANDOFF = "handoff"
         private const val THEME = "theme"
         private const val TEXT_SIZE = "textSize"
         private const val DOTS = "dots"

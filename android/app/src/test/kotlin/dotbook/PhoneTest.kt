@@ -1,6 +1,7 @@
 package dotbook
 
 import android.app.Application
+import android.net.Uri
 import android.os.Looper
 import dotbook.app.KeyBox
 import dotbook.app.OtherAccount
@@ -10,7 +11,20 @@ import dotbook.app.SyncState
 import dotbook.core.*
 import java.io.File
 import java.net.URI
+import java.security.KeyFactory
+import java.security.KeyPairGenerator
+import java.security.MessageDigest
+import java.security.Signature
+import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.KeyAgreement
+import javax.crypto.Mac
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.*
@@ -457,5 +471,123 @@ class PhoneTest {
                     put("device", "Browser")
                 },
             )
+    }
+
+    /** A browser on this phone that has a passkey. */
+    private inner class Browser(private val http: Http, private val journalKey: ByteArray) {
+        private val keys =
+            KeyPairGenerator.getInstance("EC")
+                .apply { initialize(java.security.spec.ECGenParameterSpec("secp256r1")) }
+                .generateKeyPair()
+        private val id = ByteArray(16) { it.toByte() }
+        private val code = Base64.getUrlEncoder().withoutPadding()
+        private val plain = Base64.getEncoder()
+
+        private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b)
+
+        private fun JsonObjectBuilder.answer(kind: String, challenge: String, flags: Int, more: ByteArray): ByteArray {
+            val client = """{"type":"$kind","challenge":"$challenge","origin":"$address"}""".toByteArray()
+            val data = sha("127.0.0.1".toByteArray()) + byteArrayOf(flags.toByte(), 0, 0, 0, 0) + more
+            put("challenge", challenge)
+            put("id", code.encodeToString(id))
+            put("client", plain.encodeToString(client))
+            put("data", plain.encodeToString(data))
+            return data + sha(client)
+        }
+
+        fun addPasskey(username: String, password: String) {
+            val current = buildJsonObject { put("current", http.secretFor(username, password)) }
+            val challenge = http.call("POST", "/api/passkeys/new", current)["challenge"]!!.jsonPrimitive.content
+            http.call(
+                "POST",
+                "/api/passkeys",
+                buildJsonObject {
+                    answer("webauthn.create", challenge, 0x45, ByteArray(16) + byteArrayOf(0, 16) + id)
+                    put("name", "Phone")
+                    put("key", plain.encodeToString(keys.public.encoded))
+                },
+            )
+        }
+
+        /** Does what the page does, and returns the link to the app. */
+        fun open(page: String): Uri {
+            val sent = Uri.parse("x:/?" + page.substringAfter('#'))
+            val out =
+                Http(address)
+                    .call(
+                        "POST",
+                        "/api/passkey/finish",
+                        buildJsonObject {
+                            val said = answer("webauthn.get", sent.getQueryParameter("challenge")!!, 5, ByteArray(0))
+                            val sign = Signature.getInstance("SHA256withECDSA").apply { initSign(keys.private) }
+                            put("signature", plain.encodeToString(sign.apply { update(said) }.sign()))
+                        },
+                    )
+            val ticket = out["ticket"]!!.jsonPrimitive.content
+            return Uri.parse("${app.packageName}:/provider?ticket=$ticket&key=" + box(sent.getQueryParameter("key")!!))
+        }
+
+        private fun box(to: String): String {
+            val pair = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
+            // The point is at the end of a SubjectPublicKeyInfo, so another point can take its place.
+            val page = pair.public.encoded.takeLast(65).toByteArray()
+            val theirs = pair.public.encoded.dropLast(65).toByteArray() + Base64.getUrlDecoder().decode(to)
+            val shared =
+                KeyAgreement.getInstance("ECDH").run {
+                    init(pair.private)
+                    doPhase(KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(theirs)), true)
+                    generateSecret()
+                }
+            val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(shared, "HmacSHA256")) }
+            val key = mac.doFinal("dotbook handoff v1\n$to\n${code.encodeToString(page)}".toByteArray())
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, ByteArray(12)))
+            return code.encodeToString(page + ByteArray(12) + cipher.doFinal(journalKey))
+        }
+    }
+
+    @Test
+    fun passkey() {
+        val phone = Session(app, "passkey.db", OpenBox)
+        phone.shown()
+        phone.claim(address, "a long password", "robin", own, "Test phone")
+        until("the account") { phone.account != null && phone.state == SyncState.synced }
+        phone.journal!!.add(Captured("Behind a passkey"), Kind.note, "d/" + phone.today, phone.today)
+        phone.encrypt(own, newRecoveryCode())
+        until("encryption") { phone.account?.sealed == true && phone.state == SyncState.synced }
+        assertFalse(Http(address).about()!!.passkeys)
+        val laptop = Http(address, Http(address).signIn("robin", own, "Laptop").token)
+        val browser = Browser(laptop, laptop.keyByPassword(own).key)
+        browser.addPasskey("robin", own)
+        assertTrue(Http(address).about()!!.passkeys)
+        phone.signOut()
+        until("sign-out") { phone.journal == null }
+
+        val back = browser.open(phone.toPasskey(address))
+        assertNull(phone.back)
+        phone.cameBack(back)
+        assertNull(phone.fromProvider(phone.back!!.ticket, "Phone"))
+        phone.doneWithProvider()
+        until("the journal") { phone.journal?.items()?.size == 1 && phone.state == SyncState.synced }
+        assertEquals("robin", phone.account?.username)
+
+        // The ticket is of no use to another app, and without the key the journal stays locked.
+        phone.signOut()
+        until("sign-out") { phone.journal == null }
+        val stolen = browser.open(phone.toPasskey(address)).getQueryParameter("ticket")!!
+        assertThrows(SignInNeeded::class.java) { Http(address).fromProvider(stolen, newProof(), "Thief") }
+        val noKey = browser.open(phone.toPasskey(address)).toString().substringBefore("&key")
+        phone.cameBack(Uri.parse(noKey))
+        assertNull(phone.fromProvider(phone.back!!.ticket, "Phone"))
+        phone.doneWithProvider()
+        until("the lock") { phone.state == SyncState.locked }
+
+        // A passkey opens it from there too, and the phone is still one device.
+        phone.cameBack(browser.open(phone.toPasskey(address)))
+        assertNull(phone.fromProvider(phone.back!!.ticket, "Phone"))
+        phone.doneWithProvider()
+        until("the journal") { phone.journal?.items()?.size == 1 && phone.state == SyncState.synced }
+        until("one device") { laptop.call("GET", "/api/devices").toString().split("\"Phone\"").size == 2 }
+        phone.signOut()
     }
 }

@@ -41,6 +41,7 @@ private val REFUSED =
         "provider_failed" to "The sign-in service did not answer. Try again later, or sign in with your password.",
         "provider_no_account" to
             "Nobody here is linked to that sign-in. If you have an account, sign in with your password, and link it in the browser under Settings. If not, ask whoever runs this server.",
+        "no_address" to "Passkeys need DOTBOOK_URL to be set on the server.",
         "behind" to "The journal kept changing meanwhile. Try again in a moment.",
         "shelved" to "You did this less than 30 days ago. Only one old journal can be kept.",
         "moved" to "Another device did the same at this moment. Try again.",
@@ -222,6 +223,7 @@ fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
     var step by rememberSaveable { mutableStateOf(Step.address) }
     var open by rememberSaveable { mutableStateOf(false) }
     var provider by rememberSaveable { mutableStateOf("") }
+    var passkeys by rememberSaveable { mutableStateOf(false) }
     val hasPassword = !again || session.account?.password != false
     val browse = rememberBrowser(session)
     val t = rememberTrying()
@@ -230,6 +232,7 @@ fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
             t.go(address, work = { Http(address).about() }) {
                 open = it?.open == true
                 provider = it?.provider.orEmpty()
+                passkeys = it?.passkeys == true
                 step = if (it == null) Step.password else if (it.claimed) Step.account else Step.claim
             }
     }
@@ -318,6 +321,7 @@ fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
                 enabled = !t.busy,
                 onClick = ::go,
             )
+        if (step == Step.account && passkeys) WithPasskey(session, address, t, onDone)
         if (step == Step.account && provider.isNotEmpty())
             Btn("Sign in with $provider", Modifier.fillMaxWidth(), primary = !hasPassword, enabled = !t.busy) {
                 t.go(address, work = { session.toProvider(address) }) {
@@ -332,6 +336,18 @@ fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
                 if (open && !again)
                     Btn("Create an account", quiet = true) { browse(Http.cleanAddress(address) + "/register") }
             }
+    }
+}
+
+/** Opens the browser, which knows the passkeys for the server's address. */
+@Composable
+internal fun WithPasskey(session: Session, address: String, t: Trying, onDone: () -> Unit) {
+    val browse = rememberBrowser(session)
+    Btn("Use a passkey", Modifier.fillMaxWidth(), enabled = !t.busy) {
+        t.go(address, work = { session.toPasskey(address) }) {
+            browse(it)
+            onDone()
+        }
     }
 }
 
@@ -488,8 +504,19 @@ fun AccountLine(session: Session, onChange: () -> Unit) {
         )
         if (me.password) Btn(if (me.username.isEmpty()) "Set up" else "Change password") { open = true }
     }
+    val browse = rememberBrowser(session)
+    if (me.username.isNotEmpty()) {
+        Hairline()
+        Row(Modifier.padding(vertical = Size.grid / 2), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
+            Text(
+                "Sign in with a passkey instead of a password. Opens the browser, where you add them.",
+                Modifier.weight(1f),
+                style = Type.body,
+            )
+            Btn("Passkeys") { browse(session.address + "/settings") }
+        }
+    }
     if (me.admin && me.username.isNotEmpty()) {
-        val browse = rememberBrowser(session)
         Hairline()
         Row(Modifier.padding(vertical = Size.grid / 2), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
             Text(

@@ -1,0 +1,23 @@
+{
+  "about": "How the browser gives the key of an encrypted journal to the Android app, after a passkey opened it there. The app sends its public key along (P-256, uncompressed). The browser makes a key pair for this once. The box is the browser's public key, a nonce, and AES-256-GCM of the journal key. That key is HMAC-SHA256 of \"dotbook handoff v1\" and both public keys in base64url, one on each line, keyed with the x of the shared point.",
+  "app": {
+    "private": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAAAAAAAAAAAAAAAAERERERERERERERERERERERERERGhRANCAARuDjGaZ362W_Ge_aoQWZhbyPp7xns2tRiVabz24RvRs_WQjFJfgDvNtiKVCIVVoqdNaMYmnkMirufWMR6xbvpi",
+    "public": "BG4OMZpnfrZb8Z79qhBZmFvI-nvGeza1GJVpvPbhG9Gz9ZCMUl-AO822IpUIhVWip01oxiaeQyKu59YxHrFu-mI"
+  },
+  "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "box": "BPALL1N12Qz0FbkgDte6b2co-1QfP7ikNu6VYDw0w_ypmaoNKp37w8-Uk9K5DlcQw9KiNaAWP0wlgRb4eEc07oQDAwMDAwMDAwMDAwOU7ossaRCGm7RXWtkRS_O88pGKY4WpOgnmGcOfMW9tPynQetMPj4DeTPDUJWejQSI",
+  "refused": [
+    {
+      "why": "changed",
+      "box": "BPALL1N12Qz0FbkgDte6b2co-1QfP7ikNu6VYDw0w_ypmaoNKp37w8-Uk9K5DlcQw9KiNaAWP0wlgRb4eEc07oQDAwMDAwMDAwMDAwOU7ossaRCGm7RXWtkRS_O88pGKY4WpOgnmGcOfMW9tPynQetMPj4DeTPDUJWejQAI"
+    },
+    {
+      "why": "cut short",
+      "box": "BPALL1N12Qz0FbkgDte6b2co-1QfP7ikNu6VYDw0w_ypmaoNKp37w8-Uk9K5"
+    },
+    {
+      "why": "not a point",
+      "box": "APALL1N12Qz0FbkgDte6b2co-1QfP7ikNu6VYDw0w_ypmaoNKp37w8-Uk9K5DlcQw9KiNaAWP0wlgRb4eEc07oQDAwMDAwMDAwMDAwOU7ossaRCGm7RXWtkRS_O88pGKY4WpOgnmGcOfMW9tPynQetMPj4DeTPDUJWejQSI"
+    }
+  ]
+}

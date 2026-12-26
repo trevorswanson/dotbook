@@ -12,6 +12,7 @@ import { RecoverPage, TurnedOff, Unlock } from './encryption'
 import { ItemSheet } from './item'
 import { EmailPage, ForgotPage, JoinPage, ProviderPage, RegisterPage } from './join'
 import { CollectionPage, CollectionsPage, DayPage, dayFrom, FuturePage, MigratePage, MonthPage } from './pages'
+import { AppPasskeyPage } from './passkeys'
 import { PeoplePage } from './people'
 import { ReviewHome, ReviewPage } from './review'
 import { SettingsPage } from './settings'
@@ -252,6 +253,7 @@ const ALONE: Record<string, () => VNode> = {
   '/join': JoinPage,
   '/email': EmailPage,
   '/provider': ProviderPage,
+  '/passkey': AppPasskeyPage,
   '/recover': RecoverPage,
 }
 

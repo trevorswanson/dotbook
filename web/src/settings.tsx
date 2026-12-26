@@ -4,6 +4,7 @@ import { AccountLine } from './account'
 import { dayLabel, dayOf, syncedLabel } from './core/dates'
 import { EncryptionLines } from './encryption'
 import { look, setLook } from './look'
+import { PasskeyLines } from './passkeys'
 import { hasKey, http, journal, say, signOut, syncedAt, syncer, syncState, today } from './state'
 import { Choice, Sheet } from './ui'
 
@@ -169,6 +170,9 @@ export function SettingsPage() {
       </Group>
       <Group title="Account">
         <AccountLine onChange={() => void load()} />
+      </Group>
+      <Group title="Passkeys">
+        <PasskeyLines />
       </Group>
       <Group title="Encryption">
         <EncryptionLines />

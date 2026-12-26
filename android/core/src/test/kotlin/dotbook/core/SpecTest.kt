@@ -140,4 +140,24 @@ class SpecTest {
         assertTrue(code, Regex("([0-9A-HJKMNP-TV-Z]{4}-){6}[0-9A-HJKMNP-TV-Z]{4}").matches(code))
         fromCode(code)
     }
+
+    @Test
+    fun handoff() {
+        val s = spec("handoff")
+        val decode = java.util.Base64.getUrlDecoder()
+        val app = s["app"]!!.jsonObject
+        val mine = Handoff.from(decode.decode(app.text("public")) + decode.decode(app.text("private")))
+        assertEquals(app.text("public"), mine.address)
+        assertEquals(s.text("key"), mine.open(s.text("box"))?.toHexString())
+        for (c in s["refused"]!!.jsonArray.map { it.jsonObject }) assertEquals(
+            c.text("why"),
+            null,
+            mine.open(c.text("box")),
+        )
+        assertEquals(null, mine.open(""))
+        val other = Handoff.start()
+        assertEquals(87, other.address.length)
+        assertEquals(other.address, Handoff.from(other.toBytes()).address)
+        assertEquals(null, other.open(s.text("box")))
+    }
 }

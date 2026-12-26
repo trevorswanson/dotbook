@@ -152,7 +152,9 @@ func run() error {
 		}
 	}
 
-	config := api.Config{Accounts: acc, Journals: journals, Password: pass, Version: version, Web: web.FS()}
+	// Passkeys need the address too, and are left out without one.
+	home, _ := address("")
+	config := api.Config{URL: home, Accounts: acc, Journals: journals, Password: pass, Version: version, Web: web.FS()}
 	if err := errors.Join(addMail(&config), addProvider(&config)); err != nil {
 		return err
 	}

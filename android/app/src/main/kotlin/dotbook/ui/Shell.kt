@@ -92,7 +92,7 @@ fun Root(session: Session) =
             if (!session.signedIn) Alone { if (session.back == null) SignIn(session) else FromProvider(session) }
             // There is nothing to show yet on a new phone.
             else if (journal != null && session.state == SyncState.locked && journal.store.read { it.isEmpty() })
-                Alone { Unlock(session) {} }
+                Alone { if (session.back == null) Unlock(session) {} else FromProvider(session) }
             else if (journal != null) {
                 Shell(session, journal)
                 if (session.back != null) Sheet(session::doneWithProvider) { FromProvider(session) }
