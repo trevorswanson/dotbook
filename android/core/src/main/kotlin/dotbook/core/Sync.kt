@@ -94,9 +94,7 @@ class SignedIn(val device: String, val token: String, val account: Account?) : A
 class NewHere(val suggestion: String) : Arrived
 
 /** Kept on the phone while the browser is open. It shows that the ticket that comes back is for this phone. */
-fun newProof(): String = hex(ByteArray(32).also { java.security.SecureRandom().nextBytes(it) })
-
-private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
+fun newProof(): String = ByteArray(32).also(java.security.SecureRandom()::nextBytes).toHexString()
 
 class Http(address: String, private val token: String = "") : Link {
     val base = cleanAddress(address)
@@ -208,7 +206,7 @@ class Http(address: String, private val token: String = "") : Link {
                     put("app", app)
                     put(
                         "challenge",
-                        hex(java.security.MessageDigest.getInstance("SHA-256").digest(proof.toByteArray())),
+                        java.security.MessageDigest.getInstance("SHA-256").digest(proof.toByteArray()).toHexString(),
                     )
                 },
             )
