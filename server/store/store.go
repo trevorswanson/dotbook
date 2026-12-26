@@ -34,8 +34,11 @@ const (
 
 var (
 	ErrClock = errors.New("a change is stamped in the future")
-	idRe     = regexp.MustCompile(`^[A-Za-z0-9:_-]{1,80}$`)
-	nameRe   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,31}$`)
+	// ErrNotSealed is for a device that expects an encrypted journal and meets one that isn't.
+	ErrNotSealed = errors.New("the journal is not encrypted")
+	idRe         = regexp.MustCompile(`^[A-Za-z0-9:_-]{1,80}$`)
+	sealedRe     = regexp.MustCompile(`^"1[A-Za-z0-9_-]{40,}"$`)
+	nameRe       = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,31}$`)
 )
 
 type BadChange struct{ Reason string }
@@ -48,6 +51,7 @@ type Store struct {
 	now    func() time.Time
 	mu     sync.Mutex
 	epoch  string
+	sealed bool
 	seq    int64
 	change chan struct{}
 }
@@ -81,9 +85,29 @@ func (s *Store) load() error {
 	} else if err != nil {
 		return err
 	}
+	if err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM meta WHERE k='sealed')`).Scan(&s.sealed); err != nil {
+		return err
+	}
 	if err := s.db.QueryRow(`SELECT COALESCE(MAX(seq),0) FROM records`).Scan(&s.seq); err != nil {
 		return err
 	}
+	return nil
+}
+
+// Seal makes an empty journal one that only takes encrypted values. The key stays on the devices.
+func (s *Store) Seal() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.sealed {
+		return nil
+	}
+	if s.seq > 0 {
+		return ErrNotSealed
+	}
+	if _, err := s.db.Exec(`INSERT INTO meta VALUES('sealed','1')`); err != nil {
+		return err
+	}
+	s.sealed = true
 	return nil
 }
 
@@ -98,12 +122,13 @@ func randomID(n int) string {
 type State struct {
 	Epoch  string
 	Cursor int64
+	Sealed bool // the values and names in it are encrypted
 }
 
 func (s *Store) State() State {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return State{s.epoch, s.seq}
+	return State{s.epoch, s.seq, s.sealed}
 }
 
 // Wait returns once the journal is past cursor, or when ctx ends.
@@ -123,7 +148,12 @@ func (s *Store) Wait(ctx context.Context, cursor int64) int64 {
 	}
 }
 
-func check(ch Change, limit int64) error {
+// SealedType is the type of every encrypted record. What it really is, only the devices can read.
+const SealedType = "x"
+
+const maxValue = 256 << 10
+
+func check(ch Change, limit int64, sealed bool) error {
 	if !idRe.MatchString(ch.ID) || !nameRe.MatchString(ch.Type) {
 		return BadChange{"bad record id or type"}
 	}
@@ -134,11 +164,21 @@ func check(ch Change, limit int64) error {
 			}
 		}
 	}
+	longest := maxValue
+	if sealed {
+		longest = maxValue*4/3 + 1<<10
+		if ch.Type != SealedType && ch.Type != "conflict" {
+			return BadChange{"a record that is not encrypted"}
+		}
+	}
 	for name, f := range ch.Fields {
 		if !nameRe.MatchString(name) || !ValidStamp(f.TS) || !json.Valid(f.V) {
 			return BadChange{"bad field " + name + " in " + ch.ID}
 		}
-		if len(f.V) > 256<<10 {
+		if sealed && !sealedRe.Match(f.V) && !(ch.Type == "conflict" && (string(f.V) == "true" || string(f.V) == "false")) {
+			return BadChange{"a value that is not encrypted"}
+		}
+		if len(f.V) > longest {
 			return BadChange{"field too long: " + name}
 		}
 		if StampMillis(f.TS) > limit {
@@ -150,14 +190,14 @@ func check(ch Change, limit int64) error {
 
 // Push merges a device's changes in one transaction. It either keeps all of them or none.
 func (s *Store) Push(changes []Change) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	limit := s.now().Add(maxAhead).UnixMilli()
 	for _, ch := range changes {
-		if err := check(ch, limit); err != nil {
+		if err := check(ch, limit, s.sealed); err != nil {
 			return err
 		}
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	return s.write(changes)
 }
 
@@ -169,18 +209,24 @@ func (s *Store) write(changes []Change) error {
 	defer tx.Rollback()
 	seq := s.seq
 	for _, ch := range changes {
-		lost, err := apply(tx, ch, &seq)
+		lost, err := apply(tx, ch, &seq, s.sealed)
 		if err != nil {
 			return err
 		}
 		for _, l := range lost {
 			stamp := s.clock.next(s.now())
 			f := map[string]FieldChange{}
-			for k, v := range map[string]any{"item": l.Item, "field": l.Field, "value": l.V, "at": StampMillis(l.TS), "resolved": false} {
+			id := conflictID(l)
+			about := map[string]any{"item": l.Item, "field": l.Field, "value": l.V, "at": StampMillis(l.TS), "resolved": false}
+			if s.sealed {
+				about["ts"] = l.TS // it takes the whole stamp to open the value
+				id = "c" + id[1:]  // so that devices can tell it from a conflict they brought along, which is encrypted
+			}
+			for k, v := range about {
 				raw, _ := json.Marshal(v)
 				f[k] = FieldChange{V: raw, TS: stamp, Base: "*"}
 			}
-			if _, err := apply(tx, Change{ID: conflictID(l), Type: "conflict", Fields: f}, &seq); err != nil {
+			if _, err := apply(tx, Change{ID: id, Type: "conflict", Fields: f}, &seq, s.sealed); err != nil {
 				return err
 			}
 		}
@@ -197,7 +243,7 @@ func (s *Store) write(changes []Change) error {
 	return nil
 }
 
-func apply(tx *sql.Tx, ch Change, seq *int64) ([]Lost, error) {
+func apply(tx *sql.Tx, ch Change, seq *int64, sealed bool) ([]Lost, error) {
 	rec := Record{ID: ch.ID, Type: ch.Type}
 	var fields string
 	err := tx.QueryRow(`SELECT type, fields FROM records WHERE id=?`, ch.ID).Scan(&rec.Type, &fields)
@@ -212,7 +258,7 @@ func apply(tx *sql.Tx, ch Change, seq *int64) ([]Lost, error) {
 			return nil, err
 		}
 	}
-	changed, lost := Merge(&rec, ch)
+	changed, lost := Merge(&rec, ch, sealed)
 	raw, err := json.Marshal(rec.Fields)
 	if err != nil {
 		return nil, err

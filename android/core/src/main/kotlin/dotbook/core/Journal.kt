@@ -343,7 +343,13 @@ class Journal(val store: Store, private val now: () -> Long = System::currentTim
                 }
             }
             .filterNotNull()
-            .filter { store.type(it.item) != null && !get(it.item, "deleted").truthy }
+            // The server can't compare the words of an encrypted journal, so they may be the same.
+            .filter {
+                store.type(it.item) != null &&
+                    !get(it.item, "deleted").truthy &&
+                    it.value.isNotBlank() &&
+                    it.value != get(it.item, it.field).string
+            }
 
     fun review(id: String) =
         ReviewState((1..4).map { get(id, "a$it").string }, get(id, "done").number.toLong().takeIf { it != 0L })

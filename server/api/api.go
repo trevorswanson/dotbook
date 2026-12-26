@@ -139,6 +139,7 @@ type syncRequest struct {
 	Epoch    string         `json:"epoch"`
 	Cursor   int64          `json:"cursor"`
 	Changes  []store.Change `json:"changes"`
+	Sealed   bool           `json:"sealed"` // the device encrypts, and takes nothing that isn't
 }
 
 type wireRecord struct {
@@ -173,6 +174,18 @@ func (s *Server) sync(w http.ResponseWriter, r *http.Request) {
 	}
 	journal := journalOf(r)
 	st := journal.State()
+	if in.Sealed && !st.Sealed && st.Cursor == 0 {
+		if err := journal.Seal(); err != nil && !errors.Is(err, store.ErrNotSealed) {
+			s.oops(w, err)
+			return
+		}
+		st = journal.State()
+	}
+	// Apps from before encryption keep what they have until they are updated.
+	if in.Sealed != st.Sealed {
+		fail(w, 422, map[bool]string{true: "sealed", false: "not_sealed"}[st.Sealed])
+		return
+	}
 	out := syncResponse{Epoch: st.Epoch, Now: time.Now().UnixMilli(), Records: []wireRecord{}}
 	if (in.Epoch != "" && in.Epoch != st.Epoch) || in.Cursor > st.Cursor {
 		out.Reset = true // a restored or replaced database: the device starts again and sends everything

@@ -20,7 +20,7 @@ export interface SyncReply {
 }
 export interface Link {
   sync(
-    body: { protocol: number; epoch: string; cursor: number; changes: Pending[] },
+    body: { protocol: number; epoch: string; cursor: number; changes: Pending[]; sealed?: boolean },
     signal: AbortSignal,
   ): Promise<SyncReply>
   wait(cursor: number, signal: AbortSignal): Promise<number>

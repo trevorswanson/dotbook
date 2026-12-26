@@ -250,6 +250,30 @@ Every device has a token of its own, which ends when it is signed out, after 90 
 changed on another device. The apps can't follow a proxy's login redirect in the background, so a forward-auth proxy must
 not sit in front of `/api`.
 
+## Encryption
+
+A journal can be encrypted on the devices, so that the server holds nothing it can read. The apps can do this already, but
+nothing turns it on yet: that needs the screens for the key and the recovery code.
+
+It sits between the sync engine and the network. The local copy, undo and the page rules don't know about it, and the
+server merges encrypted values as it merges any other, by their stamps.
+
+- **Each value is encrypted by itself** with AES-256-GCM and a random nonce. Inside is `[id, type, field, value]`, so it
+  can be read without anything else. Spaces fill it up to a multiple of 128 bytes, which hides whether a value is a tick
+  or a date.
+- **It is tied to its place.** The record, the field and the stamp are authenticated with it, so the server can't move a
+  value, give it another time or change it unnoticed. A device that meets such a value stops syncing and says so.
+- **Ids and field names are codes,** made with HMAC-SHA256, because an id like `tick:<habit>:2026-12-25` says enough. The
+  same field of two records has two codes, and every record has the same type.
+- **Conflicts.** The server can't tell words from other values, so it keeps every value that lost to an edit made without
+  knowing about it. The devices decrypt it, and offer it back when it is words that differ from what is there.
+- **No mixing.** An encrypted journal takes only encrypted values and refuses apps that don't encrypt, which keep their
+  changes until they are updated. An app that encrypts refuses a journal that isn't encrypted.
+
+The key for values and the key for codes are both made from one random journal key. `spec/seal.json` was written by a third
+implementation, and both apps have to agree with it. The server still sees when something is edited, on which device, and
+roughly how much.
+
 ## Database upgrades
 
 Migrations run at start, each in a transaction, after a copy of the database is saved to `backups/`. If one fails,
