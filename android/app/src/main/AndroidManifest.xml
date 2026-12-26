@@ -5,6 +5,9 @@
     <!-- From Android 17, reaching a server on the home network needs this, and the person has to allow it. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
+    <!-- Reminders for reviews. The person has to turn them on, and Android 13 and later ask. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- The server has the journal, so nothing goes to a cloud backup. Plain http is allowed because some people
          only reach their server on their own network; the app warns about it when signing in. -->
     <application

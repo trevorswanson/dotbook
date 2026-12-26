@@ -6,7 +6,12 @@ import java.util.concurrent.TimeUnit
 
 /** Syncs when the app isn't open: right after closing it with changes waiting, and every two hours. */
 class SyncWork(context: Context, params: WorkerParameters) : Worker(context, params) {
-    override fun doWork(): Result = if (applicationContext.session.syncOnce()) Result.success() else Result.retry()
+    override fun doWork(): Result {
+        val session = applicationContext.session
+        if (!session.syncOnce()) return Result.retry()
+        session.tidyReminders()
+        return Result.success()
+    }
 
     companion object {
         private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()

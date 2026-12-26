@@ -49,7 +49,8 @@ class PhoneTest {
         val again = Journal(Store(Clock("one"), SqlDisk(app, "a.db")))
         assertEquals(first.items().toSet(), again.items().toSet())
         assertEquals(first.store.waiting, again.store.waiting)
-        assertTrue(again.store.clock.next() > first.store.clock.next().take(9))
+        val before = first.store.clock.next().take(9) // read first, or the next millisecond may begin in between
+        assertTrue(again.store.clock.next() > before)
     }
 
     @Test fun signInLogOfflineAndCatchUp() {
