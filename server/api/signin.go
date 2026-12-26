@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"dotbook/accounts"
+	"dotbook/passkey"
 	"dotbook/store"
 )
 
@@ -80,7 +81,11 @@ func (s *Server) refuse(w http.ResponseWriter, err error) {
 // about tells an app that isn't signed in what to ask for.
 func (s *Server) about(w http.ResponseWriter, r *http.Request) {
 	_, unclaimed := s.Accounts.Unclaimed()
-	reply(w, 200, map[string]any{"claimed": !unclaimed, "open": s.open(), "mail": s.Mail != nil, "provider": s.ProviderName, "version": s.Version, "protocol": Protocol})
+	passkeys := "" // where they work, once someone has one
+	if site, ok := passkey.SiteOf(s.URL); ok && s.Accounts.AnyPasskeys() {
+		passkeys = site.Origin
+	}
+	reply(w, 200, map[string]any{"claimed": !unclaimed, "passkeys": passkeys, "open": s.open(), "mail": s.Mail != nil, "provider": s.ProviderName, "version": s.Version, "protocol": Protocol})
 }
 
 func (s *Server) kdf(w http.ResponseWriter, r *http.Request) {
@@ -136,6 +141,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) signIn(w http.ResponseWriter, r *http.Request, acc accounts.Account, on where) {
+	s.signInWith(w, r, acc, on, map[string]any{})
+}
+
+// signInWith adds the usual answer to out.
+func (s *Server) signInWith(w http.ResponseWriter, r *http.Request, acc accounts.Account, on where, out map[string]any) {
 	if acc.Disabled {
 		fail(w, 403, "disabled")
 		return
@@ -145,7 +155,7 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request, acc accounts.Acc
 		s.oops(w, err)
 		return
 	}
-	out := map[string]any{"account": acc, "device": d, "now": time.Now().UnixMilli()}
+	out["account"], out["device"], out["now"] = acc, d, time.Now().UnixMilli()
 	if on.Cookie {
 		setCookie(w, r, token, 400*24*3600)
 	} else {

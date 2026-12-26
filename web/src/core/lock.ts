@@ -29,7 +29,7 @@ export async function hold(journalKey: Bytes): Promise<Held> {
 
 // ---- locks ----
 
-type By = 'password' | 'recovery'
+type By = 'password' | 'recovery' | 'passkey'
 const FORMAT = '1'
 const NONCE = 12
 const about = (by: By) => new TextEncoder().encode(`dotbook lock v1\n${by}`)
@@ -85,15 +85,18 @@ export class Mistyped extends Error {
 export const cleanCode = (typed: string) =>
   typed.toUpperCase().replace(/[\s-]/g, '').replaceAll('O', '0').replace(/[IL]/g, '1')
 
-/** The code is random enough to need no slow hash. */
-export async function fromCode(typed: string): Promise<Secrets> {
-  const code = cleanCode(typed)
-  if (code.length !== LONG || [...code].some((c) => !LETTERS.includes(c))) throw new Mistyped()
-  const root = await hmacKey(new TextEncoder().encode(code))
+/** For what is random enough to need no slow hash. */
+export async function fromRoot(random: Bytes): Promise<Secrets> {
+  const root = await hmacKey(random)
   return {
     secret: hex(new Uint8Array(await hmac(root, 'dotbook sign-in v1'))),
     unlock: new Uint8Array(await hmac(root, 'dotbook unlock v1')),
   }
+}
+export async function fromCode(typed: string): Promise<Secrets> {
+  const code = cleanCode(typed)
+  if (code.length !== LONG || [...code].some((c) => !LETTERS.includes(c))) throw new Mistyped()
+  return fromRoot(new TextEncoder().encode(code))
 }
 
 // ---- with the server ----

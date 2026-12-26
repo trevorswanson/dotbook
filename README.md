@@ -81,6 +81,11 @@ Accounts made this way have no password; the admin's reset link gives them one, 
 out of the group or turning them off at the provider keeps them from signing in there again, but doesn't sign out their
 devices here, so turn off their account in Dotbook too.
 
+**Passkeys** sign you in with a fingerprint, face or PIN instead of a password. They need `DOTBOOK_URL` and HTTPS. Add one in
+the browser under Settings, Passkeys. The Android app opens the browser to use it, and comes back signed in, so the server
+doesn't have to be reachable from the internet. A passkey belongs to the address in `DOTBOOK_URL`: if you change that, sign in
+with your password and add new ones.
+
 **If you forget your password** and have no mail, make a link to choose a new one, and open it within an hour:
 
 ```sh
@@ -119,7 +124,9 @@ or the app. Your devices then encrypt everything before they send it. Each accou
 - In the browser it needs HTTPS.
 - The server deletes its readable copies, including its own backups. It can't delete copies that you made elsewhere, such
   as a backup of the data folder. The Markdown files for Obsidian are removed and not written any more.
-- After a password reset, the journal still opens only with the password from before or the recovery code. Dotbook then
+- A passkey can open the journal too, if whatever keeps it supports that. If it doesn't, it only signs in, and Dotbook asks
+  for the password once on each device.
+- After a password reset, the journal still opens only with the password from before, the recovery code or a passkey. Dotbook then
   asks for it, and moves the journal to the new password. If you have neither, choose Replace key on a device where the
   journal is still open.
 - The server still sees how much you write, when, and from which device. In the browser it also delivers the app itself, so

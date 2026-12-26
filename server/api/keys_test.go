@@ -61,6 +61,15 @@ func (o owner) encrypt() {
 	o.ok("/api/move/"+id+"/finish", obj{"epoch": was["epoch"], "cursor": was["cursor"], "current": one("1"), "keys": keysWith("1")})
 }
 
+// encryptAgain replaces the key.
+func (o owner) encryptAgain() {
+	o.t.Helper()
+	was := o.ok("/api/sync", obj{"sealed": true})
+	id := o.ok("/api/move", obj{})["journal"].(string)
+	o.ok("/api/move/"+id+"/sync", obj{"sealed": true, "changes": []any{sealedItem}})
+	o.ok("/api/move/"+id+"/finish", obj{"epoch": was["epoch"], "cursor": was["cursor"], "current": one("1"), "keys": keysWith("1")})
+}
+
 func TestTurningEncryptionOn(t *testing.T) {
 	srv, acc := startWith(t)
 	robin := owner{t, srv, claimed(t, srv)}

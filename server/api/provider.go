@@ -50,6 +50,8 @@ type flow struct {
 	app             string   // empty for a browser
 	link            string   // the account to link, instead of signing in
 	person          *sso.Person
+	account         string // that a passkey signed in to, or that gets a new one
+	device          string // that the new one is made on
 }
 
 // flows are kept in memory: a sign-in that a restart interrupts starts again.
@@ -159,7 +161,7 @@ func (s *Server) providerCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	fl, ok := s.flows.take(q.Get("state"))
 	// A browser that didn't start this must not end up signed in as whoever did.
-	if !ok || s.Provider == nil || fl.person != nil || fl.app == "" && !fl.proven(flowProof(r)) {
+	if !ok || s.Provider == nil || fl.person != nil || fl.account != "" || fl.app == "" && !fl.proven(flowProof(r)) {
 		http.Redirect(w, r, s.URL+"/provider#error=expired", http.StatusFound)
 		return
 	}
@@ -211,8 +213,17 @@ func (s *Server) providerFinish(w http.ResponseWriter, r *http.Request) {
 	if fl.app == "" {
 		proof = flowProof(r)
 	}
-	if !ok || fl.person == nil || !fl.proven(proof) {
+	if !ok || fl.person == nil && fl.account == "" || !fl.proven(proof) {
 		fail(w, 401, "wrong_code")
+		return
+	}
+	if fl.account != "" {
+		acc, err := s.Accounts.Get(fl.account)
+		if err != nil {
+			s.refuse(w, err)
+			return
+		}
+		s.signIn(w, r, acc, in.where)
 		return
 	}
 	who := *fl.person

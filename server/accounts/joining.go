@@ -237,7 +237,7 @@ func (a *Accounts) Remove(id string) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNone
 	}
-	for _, table := range []string{"devices", "codes", "addresses", "identities", "keys", "moves", "shelf"} {
+	for _, table := range []string{"devices", "codes", "addresses", "identities", "keys", "moves", "shelf", "passkeys"} {
 		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE account=?`, id); err != nil {
 			return err
 		}

@@ -50,17 +50,18 @@ type Mailer interface {
 
 type Server struct {
 	Config
-	salt     []byte
-	password []byte // hashed, and only kept in memory
-	mux      *http.ServeMux
-	limit    limiter
-	mails    quota
-	busy     busy
-	flows    flows
+	salt       []byte
+	password   []byte // hashed, and only kept in memory
+	mux        *http.ServeMux
+	limit      limiter
+	mails      quota
+	busy       busy
+	flows      flows
+	challenges flows // for passkeys
 }
 
 func New(c Config) *Server {
-	s := &Server{Config: c, salt: make([]byte, 16), mux: http.NewServeMux(), limit: newLimiter(), busy: busy{open: map[string]int{}}, flows: flows{byID: map[string]flow{}}}
+	s := &Server{Config: c, salt: make([]byte, 16), mux: http.NewServeMux(), limit: newLimiter(), busy: busy{open: map[string]int{}}, flows: flows{byID: map[string]flow{}}, challenges: flows{byID: map[string]flow{}}}
 	rand.Read(s.salt)
 	if c.Password != "" {
 		s.password = s.hash(c.Password)
@@ -76,6 +77,13 @@ func New(c Config) *Server {
 	s.mux.HandleFunc("GET /api/provider/callback", s.providerCallback)
 	s.mux.HandleFunc("POST /api/provider/finish", s.providerFinish)
 	s.mux.HandleFunc("DELETE /api/provider/link", s.auth(s.unlink))
+	s.mux.HandleFunc("POST /api/passkey/start", s.passkeyStart)
+	s.mux.HandleFunc("POST /api/passkey/finish", s.passkeyFinish)
+	s.mux.HandleFunc("GET /api/passkeys", s.auth(s.passkeys))
+	s.mux.HandleFunc("POST /api/passkeys/new", s.auth(s.passkeyNew))
+	s.mux.HandleFunc("POST /api/passkeys", s.auth(s.addPasskey))
+	s.mux.HandleFunc("POST /api/passkeys/{id}/lock", s.auth(s.setPasskeyLock))
+	s.mux.HandleFunc("DELETE /api/passkeys/{id}", s.auth(s.removePasskey))
 	s.mux.HandleFunc("POST /api/forgot", s.forgot)
 	s.mux.HandleFunc("POST /api/register", s.register)
 	s.mux.HandleFunc("POST /api/join/check", s.joinCheck)

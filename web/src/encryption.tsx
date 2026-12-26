@@ -1,7 +1,20 @@
 // Turning encryption on and off, and opening an encrypted journal on a new device.
 import { useEffect, useState } from 'preact/hooks'
-import { Alone, DeviceName, Form, Logo, NewPassword, newPassword, Password, problemOf, Say, Username } from './account'
+import {
+  Alone,
+  DeviceName,
+  Form,
+  Logo,
+  NewPassword,
+  newPassword,
+  Password,
+  problemOf,
+  Say,
+  type Server,
+  Username,
+} from './account'
 import { cleanCode, newRecoveryCode } from './core/lock'
+import { WithPasskey } from './passkeys'
 import {
   account,
   bringBack,
@@ -14,6 +27,7 @@ import {
   go,
   hasKey,
   howToUnlock,
+  http,
   recover,
   say,
   startAgain,
@@ -157,7 +171,10 @@ const AboutNewKey = () => (
       but can't read anything new.
     </p>
     <p>It also helps if you chose a new password and forgot the one from before, which still opens your journal.</p>
-    <p>You get a new recovery code, and your other devices ask for your password again.</p>
+    <p>
+      You get a new recovery code, and your other devices ask for your password again. Passkeys only sign in after this,
+      until you let them open the journal again.
+    </p>
   </>
 )
 
@@ -394,7 +411,12 @@ export function Unlock({ done }: { done?: () => void }) {
   const [problem, setProblem] = useState('')
   const [byCode, setByCode] = useState(false)
   const [lost, setLost] = useState(false)
+  const [origin, setOrigin] = useState<string>()
   useEffect(() => {
+    http.call<Server>('GET', '/api/server').then(
+      (s) => setOrigin(s.passkeys),
+      () => {},
+    )
     howToUnlock().then(setHow, (e) => setProblem(problemOf(e, '')))
   }, [])
   if (!able()) return <Alone problem={NOT_HERE} />
@@ -421,6 +443,7 @@ export function Unlock({ done }: { done?: () => void }) {
           <button type="button" class="wide" onClick={() => setByCode(!byCode)}>
             {byCode ? 'Use the password instead' : 'Use your recovery code instead'}
           </button>
+          <WithPasskey origin={origin} unlock done={done} />
           <button type="button" class="wide" onClick={() => setLost(true)}>
             I have neither
           </button>

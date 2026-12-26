@@ -12,12 +12,14 @@ import {
   hold,
   keyInfo,
   keysToKeep,
+  lock,
   move,
   newLock,
   newRecovery,
   openLock,
   prove,
 } from './core/lock'
+import { finish, make, secretsFrom } from './core/passkey'
 import { newJournalKey, SealedLink } from './core/seal'
 import { fromPassword, type Kdf, newKdf, signInSecret } from './core/secret'
 import { Store } from './core/store'
@@ -306,6 +308,34 @@ async function settle(out: Entered, key?: Unlocks) {
   }
   if (ready.value === 'open') syncer.nudge()
   else await openJournal()
+}
+
+/** Signs in with a passkey, which also opens an encrypted journal if it was allowed to. */
+export async function signInWithPasskey(device: string) {
+  const { out, secrets } = await finish<Entered>(http, null, { device, cookie: true })
+  const key = out.lock && secrets ? await openLock(secrets.unlock, 'passkey', out.lock) : null
+  await settle(out, key ? await hold(key) : undefined)
+  return !!key
+}
+/** Returns false for a passkey that can't open the encrypted journal. current is the account's password, or the journal's. */
+export async function addPasskey(name: string, current: string, others: string[]) {
+  const me = account.value
+  if (!me) return
+  const secret = me.password === false ? '' : await secretFor(me.username, current)
+  if (me.sealed && me.password === false) await getKey(http, { password: current }) // to say so before there is a passkey
+  const { id, opens } = await make(http, me, secret, name, others)
+  if (!me.sealed) return
+  if (!opens || (me.password !== false && (await keyInfo(http)).own)) return false
+  return letPasskeyOpen(id, current)
+}
+/** password is the one that opens the journal. */
+export async function letPasskeyOpen(id: string, password: string) {
+  const { key, secret } = await getKey(http, { password })
+  const mine = await secretsFrom(id)
+  if (!mine) return false
+  const body = { current: secret, secret: mine.secret, lock: await lock(mine.unlock, 'passkey', key) }
+  await http.call('POST', `/api/passkeys/${id}/lock`, body)
+  return true
 }
 
 const newLogin = async (password: string) => {

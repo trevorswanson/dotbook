@@ -188,6 +188,9 @@ func (a *Accounts) FinishMove(account, journal, device string, keys *Keys) error
 	if _, err := tx.Exec(`DELETE FROM keys WHERE account=?`, account); err != nil {
 		return err
 	}
+	if err := dropPasskeyLocks(tx, account); err != nil {
+		return err
+	}
 	if keys != nil {
 		kdf, _ := json.Marshal(keys.KDF)
 		if _, err := tx.Exec(`INSERT INTO keys(account,kdf,secret,lock,recovery,recovery_lock,proof) VALUES(?,?,?,?,?,?,?)`,
@@ -238,6 +241,9 @@ func (a *Accounts) Shelve(account string) error {
 	if _, err := tx.Exec(`DELETE FROM keys WHERE account=?`, account); err != nil {
 		return err
 	}
+	if err := dropPasskeyLocks(tx, account); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`UPDATE devices SET open=0 WHERE account=?`, account); err != nil {
 		return err
 	}
@@ -264,6 +270,9 @@ func (a *Accounts) Unshelve(account, device, proof string, l Lock) error {
 		return err
 	}
 	defer tx.Rollback()
+	if err := dropPasskeyLocks(tx, account); err != nil {
+		return err
+	}
 	kdf, _ := json.Marshal(l.KDF)
 	for _, q := range []struct {
 		sql  string

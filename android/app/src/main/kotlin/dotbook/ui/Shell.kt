@@ -106,7 +106,7 @@ fun Root(session: Session) =
                         .verticalScroll(rememberScrollState())
                         .padding(Space.l, 64.dp)
                 ) {
-                    Unlock(session) {}
+                    if (session.back == null) Unlock(session) {} else FromProvider(session)
                 }
             else if (journal != null) {
                 Shell(session, journal)

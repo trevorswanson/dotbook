@@ -259,6 +259,7 @@ kbd { display: none; font: var(--type-small); color: var(--ink2); margin-left: a
 .line { display: flex; align-items: center; justify-content: space-between; gap: var(--space-m); padding: var(--space-m) 0; }
 .devices li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-m); padding: var(--space-s) 0; }
 .devices li + li { border-top: 1px solid var(--line); }
+.devices + .line { border-top: 1px solid var(--line); }
 .devices small { display: block; }
 .line + .line { border-top: 1px solid var(--line); }
 .line button, .devices button { flex: none; }

@@ -241,6 +241,12 @@ needed, so the server starts without it. With `DOTBOOK_OIDC_GROUP`, every sign-i
 the signed token or, when that doesn't list groups, from the provider's userinfo address. Being in it is all that a new
 person needs, because whoever manages the group has already decided.
 
+**Passkeys** (WebAuthn) are used in the browser only, also by the Android app: it opens a page, and gets a ticket back as it
+does from single sign-on. Android's own way needs Google to read a file from the server, and many of these servers are only
+reachable at home. The server checks the signature, the challenge, the address, and that the person unlocked the passkey. It
+doesn't ask who made the device. Adding one takes the password, because a passkey lets someone in for good. Removing it, and
+turning off an account, works at once.
+
 **A device with a journal only signs in to that journal's account.** A device that meets an unknown journal sends it
 everything it has, which is how a server that lost its data gets it back. Without this rule, signing in as someone else
 would put one person's journal into another's. An account with the same username passes, because that is what a server
@@ -278,6 +284,12 @@ recovery code. The password's Argon2id result gives two values that don't tell a
 sign in with, and the key of the lock. The code is 140 random bits, so it needs no slow hash, and gives its two values the
 same way. The server hands out a copy only for the right secret, so a stolen device token isn't enough to start guessing.
 `spec/lock.json` has the cases, also written by a third implementation.
+
+**A passkey can hold a third copy.** With WebAuthn's PRF extension it makes a secret that only it can make, and that takes the
+place of the recovery code in the scheme above. The Android app gets the journal's key from the browser in the link that
+brings it back. It is encrypted for a key pair that the app made for this one time (`spec/handoff.json`), and the link names
+the app, so that no other app gets it. A new journal key makes these copies useless, so they are deleted, and each passkey
+has to be allowed again.
 
 **A device proves that it has the key** once, before it may sync an encrypted journal. Without that, a signed-in device
 without the key could fill the journal with values that no other device can read.

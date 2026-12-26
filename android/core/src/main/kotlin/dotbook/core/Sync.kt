@@ -92,7 +92,7 @@ data class Account(
  * [claimed]: the first account has a username and password. [open]: anyone may make an account. [provider]: the name of
  * another service to sign in with, or empty.
  */
-class About(val claimed: Boolean, val open: Boolean, val provider: String)
+class About(val claimed: Boolean, val open: Boolean, val provider: String, val passkeys: Boolean = false)
 
 /** What signing in at the provider came to. */
 sealed interface Arrived
@@ -207,6 +207,7 @@ class Http(address: String, private val token: String = "") : Link {
                 o["claimed"]!!.jsonPrimitive.boolean,
                 o["open"]?.jsonPrimitive?.boolean == true,
                 o["provider"]?.jsonPrimitive?.content.orEmpty(),
+                !o["passkeys"]?.jsonPrimitive?.content.isNullOrEmpty(),
             )
         } catch (_: NotFound) {
             null
@@ -222,10 +223,16 @@ class Http(address: String, private val token: String = "") : Link {
         }
 
     /** The page of the sign-in provider. It ends with a link that starts with [app] and opens the app. */
-    fun providerPage(app: String, proof: String): String =
+    fun providerPage(app: String, proof: String): String = pageFor("/api/provider/start", app, proof)
+
+    /** The page where a passkey can be used. It ends in the same way, and brings the journal's key in a [handoff]. */
+    fun passkeyPage(app: String, proof: String, handoff: Handoff): String =
+        pageFor("/api/passkey/start", app, proof) + "&key=" + handoff.address
+
+    private fun pageFor(path: String, app: String, proof: String): String =
         call(
                 "POST",
-                "/api/provider/start",
+                path,
                 buildJsonObject {
                     put("app", app)
                     put(
