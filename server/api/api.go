@@ -49,10 +49,11 @@ type Server struct {
 	mux      *http.ServeMux
 	limit    limiter
 	mails    quota
+	busy     busy
 }
 
 func New(c Config) *Server {
-	s := &Server{Config: c, salt: make([]byte, 16), mux: http.NewServeMux(), limit: newLimiter()}
+	s := &Server{Config: c, salt: make([]byte, 16), mux: http.NewServeMux(), limit: newLimiter(), busy: busy{open: map[string]int{}}}
 	rand.Read(s.salt)
 	if c.Password != "" {
 		s.password = s.hash(c.Password)
@@ -76,6 +77,7 @@ func New(c Config) *Server {
 	s.mux.HandleFunc("DELETE /api/admin/invites/{id}", s.admin(s.removeInvite))
 	s.mux.HandleFunc("POST /api/admin/accounts/{id}/reset", s.other(s.resetOther))
 	s.mux.HandleFunc("POST /api/admin/accounts/{id}/disabled", s.other(s.disable))
+	s.mux.HandleFunc("POST /api/admin/accounts/{id}/room", s.other(s.setRoom))
 	s.mux.HandleFunc("DELETE /api/admin/accounts/{id}", s.other(s.removeAccount))
 	s.mux.HandleFunc("POST /api/password", s.auth(s.changePassword))
 	s.mux.HandleFunc("POST /api/logout", s.auth(s.logout))
@@ -164,6 +166,17 @@ func (s *Server) sync(w http.ResponseWriter, r *http.Request) {
 		out.Reset = true // a restored or replaced database: the device starts again and sends everything
 		reply(w, 200, out)
 		return
+	}
+	if room := account(r).Room; room > 0 && len(in.Changes) > 0 {
+		size, err := journal.Size()
+		if err != nil {
+			s.oops(w, err)
+			return
+		}
+		if size > room {
+			fail(w, 413, "full")
+			return
+		}
 	}
 	if err := journal.Push(in.Changes); err != nil {
 		var bad store.BadChange

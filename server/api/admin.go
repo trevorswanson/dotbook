@@ -32,11 +32,12 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 	}
 	type row struct {
 		accounts.Listed
-		Size int64 `json:"size"`
+		Size int64 `json:"size"` // on disk, with copies
+		Room int64 `json:"room"`
 	}
 	rows := make([]row, len(list))
 	for i, a := range list {
-		rows[i] = row{a, s.Journals.Size(a.Journal)}
+		rows[i] = row{a, s.Journals.Size(a.Journal), a.Room}
 	}
 	reply(w, 200, map[string]any{"open": s.Accounts.Open(), "mail": s.Mail != nil, "accounts": rows, "invites": invites})
 }
@@ -112,6 +113,20 @@ func (s *Server) disable(w http.ResponseWriter, r *http.Request, acc accounts.Ac
 		return
 	}
 	s.done(w, s.Accounts.SetDisabled(acc.ID, in.Disabled))
+}
+
+func (s *Server) setRoom(w http.ResponseWriter, r *http.Request, acc accounts.Account) {
+	var in struct {
+		Room int64 `json:"room"`
+	}
+	if !read(w, r, &in) {
+		return
+	}
+	if in.Room < 0 {
+		fail(w, 400, "bad_request")
+		return
+	}
+	s.done(w, s.Accounts.SetRoom(acc.ID, in.Room))
 }
 
 func (s *Server) removeAccount(w http.ResponseWriter, r *http.Request, acc accounts.Account) {

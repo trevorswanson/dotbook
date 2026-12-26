@@ -1,7 +1,7 @@
 // Keeps the local copy and the server in step. Everything it does can be repeated safely.
 import type { Pending, Rec, Store } from './store'
 
-export type SyncState = 'synced' | 'syncing' | 'offline' | 'signin' | 'refused'
+export type SyncState = 'synced' | 'syncing' | 'offline' | 'signin' | 'refused' | 'full'
 export class SignInNeeded extends Error {}
 export class ClockRefused extends Error {
   constructor(public now: number) {
@@ -119,7 +119,7 @@ export class Syncer {
     } catch (e) {
       if (signal.aborted) return
       if (e instanceof SignInNeeded) this.set('signin')
-      else if (e instanceof Refused) this.set('refused')
+      else if (e instanceof Refused) this.set(e.message === 'full' ? 'full' : 'refused')
       else this.set('offline')
       this.soon(Math.min(60000, 2000 * 2 ** this.fails++))
     } finally {

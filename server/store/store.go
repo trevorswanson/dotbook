@@ -158,6 +158,10 @@ func (s *Store) Push(changes []Change) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.write(changes)
+}
+
+func (s *Store) write(changes []Change) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -264,6 +268,57 @@ func (s *Store) All() ([]Record, error) {
 			return all, nil
 		}
 	}
+}
+
+// Size is how much room the journal takes, without its copies.
+func (s *Store) Size() (bytes int64, err error) {
+	err = s.db.QueryRow(`SELECT (page_count-freelist_count)*page_size FROM pragma_page_count, pragma_freelist_count, pragma_page_size`).Scan(&bytes)
+	return bytes, err
+}
+
+// words are the fields that hold what a person wrote. They are erased some time after a record was deleted.
+var words = map[string][]string{
+	"item": {"text", "body"}, "collection": {"title"}, "habit": {"name"}, "conflict": {"value"},
+}
+
+// Erase empties the words of what was deleted before a time, and of conflicts that were settled before it. Until then
+// the words are only hidden, so that a deletion can be undone. Devices hear about it as about any other edit.
+func (s *Store) Erase(before time.Time) (erased int, err error) {
+	all, err := s.All()
+	if err != nil {
+		return 0, err
+	}
+	limit := before.UnixMilli()
+	since := func(r Record, field string) bool { // whether the field has been set for that long
+		f, ok := r.Fields[field]
+		return ok && string(f.V) == "true" && StampMillis(f.TS) < limit
+	}
+	gone := map[string]bool{}
+	for _, r := range all {
+		gone[r.ID] = since(r, "deleted")
+	}
+	var changes []Change
+	for _, r := range all {
+		if !gone[r.ID] && !(r.Type == "conflict" && (since(r, "resolved") || gone[str(r.Fields["item"].V)])) {
+			continue
+		}
+		ch := Change{ID: r.ID, Type: r.Type, Fields: map[string]FieldChange{}}
+		for _, name := range words[r.Type] {
+			// Words from a device that was offline may be newer than the deletion.
+			if f, ok := r.Fields[name]; ok && str(f.V) != "" && StampMillis(f.TS) < limit {
+				ch.Fields[name] = FieldChange{V: json.RawMessage(`""`), TS: s.clock.next(s.now()), Base: "*"}
+			}
+		}
+		if len(ch.Fields) > 0 {
+			changes = append(changes, ch)
+		}
+	}
+	if len(changes) == 0 {
+		return 0, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(changes), s.write(changes)
 }
 
 // Backup writes today's copy, once a day, and keeps the last two weeks.

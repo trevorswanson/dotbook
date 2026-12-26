@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -31,6 +32,7 @@ var migrations = []string{
 	// An invite with an address came from open registration, and shows that whoever has it can read mail there.
 	`ALTER TABLE accounts ADD COLUMN email TEXT;
 	 ALTER TABLE accounts ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0;
+	 ALTER TABLE accounts ADD COLUMN room INTEGER;
 	 CREATE UNIQUE INDEX accounts_email ON accounts(email);
 	 CREATE TABLE invites (id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, note TEXT NOT NULL, email TEXT, created INTEGER NOT NULL, expires INTEGER NOT NULL);
 	 CREATE TABLE addresses (code TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES accounts(id), email TEXT NOT NULL, expires INTEGER NOT NULL);`,
@@ -84,6 +86,7 @@ type Account struct {
 	Admin    bool   `json:"admin"`
 	Email    string `json:"email,omitempty"` // confirmed
 	Disabled bool   `json:"disabled,omitempty"`
+	Room     int64  `json:"-"` // how large the journal may get, in bytes. 0 is no limit
 	Journal  string `json:"-"`
 }
 
@@ -142,10 +145,15 @@ func hash(s string) string {
 
 // ---- accounts ----
 
-const accountColumns = `a.id, COALESCE(a.username,''), a.admin, COALESCE(a.email,''), a.disabled, a.journal`
+// A year of writing takes a few megabytes.
+const defaultRoom = 100 << 20
+
+var roomColumn = fmt.Sprintf(`COALESCE(room, CASE admin WHEN 1 THEN 0 ELSE %d END)`, defaultRoom)
+
+var accountColumns = `a.id, COALESCE(a.username,''), a.admin, COALESCE(a.email,''), a.disabled, ` + roomColumn + `, a.journal`
 
 func (a *Account) fields() []any {
-	return []any{&a.ID, &a.Username, &a.Admin, &a.Email, &a.Disabled, &a.Journal}
+	return []any{&a.ID, &a.Username, &a.Admin, &a.Email, &a.Disabled, &a.Room, &a.Journal}
 }
 
 // Begin makes the first account, which owns the journal that is there. Devices that signed in before there were
@@ -202,7 +210,7 @@ func (a *Accounts) Claim(username string, l Login) (Account, error) {
 	kdf, _ := json.Marshal(l.KDF)
 	var acc Account
 	err := a.db.QueryRow(`UPDATE accounts AS a SET username=?, kdf=?, secret=? WHERE username IS NULL
-		RETURNING id, username, admin, COALESCE(email,''), disabled, journal`, username, string(kdf), hash(l.Secret)).Scan(acc.fields()...)
+		RETURNING id, username, admin, COALESCE(email,''), disabled, `+roomColumn+`, journal`, username, string(kdf), hash(l.Secret)).Scan(acc.fields()...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return acc, ErrTaken
 	}
@@ -219,7 +227,7 @@ type execer interface {
 }
 
 func (a *Accounts) add(to execer, username, email string, l Login) (Account, error) {
-	acc := Account{ID: randomID(8), Username: CleanUsername(username), Email: email, Journal: randomID(8)}
+	acc := Account{ID: randomID(8), Username: CleanUsername(username), Email: email, Room: defaultRoom, Journal: randomID(8)}
 	if !usernameRe.MatchString(acc.Username) || !l.valid() {
 		return Account{}, ErrInvalid
 	}

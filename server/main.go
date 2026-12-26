@@ -161,6 +161,8 @@ func run() error {
 	return nil
 }
 
+const keepDeleted = 30 * 24 * time.Hour // so that a deletion can be undone, also from a device that was away
+
 // tidy saves a daily copy of every database, and closes journals that nobody uses.
 func tidy(ctx context.Context, acc *accounts.Accounts, journals *accounts.Journals) {
 	const often = 5 * time.Minute
@@ -202,6 +204,12 @@ func backups(ctx context.Context, acc *accounts.Accounts, journals *accounts.Jou
 		if err != nil {
 			slog.Error("could not open a journal", "journal", id, "error", err)
 			continue
+		}
+		// Before the copy, so that the copy doesn't have them either.
+		if n, err := st.Erase(time.Now().Add(-keepDeleted)); err != nil {
+			slog.Error("could not erase what was deleted", "journal", id, "error", err)
+		} else if n > 0 {
+			slog.Info("erased what was deleted a month ago", "journal", id, "entries", n)
 		}
 		name, err := st.Backup()
 		done()

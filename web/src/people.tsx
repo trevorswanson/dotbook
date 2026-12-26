@@ -12,7 +12,10 @@ interface Person {
   admin: boolean
   disabled?: boolean
   seen: number
+  /** On disk, with backups. */
   size: number
+  /** How large the journal may get. 0 is no limit. */
+  room: number
 }
 interface Invite {
   id: string
@@ -38,6 +41,9 @@ const about = (p: Person) =>
   ]
     .filter(Boolean)
     .join(', ')
+
+const MB = 1 << 20
+const ROOM = [100 * MB, 1000 * MB, 0]
 
 /** A link to pass on by hand. */
 function PassOn({ title, note, url }: { title: string; note: string; url: string }) {
@@ -255,6 +261,7 @@ function Manage({
   reset: () => Promise<void>
 }) {
   const [sure, setSure] = useState(false)
+  const [room, setRoom] = useState(p.room)
   if (sure)
     return (
       <>
@@ -307,6 +314,21 @@ function Manage({
         >
           Turn {p.disabled ? 'on' : 'off'}
         </button>
+      </div>
+      <div class="setting">
+        <p>How large the journal may get. A year of writing takes a few megabytes.</p>
+        <Choice
+          label="How large the journal may get"
+          value={room}
+          options={[
+            ...(ROOM.includes(room) ? [] : [{ v: room, text: size(room) }]),
+            ...ROOM.map((v) => ({ v, text: v ? `${v / MB} MB` : 'No limit' })),
+          ]}
+          onPick={(v) => {
+            setRoom(v)
+            void change('POST', `accounts/${p.id}/room`, { room: v }, 'The limit was changed')
+          }}
+        />
       </div>
       <div class="line">
         <p>Erase the account and its journal.</p>

@@ -65,3 +65,19 @@ func TestClientAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestRequestsAtOnce(t *testing.T) {
+	b := busy{open: map[string]int{}}
+	for range atOnce {
+		if !b.enter("a") {
+			t.Fatal("too few")
+		}
+	}
+	if b.enter("a") || !b.enter("b") {
+		t.Fatal("the limit is for one account")
+	}
+	b.leave("a")
+	if !b.enter("a") {
+		t.Fatal("a request that ended still counts")
+	}
+}

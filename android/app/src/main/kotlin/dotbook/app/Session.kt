@@ -24,11 +24,12 @@ enum class SyncState(val label: String) {
     offline("Offline"),
     signin("Sign in again"),
     refused("Sync problem"),
+    full("Journal is full"),
     blocked("No network access");
 
     /** Nothing syncs until the person does something about it. */
     val trouble
-        get() = this == signin || this == refused || this == blocked
+        get() = this == signin || this == refused || this == full || this == blocked
 }
 
 enum class Theme(val label: String) {
@@ -407,7 +408,7 @@ class Syncer(private val store: Store, private val link: Http, private val chang
             changed(
                 when (e) {
                     is SignInNeeded -> SyncState.signin
-                    is Refused -> SyncState.refused
+                    is Refused -> if (e.reason == "full") SyncState.full else SyncState.refused
                     else -> SyncState.offline
                 }
             )

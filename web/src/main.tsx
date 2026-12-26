@@ -110,6 +110,7 @@ const DOTS = {
   offline: 'Offline',
   signin: 'Sign in again',
   refused: 'Sync problem',
+  full: 'Journal is full',
 }
 
 function Shell() {
@@ -163,7 +164,7 @@ function Shell() {
           ))}
         </div>
       </nav>
-      {(state === 'signin' || state === 'refused') && (
+      {(state === 'signin' || state === 'refused' || state === 'full') && (
         <button type="button" class="trouble" onClick={onSync}>
           {DOTS[state]}
         </button>

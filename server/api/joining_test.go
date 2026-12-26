@@ -113,6 +113,17 @@ func TestTheAdminManagesAccounts(t *testing.T) {
 		t.Fatal("its device goes on where it was:", code, out)
 	}
 
+	change := map[string]any{"changes": []any{secret}}
+	call(t, "POST", of+"/room", admin, map[string]any{"room": 1000})
+	code, out, _ = call(t, "POST", srv.URL+"/api/sync", dana, change)
+	expect(t, "a journal that is full", code, 413, out, "full")
+	if code, _, _ := call(t, "POST", srv.URL+"/api/sync", dana, map[string]any{}); code != 200 {
+		t.Fatal("a full journal can still be read:", code)
+	}
+	call(t, "POST", of+"/room", admin, map[string]any{"room": 0})
+	code, out, _ = call(t, "POST", srv.URL+"/api/sync", dana, change)
+	expect(t, "no limit", code, 200, out, "")
+
 	_, out, _ = call(t, "POST", of+"/reset", admin, nil)
 	code, out, _ = call(t, "POST", srv.URL+"/api/reset", "", with("3", map[string]any{"code": out["code"]}))
 	expect(t, "the admin's reset link", code, 200, out, "")

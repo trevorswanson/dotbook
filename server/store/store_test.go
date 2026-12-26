@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -222,5 +223,53 @@ func TestSinceIsPagedAndComplete(t *testing.T) {
 	all, err := s.All()
 	if err != nil || len(all) != 2700 {
 		t.Fatal(len(all), err)
+	}
+}
+
+func TestEraseWhatWasDeletedLongAgo(t *testing.T) {
+	s := open(t, t.TempDir())
+	now := base
+	s.now = func() time.Time { return now }
+	push(t, s, set("a", "text", "A secret", at(1, "phone"), ""), set("a", "body", "More of it", at(2, "phone"), ""), set("b", "text", "Stays", at(3, "phone"), ""),
+		set("d", "text", "First wording", at(4, "phone"), ""))
+	push(t, s, set("d", "text", "Second wording", at(5, "laptop"), "")) // a conflict, which keeps the first wording
+	push(t, s, set("a", "deleted", true, at(6, "phone"), ""), set("d", "deleted", true, at(6, "phone"), ""), set("b", "deleted", false, at(6, "phone"), ""))
+	month := 30 * 24 * time.Hour
+	erase := func(want int) {
+		t.Helper()
+		if n, err := s.Erase(now.Add(-month)); err != nil || n != want {
+			t.Fatalf("erased %d, want %d (%v)", n, want, err)
+		}
+	}
+	erase(0)
+	now = base.Add(29 * 24 * time.Hour)
+	erase(0)
+	now = base.Add(month + time.Minute)
+	cursor := s.State().Cursor
+	erase(3)
+	erase(0)
+	recs, _, _, err := s.Since(cursor)
+	if err != nil || len(recs) != 3 {
+		t.Fatal("devices have to hear about it:", recs, err)
+	}
+	raw, _ := json.Marshal(recs)
+	all, _ := s.All()
+	everything, _ := json.Marshal(all)
+	for _, gone := range []string{"secret", "More of it", "wording"} {
+		if strings.Contains(string(everything), gone) {
+			t.Errorf("%q is still there: %s", gone, raw)
+		}
+	}
+	if !strings.Contains(string(everything), "Stays") {
+		t.Error("too much is gone")
+	}
+
+	// A device that was away wrote something newer, which is kept for a month, too.
+	late := set("a", "text", "Written on a plane", MakeStamp(now.UnixMilli(), 0, "tablet"), at(1, "phone"))
+	push(t, s, late)
+	erase(0)
+	now = now.Add(month + time.Hour)
+	if n, _ := s.Erase(now.Add(-month)); n == 0 {
+		t.Error("the late words stay for good")
 	}
 }

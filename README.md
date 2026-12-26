@@ -68,6 +68,9 @@ docker exec dotbook /dotbook reset yourname
 
 This signs out your devices, which keep what they haven't sent until you sign in on them again.
 
+**Deleted entries** are erased from the server and your devices after 30 days. The daily copies keep them for two weeks
+more. Copies named `before-v…` are never removed, so delete those yourself once you no longer need them.
+
 **To restore a backup,** stop the container, delete `dotbook.db`, `dotbook.db-wal` and `dotbook.db-shm`, copy a file
 from `backups/` to `dotbook.db`, and start it. Devices then send back anything the backup lacked, and those you signed out
 stay out. Sign-ins are in `accounts.db`, with copies in `backups/accounts/`. Restoring one of those signs out every device.

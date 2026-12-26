@@ -211,6 +211,12 @@ func (a *Accounts) SetDisabled(id string, disabled bool) error {
 	return err
 }
 
+// SetRoom sets how large a journal may get, in bytes. 0 is no limit.
+func (a *Accounts) SetRoom(id string, bytes int64) error {
+	_, err := a.db.Exec(`UPDATE accounts SET room=? WHERE id=?`, bytes, id)
+	return err
+}
+
 // Remove deletes an account, but not its journal.
 func (a *Accounts) Remove(id string) error {
 	tx, err := a.db.Begin()

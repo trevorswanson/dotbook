@@ -292,7 +292,14 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 // journal is auth for requests that need the account's journal.
 func (s *Server) journal(next http.HandlerFunc) http.HandlerFunc {
 	return s.auth(func(w http.ResponseWriter, r *http.Request) {
-		st, done, err := s.Journals.Use(account(r).Journal)
+		acc := account(r)
+		if !s.busy.enter(acc.ID) {
+			w.Header().Set("Retry-After", "5")
+			fail(w, 429, "too_many_requests")
+			return
+		}
+		defer s.busy.leave(acc.ID)
+		st, done, err := s.Journals.Use(acc.Journal)
 		if err != nil {
 			s.oops(w, err)
 			return
