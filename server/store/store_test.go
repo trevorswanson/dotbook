@@ -108,6 +108,28 @@ func TestNormalEditsAreNotConflicts(t *testing.T) {
 	}
 }
 
+func TestARetryOnAMuchEditedRecordKeepsAConflictSettled(t *testing.T) {
+	s := open(t, t.TempDir())
+	for i := range maxSeen + 6 {
+		push(t, s, set("a", "text", i, at(100+i, "node1"), "*"))
+	}
+	push(t, s, set("a", "text", "Newest", at(200, "node1"), "*"))
+	late := set("a", "text", "Written offline", at(50, "node2"), at(1, "node1"))
+	push(t, s, late)
+	c := byType(t, s, "conflict")
+	if len(c) != 1 {
+		t.Fatalf("conflicts = %+v", c)
+	}
+	settled := set(c[0].ID, "resolved", true, MakeStamp(base.UnixMilli()+1000, 0, "node1"), "*")
+	settled.Type = "conflict"
+	push(t, s, settled)
+	s.now = func() time.Time { return base.Add(time.Minute) }
+	push(t, s, late) // the phone never heard that this arrived
+	if got := value(byType(t, s, "conflict")[0], "resolved"); got != "true" {
+		t.Fatal("the retry opened a settled conflict again")
+	}
+}
+
 func TestAnyOrderGivesTheSameJournal(t *testing.T) {
 	rng := rand.New(rand.NewSource(7))
 	var changes []Change

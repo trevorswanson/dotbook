@@ -212,14 +212,13 @@ func apply(tx *sql.Tx, ch Change, seq *int64) ([]Lost, error) {
 			return nil, err
 		}
 	}
-	before := len(fields)
 	changed, lost := Merge(&rec, ch)
 	raw, err := json.Marshal(rec.Fields)
 	if err != nil {
 		return nil, err
 	}
 	if !changed {
-		if before != len(raw) { // only the list of seen stamps grew
+		if fields != string(raw) { // only the list of seen stamps changed
 			_, err = tx.Exec(`UPDATE records SET fields=? WHERE id=?`, string(raw), rec.ID)
 		}
 		return lost, err

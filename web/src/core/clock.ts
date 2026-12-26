@@ -2,7 +2,6 @@
 const pad = (n: number, w: number) => n.toString(36).padStart(w, '0')
 export const makeStamp = (ms: number, counter: number, node: string) => `${pad(ms, 9)}-${pad(counter, 3)}-${node}`
 export const stampMs = (ts: string) => parseInt(ts.slice(0, 9), 36)
-export const stampNode = (ts: string) => ts.slice(14)
 const COUNTER_END = 36 ** 3
 
 export class Clock {

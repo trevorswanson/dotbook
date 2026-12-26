@@ -483,6 +483,60 @@ test('the pens come out when writing starts', async () => {
   await page.getByLabel('New bullet').fill('')
 })
 
+/** One finger across the middle of the page. */
+async function swipe(dx: number, dy = 0, x = 200, y = 400) {
+  const cdp = await page.context().newCDPSession(page)
+  const touch = (type: string, points: object[]) =>
+    cdp.send('Input.dispatchTouchEvent' as never, { type, touchPoints: points } as never)
+  await touch('touchStart', [{ x, y }])
+  for (let i = 1; i <= 8; i++) await touch('touchMove', [{ x: x + (dx * i) / 8, y: y + (dy * i) / 8 }])
+  await touch('touchEnd', [])
+  await cdp.detach()
+}
+
+test('swiping turns the days', async () => {
+  const day = (name: string) => expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+  await swipe(-150)
+  await day('Thursday, March 11')
+  await swipe(-150)
+  await day('Friday, March 12')
+  await swipe(150)
+  await day('Thursday, March 11')
+  await swipe(150)
+  await day('Wednesday, March 10')
+  await expect(page).toHaveURL(/\/$/)
+  await swipe(-20) // not far enough
+  await swipe(-20, 200) // up and down scrolls
+  await swipe(-150, 0, 380) // from the edge, which is the browser's
+  await page.waitForTimeout(400)
+  await day('Wednesday, March 10')
+  await expect(page.locator('dialog')).toHaveCount(0) // and nothing under the finger was pressed
+  expect(await page.locator('.turns').evaluate((e) => getComputedStyle(e).transform)).toBe('none')
+})
+
+test('the month opens at today, and Back finds it as it was left', async () => {
+  await page.clock.setFixedTime(new Date('2027-03-26T14:30:00Z'))
+  const date = (name: string) => page.getByRole('link', { name, exact: true })
+  try {
+    await goto('/')
+    await tab('Month')
+    await expect(date('Friday, March 26')).toBeInViewport()
+    await expect(date('Monday, March 1')).not.toBeInViewport()
+    for (const name of ['Previous month', 'All months']) await expect(page.getByLabel(name)).toBeInViewport()
+    await expect(page.getByRole('button', { name: /^Settings/ })).toBeInViewport()
+    await page.getByLabel('Previous month').click()
+    await expect(date('Monday, February 1')).toBeInViewport()
+    await page.getByRole('link', { name: 'Back to this month' }).click()
+    await expect(date('Friday, March 26')).toBeInViewport()
+    await page.evaluate(() => scrollTo(0, 0))
+    await date('Tuesday, March 2').click()
+    await page.goBack()
+    await expect(date('Tuesday, March 2')).toBeInViewport()
+  } finally {
+    await page.clock.setFixedTime(new Date('2027-03-10T14:30:00Z'))
+  }
+})
+
 test('settings are one press away on every tab, and losing the server moves nothing', async () => {
   for (const url of ['/', '/month', '/future', '/collections', '/review']) {
     await goto(url)
