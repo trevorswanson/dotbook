@@ -1,4 +1,3 @@
-import type { Pending } from './store'
 import { ClockRefused, type Link, Refused, SignInNeeded, type SyncReply } from './sync'
 
 export class Http implements Link {
@@ -28,7 +27,7 @@ export class Http implements Link {
     if (res.status === 422 || res.status === 413) throw new Refused(out.error)
     throw new Error(out.error ?? String(res.status))
   }
-  sync(body: { protocol: number; epoch: string; cursor: number; changes: Pending[] }, signal: AbortSignal) {
+  sync(body: Parameters<Link['sync']>[0], signal: AbortSignal) {
     return this.call<SyncReply>('POST', '/api/sync', body, signal)
   }
   async wait(cursor: number, signal: AbortSignal) {

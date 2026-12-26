@@ -62,8 +62,9 @@ func str(v json.RawMessage) string {
 	return s
 }
 
-// Merge applies a change to a record in place. The later stamp wins for each field.
-func Merge(rec *Record, ch Change) (changed bool, lost []Lost) {
+// Merge applies a change to a record in place. The later stamp wins for each field. In a sealed journal it can't tell
+// words from other values, or whether two are the same, so it keeps every value that lost and leaves that to the devices.
+func Merge(rec *Record, ch Change, sealed bool) (changed bool, lost []Lost) {
 	if rec.Fields == nil {
 		rec.Fields = map[string]Field{}
 	}
@@ -77,7 +78,7 @@ func Merge(rec *Record, ch Change) (changed bool, lost []Lost) {
 		if in.TS == cur.TS || slices.Contains(cur.Seen, in.TS) {
 			continue
 		}
-		conflict := isProse(rec.Type, name) && in.Base != "*" && in.Base != cur.TS &&
+		conflict := (isProse(rec.Type, name) || sealed && rec.Type == SealedType) && in.Base != "*" && in.Base != cur.TS &&
 			stampNode(in.TS) != stampNode(cur.TS) && str(in.V) != str(cur.V)
 		seen := append(slices.Clone(cur.Seen), min(in.TS, cur.TS))
 		if len(seen) > maxSeen {

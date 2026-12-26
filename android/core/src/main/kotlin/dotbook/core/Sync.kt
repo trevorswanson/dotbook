@@ -9,7 +9,7 @@ class SignInNeeded(val reason: String = "sign_in") : IOException(reason)
 
 class ClockRefused(val now: Long) : IOException("clock")
 
-class Refused(val reason: String) : IOException(reason)
+open class Refused(val reason: String) : IOException(reason)
 
 class NotFound : IOException("not found")
 
@@ -25,7 +25,8 @@ class SyncReply(
 )
 
 interface Link {
-    fun sync(meta: Meta, changes: List<Pending>): SyncReply
+    /** With [sealed], the server only takes and gives what is encrypted. */
+    fun sync(meta: Meta, changes: List<Pending>, sealed: Boolean = false): SyncReply
 
     /** Returns once the server is past [cursor], or after about 25 seconds. */
     fun wait(cursor: Long): Long
@@ -148,7 +149,7 @@ class Http(address: String, private val token: String = "") : Link {
         held?.disconnect()
     }
 
-    override fun sync(meta: Meta, changes: List<Pending>): SyncReply {
+    override fun sync(meta: Meta, changes: List<Pending>, sealed: Boolean): SyncReply {
         val o =
             call(
                 "POST",
@@ -157,6 +158,7 @@ class Http(address: String, private val token: String = "") : Link {
                     put("protocol", PROTOCOL)
                     put("epoch", meta.epoch)
                     put("cursor", meta.cursor)
+                    put("sealed", sealed)
                     putJsonArray("changes") { changes.forEach { add(it.toJson()) } }
                 },
             )
