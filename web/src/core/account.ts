@@ -10,6 +10,8 @@ export interface Account {
   linked?: boolean
   /** Whether the journal is encrypted. */
   sealed?: boolean
+  /** When the encrypted journal that nobody could open is deleted. */
+  shelved?: number
 }
 
 /** Whether a device that has the journal of `had` may sign in to `to`. If not, that journal would be sent there. */

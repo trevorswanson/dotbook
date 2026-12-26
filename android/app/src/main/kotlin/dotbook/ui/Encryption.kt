@@ -21,6 +21,9 @@ import dotbook.core.changeRecovery
 import dotbook.core.cleanCode
 import dotbook.core.keyInfo
 import dotbook.core.newRecoveryCode
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -58,6 +61,8 @@ private enum class Doing {
     on,
     off,
     code,
+    key,
+    back,
 }
 
 /** The part of the settings about it. */
@@ -72,6 +77,12 @@ fun EncryptionLines(session: Session) {
     if (me.sealed) {
         Line("Only your devices can read your journal.", "Turn off") { doing = Doing.off }
         Hairline()
+        if (session.hasKey) {
+            Line("If you lost a device or forgot an old password, replace the key.", "Replace key") {
+                doing = Doing.key
+            }
+            Hairline()
+        }
         Line("If someone may have seen your recovery code, or you lost it, make a new one.", "New code") {
             doing = Doing.code
         }
@@ -85,9 +96,18 @@ fun EncryptionLines(session: Session) {
         }
         if (me.username.isEmpty()) Quiet("Set up your account first.", Modifier.padding(bottom = Size.grid / 2))
     }
+    if (me.shelved > 0) {
+        Hairline()
+        val day = DateFormat.getDateInstance(DateFormat.LONG, Locale.US).format(Date(me.shelved))
+        Line("Your old encrypted journal is kept until $day, in case your recovery code turns up.", "Open it") {
+            doing = Doing.back
+        }
+    }
     val done = { doing = null }
     when (doing) {
         Doing.on -> Sheet(done) { TurnOn(session, done) }
+        Doing.key -> Sheet(done) { TurnOn(session, done, again = true) }
+        Doing.back -> Sheet(done) { BringBack(session, done) }
         Doing.off -> Sheet(done) { TurnOff(session, done) }
         Doing.code -> Sheet(done) { NewCode(session, done) }
         null -> Unit
@@ -143,8 +163,9 @@ private fun WriteDown(code: String, t: Trying, action: String, busy: String, onD
 }
 
 @Composable
-private fun TurnOn(session: Session, onDone: () -> Unit) {
-    val own = session.account?.password == false
+private fun TurnOn(session: Session, onDone: () -> Unit, again: Boolean = false) {
+    val hasPassword = session.account?.password != false
+    val own = !hasPassword && !again
     val code = remember { newRecoveryCode() }
     var password by remember { mutableStateOf("") }
     val fresh = remember { Fresh() }
@@ -152,9 +173,9 @@ private fun TurnOn(session: Session, onDone: () -> Unit) {
     val t = rememberTrying()
     val chosen = if (own) fresh.first else password
     if (checked) {
-        WriteDown(code, t, "Encrypt my journal", "Encrypting") {
+        WriteDown(code, t, if (again) "Replace the key" else "Encrypt my journal", "Encrypting") {
             t.go(session.address, work = { session.encrypt(chosen, code) }) {
-                session.say("Your journal is encrypted")
+                session.say(if (again) "Your journal has a new key" else "Your journal is encrypted")
                 onDone()
             }
         }
@@ -165,31 +186,17 @@ private fun TurnOn(session: Session, onDone: () -> Unit) {
             if (own) fresh.problem(least = LEAST).ifEmpty { tooWeak(chosen) }
             else if (password.isEmpty()) "Fill in your password." else ""
         if (t.problem.isEmpty())
-            t.go(session.address, work = { session.checkPassword(chosen) }) {
+            t.go(session.address, work = { session.checkPassword(chosen, again) }) {
                 val weak = tooWeak(chosen)
                 if (weak.isEmpty()) checked = true else t.problem = "$weak Change it in Settings first."
             }
     }
-    Page("Encrypt your journal") {
-        Text(
-            "Your devices then encrypt everything before they send it, and the server can't read it. It still sees how many entries there are and when they change.",
-            style = Type.body,
-        )
-        Text(
-            "Nobody can get it back for you. If you lose your password, your recovery code and every device that is unlocked, the journal is gone for good.",
-            style = Type.strong,
-        )
-        Text(
-            "Your other devices ask for your password once. Update their app first. The server deletes its readable copies, but can't delete backups that you made elsewhere." +
-                if (session.account?.admin == true)
-                    " The Markdown files for Obsidian are removed, and not written any more."
-                else "",
-            style = Type.body,
-        )
+    Page(if (again) "Replace the key" else "Encrypt your journal") {
+        if (again) AboutNewKey() else AboutEncryption(session)
         if (own) {
             Text("Choose a password for the journal. You keep signing in as you do now.", style = Type.body)
             FreshFields(fresh, LEAST, ::go)
-        } else
+        } else if (hasPassword)
             Labeled(
                 "Your password",
                 password,
@@ -198,8 +205,41 @@ private fun TurnOn(session: Session, onDone: () -> Unit) {
                 secret = true,
                 go = ::go,
             )
+        else JournalPassword(password, { password = it }, ::go)
         Go(t, "Continue", "Checking", ::go)
     }
+}
+
+@Composable
+private fun AboutNewKey() {
+    Text(
+        "Do this if someone has a device of yours that was unlocked. Sign it out under Devices first. It keeps what it has, but can't read anything new.",
+        style = Type.body,
+    )
+    Text(
+        "It also helps if you chose a new password and forgot the one from before, which still opens your journal.",
+        style = Type.body,
+    )
+    Text("You get a new recovery code, and your other devices ask for your password again.", style = Type.body)
+}
+
+@Composable
+private fun AboutEncryption(session: Session) {
+    Text(
+        "Your devices then encrypt everything before they send it, and the server can't read it. It still sees how many entries there are and when they change.",
+        style = Type.body,
+    )
+    Text(
+        "Nobody can get it back for you. If you lose your password, your recovery code and every device that is unlocked, the journal is gone for good.",
+        style = Type.strong,
+    )
+    Text(
+        "Your other devices ask for your password once. Update their app first. The server deletes its readable copies, but can't delete backups that you made elsewhere." +
+            if (session.account?.admin == true)
+                " The Markdown files for Obsidian are removed, and not written any more."
+            else "",
+        style = Type.body,
+    )
 }
 
 @Composable
@@ -259,6 +299,83 @@ private fun NewCode(session: Session, onDone: () -> Unit) {
     }
 }
 
+/** For someone who found the code after all. */
+@Composable
+private fun BringBack(session: Session, onDone: () -> Unit) {
+    val own = session.account?.password == false
+    var code by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    val fresh = remember { Fresh() }
+    val t = rememberTrying()
+    fun go() {
+        val next = if (own) fresh.first else password
+        t.problem =
+            when {
+                code.isBlank() -> "Fill in your recovery code."
+                own -> fresh.problem(least = LEAST).ifEmpty { tooWeak(next) }
+                else -> tooWeak(next).let { if (it.isEmpty()) "" else "$it Change it in Settings first." }
+            }
+        if (t.problem.isEmpty())
+            t.go(
+                session.address,
+                if (own) "That code is not right."
+                else "That code is not right, or the password is not the one you sign in with.",
+                { session.bringBack(code, next) },
+            ) {
+                session.say("Your encrypted journal is back")
+                onDone()
+            }
+    }
+    Page("Open your old journal") {
+        Text("What you wrote since is added to it, and it is encrypted again.", style = Type.body)
+        Labeled("Recovery code", code, { code = it }, type = KeyboardType.Password)
+        if (own) FreshFields(fresh, LEAST, ::go)
+        else
+            Labeled(
+                "Your password",
+                password,
+                { password = it },
+                content = ContentType.Password,
+                secret = true,
+                go = ::go,
+            )
+        Go(t, "Open it", "Opening", ::go)
+    }
+}
+
+/** The last way out of a locked journal. */
+@Composable
+private fun StartAgain(session: Session, onBack: () -> Unit, onDone: () -> Unit) {
+    val hasPassword = session.account?.password != false
+    var password by remember { mutableStateOf("") }
+    val t = rememberTrying()
+    fun go() {
+        t.problem = if (hasPassword && password.isEmpty()) "Fill in your password." else ""
+        if (t.problem.isEmpty()) t.go(session.address, work = { session.startAgain(password) }) { onDone() }
+    }
+    Page("Start again?") {
+        Text(
+            "Look for a device where your journal is still open first. There you can go to Settings, Encryption, Replace the key, and lose nothing.",
+            style = Type.body,
+        )
+        Text(
+            "Otherwise nobody can open your journal. You can go on with an empty one, which isn't encrypted until you turn that on. What is stored on this phone goes into it. The old one is kept for 30 days, in case your recovery code turns up.",
+            style = Type.body,
+        )
+        if (hasPassword)
+            Labeled(
+                "The password you sign in with",
+                password,
+                { password = it },
+                content = ContentType.Password,
+                secret = true,
+                go = ::go,
+            )
+        Go(t, "Start an empty journal", "Starting", ::go)
+        Btn("Back", Modifier.fillMaxWidth(), enabled = !t.busy, onClick = onBack)
+    }
+}
+
 /** Opens the journal on a phone that has no key yet. */
 @Composable
 fun Unlock(session: Session, onDone: () -> Unit) {
@@ -275,6 +392,11 @@ fun Unlock(session: Session, onDone: () -> Unit) {
     val t = rememberTrying()
     LaunchedEffect(Unit) {
         own = withContext(Dispatchers.IO) { runCatching { session.http.keyInfo().own }.getOrNull() }
+    }
+    var lost by remember { mutableStateOf(false) }
+    if (lost) {
+        StartAgain(session, { lost = false }, onDone)
+        return
     }
     val chooses = byCode && !hasPassword
     fun go() {
@@ -334,6 +456,7 @@ fun Unlock(session: Session, onDone: () -> Unit) {
             byCode = !byCode
             t.problem = ""
         }
+        Btn("I have neither", Modifier.fillMaxWidth(), enabled = !t.busy) { lost = true }
     }
 }
 

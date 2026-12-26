@@ -10,6 +10,8 @@ import dotbook.app.SyncState
 import dotbook.core.*
 import java.io.File
 import java.net.URI
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -389,5 +391,71 @@ class PhoneTest {
         val e = assertThrows(Refused::class.java) { restored.Door(restored.http).sync(Meta(), emptyList()) }
         assertEquals("sealed", e.reason)
         phone.signOut()
+    }
+
+    @Test
+    fun newKeyAndNoKey() {
+        val phone = Session(app, "again.db", OpenBox)
+        phone.shown()
+        phone.claim(address, "a long password", "robin", own, "Test phone")
+        until("the account") { phone.account != null && phone.state == SyncState.synced }
+        val page = "d/" + phone.today
+        phone.journal!!.add(Captured("Before the loss"), Kind.note, page, phone.today)
+        phone.encrypt(own, newRecoveryCode())
+        until("encryption") { phone.account?.sealed == true && phone.state == SyncState.synced }
+        val laptop = Http(address, Http(address).signIn("robin", own, "Laptop").token)
+        val old = laptop.keyByPassword(own).key
+        laptop.prove(old)
+
+        // The laptop is stolen. The new key shuts it out.
+        phone.checkPassword(own, newKey = true)
+        val code = newRecoveryCode()
+        phone.encrypt(own, code)
+        until("the new key") { phone.state == SyncState.synced }
+        val stolen = Journal(Store(Clock("laptop"), MemoryDisk()))
+        assertEquals("sealed", assertThrows(Refused::class.java) { exchange(stolen.store, laptop) }.reason)
+        assertThrows(SignInNeeded::class.java) { laptop.prove(old) }
+
+        // Nothing opens the journal any more: go on without it, until the code turns up.
+        phone.signOut()
+        until("sign-out") { phone.journal == null }
+        val other = Session(app, "other.db", OpenBox)
+        other.shown()
+        val changed = "granite pepper meadow whistle"
+        reset("robin", changed)
+        other.signIn(address, "robin", changed, "Other phone")
+        until("the lock") { other.state == SyncState.locked }
+        other.startAgain(changed)
+        until("an empty journal") { other.state == SyncState.synced && (other.account?.shelved ?: 0) > 0 }
+        assertEquals(0, other.journal!!.items().size)
+        other.journal!!.add(Captured("In the empty journal"), Kind.note, page, other.today)
+        assertThrows(SignInNeeded::class.java) { other.bringBack(newRecoveryCode(), changed) }
+        other.bringBack(code, changed)
+        until("both journals") {
+            other.state == SyncState.synced && other.journal!!.items().size == 2 && other.journal!!.store.waiting == 0
+        }
+        until("the account") { other.account?.sealed == true && other.account?.shelved == 0L }
+        other.signOut()
+    }
+
+    /** What the link from the server's reset command does in the browser. */
+    private fun reset(username: String, password: String) {
+        val command =
+            ProcessBuilder(File("../../build/dotbook").path, "reset", username)
+                .apply { environment() += mapOf("DOTBOOK_DATA" to dir.path, "DOTBOOK_URL" to address) }
+                .start()
+        val said = command.inputStream.bufferedReader().readText()
+        val kdf = newKdf()
+        Http(address)
+            .call(
+                "POST",
+                "/api/reset",
+                buildJsonObject {
+                    put("code", Regex("#([0-9A-Za-z_-]+)").find(said)!!.groupValues[1])
+                    put("kdf", kdf.toJson())
+                    put("secret", signInSecret(password, kdf))
+                    put("device", "Browser")
+                },
+            )
     }
 }

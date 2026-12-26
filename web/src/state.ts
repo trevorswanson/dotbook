@@ -21,7 +21,7 @@ import {
 import { newJournalKey, SealedLink } from './core/seal'
 import { fromPassword, type Kdf, newKdf, signInSecret } from './core/secret'
 import { Store } from './core/store'
-import { type Link, Refused, SignInNeeded, Syncer, type SyncState } from './core/sync'
+import { exchange, type Link, Refused, SignInNeeded, Syncer, type SyncState } from './core/sync'
 
 export const http = new Http()
 export const version = signal(0)
@@ -143,15 +143,20 @@ async function replace(work: () => Promise<void>) {
   }
 }
 
-/** password is the account's, or for an account without one a new password for the journal. */
+/**
+ * password is the account's, or for an account without one a password for the journal. A journal that is encrypted already
+ * gets a new key.
+ */
 export async function encrypt(password: string, code: string) {
   const key = newJournalKey()
   const mine = await hold(key)
   const username = account.value?.username ?? ''
   const kdf = account.value?.password === false ? newKdf() : await kdfOf(username)
   const keys = await keysToKeep(mine, key, password, code, kdf)
+  const own = account.value?.sealed && account.value.password === false
+  const current = own ? (await getKey(http, { password })).secret : keys.secret
   await replace(async () => {
-    await move(journal.store, link, http, keys.secret, { held: mine, keys }, new AbortController().signal)
+    await move(journal.store, link, http, current, { held: mine, keys }, new AbortController().signal)
     await keep(mine)
   })
 }
@@ -162,9 +167,40 @@ export async function decrypt(password: string) {
     await keep(null)
   })
 }
-/** Checks a password before the person is shown a code to write down. */
-export async function checkPassword(password: string) {
-  if (account.value?.sealed) await getKey(http, { password })
+/** Goes on with an empty journal when nothing opens the encrypted one. The server keeps that for a month. */
+export async function startAgain(password: string) {
+  const username = account.value?.username ?? ''
+  const current = account.value?.password === false ? '' : await secretFor(username, password)
+  await replace(async () => {
+    await http.call('POST', '/api/shelf', { current })
+    await keep(null)
+  })
+}
+/** Goes back to it with its recovery code. This device then adds what was written since. */
+export async function bringBack(code: string, password: string) {
+  const s = await fromCode(code)
+  const out = await http.call<{ lock: string }>('POST', '/api/shelf/key', { recovery: s.secret })
+  const key = await openLock(s.unlock, 'recovery', out.lock)
+  const mine = await hold(key)
+  const kdf = account.value?.password === false ? newKdf() : await kdfOf(account.value?.username ?? '')
+  const rest = { recovery: s.secret, proof: mine.proof, new: await newLock(password, key, kdf) }
+  await replace(async () => {
+    const { signal } = new AbortController()
+    for (let n = 0; ; n++) {
+      await exchange(journal.store, link, signal)
+      try {
+        await http.call('POST', '/api/shelf/restore', { ...journal.store.meta, ...rest })
+        break
+      } catch (e) {
+        if (!(e instanceof Error) || e.message !== 'behind' || n > 4) throw e
+      }
+    }
+    await keep(mine)
+  })
+}
+/** Checks a password before the person is shown a code to write down. For a new key it is the one that signs in. */
+export async function checkPassword(password: string, newKey = false) {
+  if (account.value?.sealed && !(newKey && account.value.password !== false)) await getKey(http, { password })
   else if (account.value?.password !== false) {
     const username = account.value?.username ?? ''
     await http.call('POST', '/api/password/check', { current: await secretFor(username, password) })

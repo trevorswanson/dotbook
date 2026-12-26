@@ -142,6 +142,7 @@ class Session(
                     prefs.getBoolean(ADMIN, false),
                     prefs.getBoolean(PASSWORD, true),
                     prefs.getBoolean(SEALED, false),
+                    prefs.getLong(SHELVED, 0),
                 )
             }
         )
@@ -308,6 +309,9 @@ class Session(
     @Volatile private var lost = prefs.contains(KEY) && key == null
     private var wrong: ByteArray? = null // a key that the server didn't take, so that it isn't sent again
 
+    val hasKey
+        get() = key != null
+
     private fun keep(k: ByteArray?) {
         val closed = k?.let(box::close)
         prefs.edit(commit = true) { if (closed == null) remove(KEY) else putString(KEY, closed) }
@@ -363,22 +367,44 @@ class Session(
         syncer?.nudge()
     }
 
-    /** Checks a password before the person is shown a code to write down. */
-    fun checkPassword(password: String) {
+    /**
+     * Checks a password before the person is shown a code to write down. For a [newKey] it is the one that signs in.
+     */
+    fun checkPassword(password: String, newKey: Boolean = false) {
         val me = account ?: return
-        if (me.sealed) http.keyByPassword(password) else if (me.password) http.checkPassword(me.username, password)
+        if (me.sealed && !(newKey && me.password)) http.keyByPassword(password)
+        else if (me.password) http.checkPassword(me.username, password)
     }
 
-    /** [password] is the account's, or for an account without one a new password for the journal. */
+    /**
+     * [password] is the account's, or for an account without one a password for the journal. A journal that is
+     * encrypted already gets a new key.
+     */
     fun encrypt(password: String, code: String) = replace { link, store ->
+        val own = account?.let { it.sealed && !it.password } == true
         val new = NewKey(newJournalKey(), password, code, kdfForJournal(link))
-        link.move(store, Door(link), new.secret(), new)
+        link.move(store, Door(link), if (own) link.keyByPassword(password).secret else new.secret(), new)
         keep(new.key)
     }
 
     fun decrypt(password: String) = replace { link, store ->
         link.move(store, Door(link), link.keyByPassword(password).secret, null)
         keep(null)
+    }
+
+    /** Goes on with an empty journal when nothing opens the encrypted one. The server keeps that for a month. */
+    fun startAgain(password: String) = replace { link, _ ->
+        link.shelve(account?.takeIf { it.password }?.let { link.secretFor(it.username, password) }.orEmpty())
+        keep(null)
+    }
+
+    /** Goes back to it with its recovery code, and locks it with [password]. */
+    fun bringBack(code: String, password: String) {
+        val got = http.shelvedKey(code)
+        replace { link, store ->
+            link.unshelve(store, Door(link), got, password, kdfForJournal(link))
+            keep(got.key)
+        }
     }
 
     /** Runs something that replaces the journal on the server, with the usual sync out of the way. */
@@ -428,6 +454,7 @@ class Session(
             putBoolean(ADMIN, a.admin)
             putBoolean(PASSWORD, a.password)
             putBoolean(SEALED, a.sealed)
+            putLong(SHELVED, a.shelved)
         }
         main.post { if (signedIn) account = a }
     }
@@ -546,6 +573,7 @@ class Session(
             remove(ADMIN)
             remove(PASSWORD)
             remove(SEALED)
+            remove(SHELVED)
             remove(KEY)
         }
         key = null
@@ -568,6 +596,7 @@ class Session(
         private const val ADMIN = "admin"
         private const val PASSWORD = "password"
         private const val SEALED = "sealed"
+        private const val SHELVED = "shelved"
         private const val KEY = "key"
         private const val PROOF = "proof"
         private const val PROOF_FOR = "proofFor"

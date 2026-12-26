@@ -64,6 +64,7 @@ export const PROBLEMS: Record<string, string> = {
   mistyped: 'A recovery code has 28 letters and digits. Look for one that is missing or wrong.',
   wrong_lock: 'The server sent a key that does not open with that. Tell whoever runs it.',
   behind: 'The journal kept changing meanwhile. Try again in a moment.',
+  shelved: 'You did this less than 30 days ago. Only one old journal can be kept.',
   moved: 'Another device did the same at this moment. Reload the page.',
   unsafe_kdf: 'The server asked for a weak kind of sign-in, so nothing was sent.',
 }

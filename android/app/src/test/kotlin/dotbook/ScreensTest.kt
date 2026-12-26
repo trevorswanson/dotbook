@@ -567,4 +567,27 @@ class ScreensTest(private val mode: String) {
         shot("turned-off")
         rule.onNodeWithText("Go on without encryption").performClick()
     }
+
+    @Test
+    fun startAgain() =
+        answering("/api/key" to kdf) {
+            show()
+            rule.runOnUiThread { session.useForTest(journal, Demo.TODAY, SyncState.locked) }
+            rule.onNodeWithText("Locked").performClick()
+            rule.onNodeWithText("I have neither").performScrollTo().performClick()
+            rule.onNodeWithText("Start an empty journal").performScrollTo().performClick()
+            waitFor("Fill in your password")
+            shot("start-again")
+        }
+
+    @Test
+    fun oldJournal() {
+        show(Route.Settings)
+        rule.runOnUiThread { session.account = Account("a1", "robin", true, shelved = 1_800_000_000_000) }
+        rule.onNodeWithText("Open it").performScrollTo()
+        shot("settings-old-journal")
+        rule.onNodeWithText("Open it").performClick()
+        rule.onNodeWithContentDescription("Recovery code").performTextInput("1234")
+        shot("old-journal")
+    }
 }

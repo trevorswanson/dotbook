@@ -164,6 +164,102 @@ func (s *Server) recoverAccount(w http.ResponseWriter, r *http.Request) {
 	s.signIn(w, r, acc, in.where)
 }
 
+// ---- for someone who can sign in, but has nothing left that opens the journal ----
+
+// shelve goes on with an empty journal, and keeps the encrypted one for a month.
+func (s *Server) shelve(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Current string `json:"current"` // from the account's password, if it has one
+	}
+	if !read(w, r, &in) {
+		return
+	}
+	acc := account(r)
+	if !s.guard(w, r, acc.ID, func() bool { return s.isOwn(acc, in.Current) }) {
+		return
+	}
+	if err := s.Accounts.Shelve(acc.ID); err != nil {
+		s.refuse(w, err)
+		return
+	}
+	slog.Info("a journal that nobody could open was set aside", "username", acc.Username)
+	s.replaced(r)
+	reply(w, 200, map[string]any{"ok": true})
+}
+
+func (s *Server) openShelved(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Recovery string `json:"recovery"`
+	}
+	if !read(w, r, &in) {
+		return
+	}
+	var lock string
+	if !s.guard(w, r, account(r).ID, func() (ok bool) { lock, ok = s.Accounts.OpenShelved(account(r).ID, in.Recovery); return ok }) {
+		return
+	}
+	reply(w, 200, map[string]any{"lock": lock})
+}
+
+// unshelve goes back to the encrypted journal. The device then adds what it has from the one in between, so that has to be
+// everything.
+func (s *Server) unshelve(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Epoch    string        `json:"epoch"`
+		Cursor   int64         `json:"cursor"`
+		Recovery string        `json:"recovery"`
+		Proof    string        `json:"proof"`
+		New      accounts.Lock `json:"new"`
+	}
+	if !read(w, r, &in) {
+		return
+	}
+	acc := account(r)
+	if acc.Sealed && !device(r).Open {
+		fail(w, 422, "sealed")
+		return
+	}
+	if !s.guard(w, r, acc.ID, func() bool {
+		_, ok := s.Accounts.OpenShelved(acc.ID, in.Recovery)
+		return ok && s.isOwn(acc, in.New.Secret)
+	}) {
+		return
+	}
+	s.swap(w, r, in.Epoch, in.Cursor, func() error { return s.Accounts.Unshelve(acc.ID, device(r).ID, in.Proof, in.New) })
+}
+
+// swap puts another journal in the place of the account's, if that is still as the device knows it.
+func (s *Server) swap(w http.ResponseWriter, r *http.Request, epoch string, cursor int64, do func() error) {
+	old, done, err := s.Journals.Use(account(r).Journal)
+	if err != nil {
+		s.oops(w, err)
+		return
+	}
+	defer done()
+	if !old.Freeze(epoch, cursor) {
+		fail(w, 409, "behind")
+		return
+	}
+	if err := do(); err != nil {
+		old.Thaw()
+		s.refuse(w, err)
+		return
+	}
+	slog.Info("a journal was replaced", "username", account(r).Username)
+	if err := s.Accounts.Sweep(s.Journals); err != nil {
+		slog.Error("could not delete a replaced journal, trying again later", "error", err)
+	}
+	s.replaced(r)
+	reply(w, 200, map[string]any{"ok": true, "now": time.Now().UnixMilli()})
+}
+
+// replaced is Changed for the journal that the account has from now on.
+func (s *Server) replaced(r *http.Request) {
+	if acc, _, ok := s.session(r); ok {
+		s.Changed(acc.Journal)
+	}
+}
+
 // ---- turning encryption on and off ----
 
 func (s *Server) startMove(w http.ResponseWriter, r *http.Request) {
@@ -208,11 +304,15 @@ func (s *Server) finishMove(w http.ResponseWriter, r *http.Request) {
 	}
 	acc, id := account(r), r.PathValue("journal")
 	if !s.guard(w, r, acc.ID, func() bool {
-		if acc.Sealed {
-			_, ok := s.unlock(acc.ID, in.Current, "")
-			return ok
+		if !acc.Sealed {
+			return s.isOwn(acc, in.Current)
 		}
-		return s.isOwn(acc, in.Current)
+		if _, ok := s.unlock(acc.ID, in.Current, ""); ok {
+			return true
+		}
+		// Someone who forgot the password can give the journal a new key from a device that has it open. The account's
+		// password shows that it isn't whoever found the device.
+		return in.Keys != nil && acc.Password && device(r).Open && s.isOwn(acc, in.Current)
 	}) {
 		return
 	}
@@ -234,25 +334,5 @@ func (s *Server) finishMove(w http.ResponseWriter, r *http.Request) {
 		fail(w, 422, "bad_request")
 		return
 	}
-	old, doneOld, err := s.Journals.Use(acc.Journal)
-	if err != nil {
-		s.oops(w, err)
-		return
-	}
-	defer doneOld()
-	if !old.Freeze(in.Epoch, in.Cursor) {
-		fail(w, 409, "behind")
-		return
-	}
-	if err := s.Accounts.FinishMove(acc.ID, id, device(r).ID, in.Keys); err != nil {
-		old.Thaw()
-		s.refuse(w, err)
-		return
-	}
-	slog.Info("a journal was replaced", "username", acc.Username, "encrypted", in.Keys != nil)
-	if err := s.Accounts.Sweep(s.Journals); err != nil {
-		slog.Error("could not delete a replaced journal, trying again later", "error", err)
-	}
-	s.Changed(id)
-	reply(w, 200, map[string]any{"ok": true, "now": time.Now().UnixMilli()})
+	s.swap(w, r, in.Epoch, in.Cursor, func() error { return s.Accounts.FinishMove(acc.ID, id, device(r).ID, in.Keys) })
 }

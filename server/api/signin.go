@@ -70,6 +70,8 @@ func (s *Server) refuse(w http.ResponseWriter, err error) {
 		fail(w, 401, "wrong_code")
 	case errors.Is(err, accounts.ErrLockNeeded):
 		fail(w, 409, "lock_needed")
+	case errors.Is(err, accounts.ErrShelved):
+		fail(w, 409, "shelved")
 	default:
 		s.oops(w, err)
 	}

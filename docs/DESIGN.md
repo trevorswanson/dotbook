@@ -296,6 +296,16 @@ that has a key stops and asks the person first.
 **After a password reset** the server can't open the old lock, and must not be able to. The journal keeps the password from
 before, until a device opens it with that or with the code and locks it with the new one.
 
+**Replacing the key** is the same move, from one encrypted journal to another. It keeps out a device that was lost, and it
+is the way back for someone who forgot the password from before a reset but still has the journal open somewhere. That
+needs the account's password too, so whoever finds an unlocked device can't lock the owner out. Accounts without a password
+need the journal's.
+
+**When nothing opens a journal,** its owner can go on with an empty one. The server keeps the encrypted one with its keys for
+30 days, and the recovery code brings it back. The device then adds what was written in between, in the same way as after a
+restored backup. There is room for one such journal and it can't be pushed out, because otherwise someone who got into an
+account could delete a journal by doing this twice.
+
 **Erasing deleted words** after 30 days is up to the devices, because the server can't tell which values are words.
 
 **On the devices** the key is kept in the browser's database in a form that scripts can use but not read out. Android wraps it
