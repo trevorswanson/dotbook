@@ -1,6 +1,6 @@
 import { signal, effect } from '@preact/signals'
 import { Clock, randomId } from './core/clock'
-import { dayOf, type Day } from './core/dates'
+import { dayOf, timeLabel, type Day } from './core/dates'
 import { IdbDisk } from './core/disk'
 import { Http } from './core/http'
 import { Journal, type Undo } from './core/journal'
@@ -19,6 +19,9 @@ export const ready = signal<'loading' | 'signin' | 'open' | 'broken'>('loading')
 let disk = new IdbDisk()
 export let journal: Journal
 export let syncer: Syncer
+
+/** A time as the person wants to read it. */
+export const clock = (t: string) => timeLabel(t, journal.hours24)
 
 const DEVICE = 'dotbook-device'
 export const deviceId = () => localStorage.getItem(DEVICE)

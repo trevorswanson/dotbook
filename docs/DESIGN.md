@@ -23,7 +23,7 @@ Everything is a **record**: an id, a type, and a set of fields. Each field carri
 | `habit` | random | `name`, `goal` (days a week), `order`, `archived`, `created` |
 | `tick` | habit + date | `habit`, `date`, `on` |
 | `review` | period, such as `w:2026-12-21` (first day of the week) or `m:2026-12` | `a1` to `a4`, `done` |
-| `settings` | `settings` | `weekStart` |
+| `settings` | `settings` | `weekStart` (0 is Sunday), `hours24` |
 | `conflict` | hash | `item`, `field`, `value`, `at`, `resolved` (made by the server only) |
 
 Any record can have `deleted`.
@@ -105,6 +105,11 @@ anything is on one of its days, in its list or in its part of the future log.
 The Review tab asks for what is due (open tasks from earlier days, and last week and last month if something was logged in
 them and they aren't reviewed) and otherwise starts with the reviews: a year at a time, one row for each month with the weeks that start in it, back to the first page.
 Reviews are kept by the first day of their week, so those from before a change of "Week starts on" stay in their row.
+
+### Settings
+
+What is about the journal is a record and the same everywhere: the first day of the week, and how times read. What is about
+a screen stays on that device and never syncs: theme, text size, paper and reminders. Signing out keeps those.
 
 ## Sync
 

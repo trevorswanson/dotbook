@@ -1,14 +1,14 @@
 import { useRef, useState } from 'preact/hooks'
 import { KINDS, pageName } from './capture'
-import { addDays, dayLabel, monthOf, timeLabel, type Day } from './core/dates'
+import { addDays, dayLabel, monthOf, type Day } from './core/dates'
 import type { Item, Line, When } from './core/journal'
 import type { GlyphName } from './glyphs'
 import { CollectionSheet, LaterSheet } from './later'
-import { journal, opened, say, today } from './state'
+import { clock, journal, opened, say, today } from './state'
 import { Choice, Glyph, Sheet } from './ui'
 
 export function whenLabel(i: Item, now: Day): string {
-  const parts = [i.date && dayLabel(i.date, now), i.time && timeLabel(i.time)].filter(Boolean).join(', ')
+  const parts = [i.date && dayLabel(i.date, now), i.time && clock(i.time)].filter(Boolean).join(', ')
   return parts && i.by ? 'Due ' + parts : parts
 }
 
@@ -30,7 +30,7 @@ export function Row({ line, nested, hint }: { line: Line; nested?: boolean; hint
   const gone = !!line.sign
   const clash = !gone && journal.conflicts(i.id).length > 0
   const here = 'd/' + i.date === i.log && !i.by && !line.loose // the page already says which day
-  const shown = here ? i.time && timeLabel(i.time) : whenLabel(i, now)
+  const shown = here ? i.time && clock(i.time) : whenLabel(i, now)
   const late = !!i.by && !!i.date && i.date < now && journal.isOpen(i)
   const toggles = i.kind === 'task' && !i.dropped && (!gone || !!i.done)
   return (

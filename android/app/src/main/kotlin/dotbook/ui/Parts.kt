@@ -60,6 +60,7 @@ object Icons {
     const val calendar = "M5 7h14v12H5zM5 11h14M9 4.5V8M15 4.5V8"
     const val add = "M12 6v12M6 12h12"
     const val close = "M7 7l10 10M17 7L7 17"
+    const val edit = "M5 19l1-4L15.5 5.5l3 3L9 18zM13.5 7.5l3 3"
     const val today = "M6 4.5h12v15H6zM9.5 9h5M9.5 12.5h5"
     const val month = "M5 6h14v13H5zM5 10h14M9 4v3M15 4v3"
     const val future = "M5 12h13M13 7l5 5l-5 5"
@@ -131,7 +132,7 @@ fun Sheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
         onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = palette.sheet, contentColor = palette.ink,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet), dragHandle = null,
     ) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.l).padding(top = Space.xl, bottom = Space.l), content = content)
+        TextScale { Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.l).padding(top = Space.xl, bottom = Space.l), content = content) }
     }
 }
 
@@ -141,9 +142,30 @@ fun Chips(modifier: Modifier = Modifier, content: @Composable FlowRowScope.() ->
     FlowRow(modifier.fillMaxWidth(), Arrangement.spacedBy(Space.s), Arrangement.spacedBy(Space.s), content = content)
 
 @Composable
-fun <T> Choice(value: T, options: List<Triple<T, String, Glyph?>>, onPick: (T) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = Space.m), Arrangement.spacedBy(Space.xs)) {
+fun <T> Choice(value: T, options: List<Triple<T, String, Glyph?>>, gap: Dp = Space.m, onPick: (T) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = gap), Arrangement.spacedBy(Space.xs)) {
         for ((v, text, glyph) in options) Btn(text, Modifier.weight(1f), glyph, on = v == value, pad = Space.xs) { onPick(v) }
+    }
+}
+
+/** A group of settings. */
+@Composable
+fun Panel(title: String, note: String = "", content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(Radius.sheet)
+    Text(title, Modifier.padding(top = Space.l, bottom = Space.s).semantics { heading() }, style = Type.title)
+    Column(Modifier.fillMaxWidth().background(palette.sheet, shape).border(1.dp, palette.line, shape).padding(horizontal = Space.l), content = content)
+    if (note.isNotEmpty()) Quiet(note, Modifier.padding(start = Space.l, end = Space.l, top = Space.xs))
+}
+
+@Composable
+fun Hairline() = Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
+
+/** One choice in a [Panel], picked at once. */
+@Composable
+fun <T> Setting(name: String, value: T, options: List<Pair<T, String>>, onPick: (T) -> Unit) {
+    Column(Modifier.padding(vertical = Space.m)) {
+        Text(name, Modifier.padding(bottom = Space.s), style = Type.body)
+        Choice(value, options.map { Triple(it.first, it.second, null) }, 0.dp, onPick)
     }
 }
 

@@ -256,7 +256,7 @@ test('a weekly review', async () => {
   await expect(page.locator('.page')).toContainText('Dinner at Lena and Jo')
   await page.getByLabel('What went well?').fill('The kitchen moved along')
   await button('Finish review').click()
-  await expect(page.getByRole('heading', { name: 'Wednesday, Mar 10' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Wednesday, March 10' })).toBeVisible()
   await goto('/review/w/2027-03-01')
   await expect(page.getByLabel('What went well?')).toHaveValue('The kitchen moved along')
   await button('Open this review again').click()
@@ -334,10 +334,10 @@ test('the calendar: days with entries, further out to a year, and to another day
   await expect(picker.getByRole('button', { name: /^Wednesday, March 10, now, open/ })).toHaveClass(/now/)
   await picker.getByRole('button', { name: 'Saturday, March 6, has entries' }).click()
   await expect(picker).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: 'Saturday, Mar 6' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Saturday, March 6' })).toBeVisible()
   await expect(row(page, 'Dinner at Lena and Jo')).toHaveCount(1)
 
-  await button('Saturday, Mar 6').click() // the title does the same
+  await button('Saturday, March 6').click() // the title does the same
   await picker.getByRole('button', { name: 'March 2027, show the year' }).click()
   await picker.getByRole('button', { name: 'April 2027, has entries' }).click()
   await picker.getByRole('button', { name: 'Thursday, April 22, has entries' }).click()
@@ -345,10 +345,10 @@ test('the calendar: days with entries, further out to a year, and to another day
   await button('Calendar').click()
   await page.goBack()
   await expect(picker).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: 'Saturday, Mar 6' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Saturday, March 6' })).toBeVisible()
   await button('Calendar').click()
   await picker.getByRole('button', { name: 'Go to today' }).click()
-  await expect(page.getByRole('heading', { name: 'Wednesday, Mar 10' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Wednesday, March 10' })).toBeVisible()
 })
 
 test('all months: a year at a time', async () => {
@@ -407,6 +407,55 @@ test('settings: first day of the week, devices, and a copy of everything', async
   expect((await file).suggestedFilename()).toBe('dotbook-2027-03-10.json')
 })
 
+test('settings: how this browser looks, and how times read', async () => {
+  const root = page.locator('html')
+  const back = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  await goto('/settings')
+  const light = await back()
+  await button('Dark').click()
+  expect(await back()).not.toBe(light)
+  await button('Large').click()
+  await button('Plain').click()
+  await button('15:30').click()
+  await goto('/') // kept, and there from the first moment
+  for (const [key, value] of [['theme', 'dark'], ['size', 'large'], ['paper', 'plain']]) await expect(root).toHaveAttribute(`data-${key}`, value)
+  await expect(row(page, 'Standup')).toContainText('09:30')
+  await goto('/settings')
+  for (const name of ['Auto', 'Normal', 'Dots', '3:30 PM']) await button(name).click()
+  expect(await back()).toBe(light)
+  await goto('/')
+  await expect(root).not.toHaveAttribute('data-theme')
+  await expect(row(page, 'Standup')).toContainText('9:30 AM')
+})
+
+test('titles have room beside the buttons on small phones', async () => {
+  const size = page.viewportSize()!
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 740 })
+    for (const url of ['/', '/day/2027-09-29', '/month/2027-09', '/review/w/2027-02-22', '/review/m/2027-02']) {
+      await page.goto(url)
+      const title = page.locator('h1')
+      await expect(title).toBeVisible()
+      expect(await title.evaluate((h) => h.scrollWidth - h.clientWidth), `${url} at ${width}`).toBeLessThanOrEqual(0)
+      for (const icon of await page.locator('header .icon:is(a, button)').all()) expect((await icon.boundingBox())!.width).toBeGreaterThanOrEqual(44)
+    }
+  }
+  await page.setViewportSize(size)
+})
+
+test('the pens come out when writing starts', async () => {
+  const pens = page.locator('.foot .pens')
+  await expect(pens).toBeHidden()
+  await page.getByLabel('New bullet').focus()
+  await expect(pens).toBeVisible()
+  await page.getByLabel('New bullet').blur()
+  await expect(pens).toBeHidden()
+  await page.getByLabel('New bullet').fill('Half a thought')
+  await page.getByLabel('New bullet').blur()
+  await expect(pens).toBeVisible()
+  await page.getByLabel('New bullet').fill('')
+})
+
 test('settings are one press away on every tab, and losing the server moves nothing', async () => {
   for (const url of ['/', '/month', '/future', '/collections', '/review']) {
     await goto(url)
@@ -452,7 +501,7 @@ test('at midnight today becomes yesterday, and its open tasks ask to be migrated
   await log(page, 'Left over at midnight', 'Task')
   await page.clock.setSystemTime(new Date('2027-03-11T14:30:00Z'))
   await page.clock.runFor(31000)
-  await expect(page.getByRole('heading', { name: 'Thursday, Mar 11' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Thursday, March 11' })).toBeVisible()
   await expect(row(page, 'Left over at midnight')).toHaveCount(0)
   await expect(page.locator('.nudge')).toContainText('from earlier days')
 })

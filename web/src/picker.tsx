@@ -3,8 +3,8 @@ import { addDays, addMonths, longDay, monthName, monthOf, monthWeeks, weekdayNam
 import { journal, today } from './state'
 import { Sheet } from './ui'
 
-/** The page's title, which zooms out when pressed. */
-export const ZoomTitle = ({ title, onZoom }: { title: string; onZoom: () => void }) => <h1><button type="button" class="zoom" aria-haspopup="dialog" onClick={onZoom}>{title}</button></h1>
+/** The page's title, which zooms out when pressed. The name is what it says in full, with what stands on the line under it. */
+export const ZoomTitle = ({ title, name, onZoom }: { title: string; name: string; onZoom: () => void }) => <h1><button type="button" class="zoom" aria-label={name} aria-haspopup="dialog" onClick={onZoom}>{title}</button></h1>
 
 export function Step({ label, onStep, off }: { label: string; onStep: () => void; off?: boolean }) {
   return (

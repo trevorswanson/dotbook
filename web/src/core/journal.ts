@@ -248,6 +248,9 @@ export class Journal {
   }
   get firstWeekday() { const v = this.get('settings', 'weekStart'); return typeof v === 'number' ? v : 1 }
 
+  /** Whether times read 15:00 instead of 3 PM. */
+  get hours24() { return this.get('settings', 'hours24') === true }
+
   /** The one thing worth a nudge now, most basic first. */
   nudge(today: Day): { kind: 'month' | 'day' | 'review' | 'conflict'; count: number; id?: string } | null {
     const month = monthOf(today)
@@ -420,6 +423,7 @@ export class Journal {
   tick(habit: string, date: Day, on: boolean): Undo { return this.put(`tick:${habit}:${date}`, { habit, date, on }, 'tick') }
   answer(review: string, n: number, text: string): Undo { return this.put(review, { ['a' + (n + 1)]: text }, 'review') }
   finishReview(id: string, done = true): Undo { return this.put(id, { done: done ? this.now() : null }, 'review') }
+  setHours24(on: boolean): Undo { return this.put('settings', { hours24: on }, 'settings') }
   setFirstWeekday(day: number): Undo { return this.put('settings', { weekStart: day }, 'settings') }
   settle(c: Conflict, useOther: boolean): Undo {
     const edits: Edit[] = [{ id: c.id, type: 'conflict', f: { resolved: true } }]

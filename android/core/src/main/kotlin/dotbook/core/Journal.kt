@@ -193,6 +193,10 @@ class Journal(val store: Store, private val now: () -> Long = System::currentTim
         }.toList()
     }
     val firstWeekday: Int get() = get("settings", "weekStart")?.number?.toInt() ?: 1
+    /** Whether times read 15:00 instead of 3 PM. */
+    val hours24: Boolean get() = get("settings", "hours24").truthy
+    /** A time as the person wants to read it. */
+    fun clock(time: String) = timeLabel(time, hours24)
 
     /** The one thing worth a nudge now, most basic first. */
     fun nudge(today: String): Nudge? {
@@ -362,6 +366,7 @@ class Journal(val store: Store, private val now: () -> Long = System::currentTim
     fun tick(habit: String, day: String, on: Boolean) = put("tick:$habit:$day", "tick", "habit" to habit, "date" to day, "on" to on)
     fun answer(review: String, n: Int, text: String) = put(review, "review", "a${n + 1}" to text)
     fun finishReview(id: String, done: Boolean = true) = put(id, "review", "done" to if (done) now() else null)
+    fun setHours24(on: Boolean) = put("settings", "settings", "hours24" to on)
     fun setFirstWeekday(day: Int) = put("settings", "settings", "weekStart" to day)
     fun settle(c: Conflict, useOther: Boolean): Undo {
         val type = store.type(c.item)

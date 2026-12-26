@@ -9,7 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import dotbook.app.Look
 import dotbook.app.Session
+import dotbook.app.Theme
 import dotbook.core.*
 import dotbook.ui.*
 import org.junit.Assert.*
@@ -36,7 +38,7 @@ class ScreensTest(private val mode: String) {
     private fun show(route: Route = Route.Day(null)) {
         journal = Journal(Store(Clock("test"), MemoryDisk())).also(Demo::fill)
         session = Session(RuntimeEnvironment.getApplication()).also { it.useForTest(journal, Demo.TODAY) }
-        rule.setContent { DotbookTheme(mode == "dark") { Box(Modifier.fillMaxSize().paper()) { Shell(session, journal, route) } } }
+        rule.setContent { DotbookTheme(Look(if (mode == "dark") Theme.dark else Theme.light)) { Box(Modifier.fillMaxSize().paper()) { Shell(session, journal, route) } } }
     }
     private fun shot(name: String) { rule.waitForIdle(); captureScreenRoboImage("../../screenshots/android-$mode-$name.png") }
 
@@ -50,7 +52,12 @@ class ScreensTest(private val mode: String) {
     @Test fun reviewed() { show(Route.Review("w:2027-02-22")); shot("reviewed") }
     @Test fun calendar() { show(); rule.onNodeWithContentDescription("Calendar").performClick(); shot("calendar") }
     @Test fun months() { show(Route.Month(null)); rule.onNodeWithContentDescription("All months").performClick(); shot("months") }
-    @Test fun settings() { show(Route.Settings); shot("settings") }
+    @Test fun settings() { show(Route.Settings); shot("settings"); rule.onNodeWithText("Sign out of this phone").performScrollTo(); shot("settings-more") }
+
+    /** The longest titles, on a narrow phone with larger text. */
+    @Test @Config(qualifiers = "w360dp-h740dp-420dpi", fontScale = 1.15f) fun narrowDay() { show(Route.Day("2027-09-29")); shot("narrow-day") }
+    @Test @Config(qualifiers = "w360dp-h740dp-420dpi", fontScale = 1.15f) fun narrowMonth() { show(Route.Month("2027-09")); shot("narrow-month") }
+    @Test @Config(qualifiers = "w360dp-h740dp-420dpi", fontScale = 1.15f) fun narrowReview() { show(Route.Review("w:2027-02-22")); shot("narrow-review") }
 
     @Test fun backFromReview() {
         show()
