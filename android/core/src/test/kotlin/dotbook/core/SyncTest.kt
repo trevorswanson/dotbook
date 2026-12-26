@@ -329,10 +329,41 @@ class SyncTest(private val sealed: Boolean) {
         val phone = Phone("Slow")
         val slow =
             object : Link by phone.link {
-                override fun sync(meta: Meta, changes: List<Pending>, sealed: Boolean) =
-                    phone.link.sync(meta, changes, sealed).also { Thread.sleep(400) }
+                override fun sync(meta: Meta, changes: List<Pending>, proof: String) =
+                    phone.link.sync(meta, changes, proof).also { Thread.sleep(400) }
             }
         exchange(phone.store, slow, phone.wall)
         assertTrue("${phone.store.clock.offset}", kotlin.math.abs(phone.store.clock.offset) < 100)
+    }
+
+    @Test
+    fun anotherKey() {
+        if (!sealed) return
+        val phone = Phone("Phone")
+        val id = phone.log("Water the ficus")
+        phone.sync()
+        // The server takes nothing that is encrypted with a key from before, not even from a device that has this one.
+        val other = Seal(newJournalKey())
+        val store = Store(Clock("other"), MemoryDisk())
+        Journal(store).add(capture("Lost", today), Kind.task, page, today)
+        assertEquals(
+            "sealed",
+            assertThrows(Refused::class.java) { exchange(store, SealedLink(phone.http, other)) }.reason,
+        )
+        // Older apps don't say which key they use, so there may be something that nothing can read.
+        val change = other.seal(store.outgoing(1).single())
+        phone.http.call(
+            "POST",
+            "/api/sync",
+            buildJsonObject {
+                put("sealed", true)
+                putJsonArray("changes") { add(change.toJson()) }
+            },
+        )
+        phone.sync()
+        val fresh = Phone("Fresh")
+        fresh.sync()
+        assertEquals("Water the ficus", fresh.journal.item(id)?.text)
+        assertEquals(dump(phone), dump(fresh))
     }
 }

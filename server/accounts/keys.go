@@ -77,9 +77,15 @@ func (a *Accounts) OpenWithRecovery(account, secret string) (lock string, ok boo
 	return a.keyColumn("keys", "recovery", "recovery_lock", account, secret)
 }
 
+// IsKey reports whether proof is made from the key that the account's journal has now.
+func (a *Accounts) IsKey(account, proof string) bool {
+	_, ok := a.keyColumn("keys", "proof", "proof", account, proof)
+	return ok
+}
+
 // Prove lets a device have the encrypted journal, once it has shown that it has the key.
 func (a *Accounts) Prove(account, device, proof string) bool {
-	if _, ok := a.keyColumn("keys", "proof", "proof", account, proof); !ok {
+	if !a.IsKey(account, proof) {
 		return false
 	}
 	_, err := a.db.Exec(`UPDATE devices SET open=1 WHERE id=? AND account=?`, device, account)

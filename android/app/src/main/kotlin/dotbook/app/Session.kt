@@ -321,7 +321,7 @@ class Session(
 
     /** Encrypts for as long as this phone has a key, whatever the server says about the journal. */
     inner class Door(private val http: Http) : Link {
-        override fun sync(meta: Meta, changes: List<Pending>, sealed: Boolean): SyncReply {
+        override fun sync(meta: Meta, changes: List<Pending>, proof: String): SyncReply {
             if (lost) throw Refused("sealed")
             fun send() = (key?.let { SealedLink(http, Seal(it)) } ?: http).sync(meta, changes)
             return try {

@@ -10,7 +10,7 @@ import { MemoryDisk } from '../src/core/disk'
 import { Http } from '../src/core/http'
 import { Journal } from '../src/core/journal'
 import { getKey, type Held, hold, keyInfo, keysToKeep, move, newRecoveryCode, prove } from '../src/core/lock'
-import { newJournalKey, SealedLink } from '../src/core/seal'
+import { newJournalKey, SealedLink, Unreadable } from '../src/core/seal'
 import { fromPassword, newKdf } from '../src/core/secret'
 import { Store } from '../src/core/store'
 import { exchange, type Link, Refused, SignInNeeded } from '../src/core/sync'
@@ -475,6 +475,81 @@ describe('turning encryption on and off', () => {
       expect(d.journal.conflicts()).toHaveLength(2)
     }
   }, 20000)
+})
+
+describe('giving an encrypted journal a new key', () => {
+  const server = new Server(18438, true)
+  beforeAll(() => server.start())
+  afterAll(async () => {
+    await server.stop()
+    rmSync(server.dir, { recursive: true })
+  })
+  async function newKey(d: Device) {
+    const key = newJournalKey()
+    const held = await hold(key)
+    const { kdf } = await d.http.call<any>('POST', '/api/kdf', { username: 'robin' })
+    const keys = await keysToKeep(held, key, PASSWORD, server.code, kdf)
+    await move(d.store, d.link, d.http, server.secret, { held, keys }, signal)
+    d.link = new SealedLink(d.http, held)
+    server.held = held
+  }
+  /** Another tab is the same device to the server, but learns about a new key later. */
+  async function tabOf(d: Device) {
+    const tab = new Device(d.http, d.link, d.node + 'b')
+    await tab.open()
+    await tab.sync()
+    return tab
+  }
+
+  it('takes nothing more that is encrypted with the old one, also from the same device', async () => {
+    const first = await Device.signIn(server, 'First tab')
+    const id = first.log('Water the ficus')
+    await first.sync()
+    const tab = await tabOf(first)
+    await newKey(first)
+    const late = tab.log('Written in the other tab')
+    await expect(tab.sync()).rejects.toThrow(new Refused('sealed'))
+    await first.sync()
+    tab.link = first.link
+    await tab.sync()
+    const fresh = await Device.signIn(server, 'Fresh')
+    await fresh.sync()
+    expect(fresh.journal.item(id)?.text).toBe('Water the ficus')
+    expect(fresh.journal.item(late)?.text).toBe('Written in the other tab')
+  })
+
+  it('goes on where an older app put something that nothing can read', async () => {
+    const first = await Device.signIn(server, 'First tab')
+    const id = first.log('Buy soil')
+    await first.sync()
+    const tab = await tabOf(first)
+    await newKey(first)
+    tab.log('Lost in the old key')
+    // Apps from before this was found don't say which key they use.
+    const { http } = first
+    const old = { sync: (b: any, s: AbortSignal) => http.sync({ ...b, proof: undefined }, s), wait: http.wait }
+    tab.link = new SealedLink(old, (tab.link as any).keys)
+    await expect(tab.sync()).rejects.toThrow(Unreadable)
+
+    await first.sync()
+    tab.link = first.link
+    await tab.sync()
+    const fresh = await Device.signIn(server, 'Fresh')
+    await fresh.sync()
+    await first.sync()
+    expect(fresh.journal.item(id)?.text).toBe('Buy soil')
+    expect(fresh.texts()).toContain('Lost in the old key')
+    for (const d of [first, tab]) expect(everything(d)).toEqual(everything(fresh))
+
+    // The next new key leaves it behind.
+    await newKey(fresh)
+    const clean = await Device.signIn(server, 'Clean')
+    const { records } = await clean.http.sync(
+      { protocol: 1, epoch: '', cursor: 0, changes: [], sealed: true, proof: server.held!.proof },
+      signal,
+    )
+    expect(records).toHaveLength(fresh.store.recs.size)
+  })
 })
 
 it('a device empties what was deleted a month ago, as the server does', async () => {

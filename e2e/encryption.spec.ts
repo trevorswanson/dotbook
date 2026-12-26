@@ -197,10 +197,20 @@ test('replace the key, and go on without a journal that nothing opens', async ({
   await fresh(mine, SECOND)
   await mine.getByRole('button', { name: 'Save the password' }).click()
   await synced(mine)
+  const tab = await mine.context().newPage()
+  await tab.goto('/')
+  await expect(row(tab, 'Before the loss')).toBeVisible()
   const code = await withCode(mine, 'Replace key', 'Your password', SECOND, 'Replace the key')
   await expect(mine.getByText('Your journal has a new key')).toBeVisible()
   await log(await mine.goto('/').then(() => mine), 'With the new key', 'Note')
   await synced(mine)
+
+  // Another tab still had the old key, and finds the new one by itself.
+  await expect(row(tab, 'With the new key')).toBeVisible()
+  await log(tab, 'From the other tab', 'Note')
+  await synced(tab)
+  await expect(row(mine, 'From the other tab')).toBeVisible()
+  await tab.close()
 
   // Another browser has only the old key, which opens nothing any more. The new password does.
   await other.reload()
