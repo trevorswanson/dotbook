@@ -51,10 +51,10 @@ fun ReviewHome(session: Session, journal: Journal, nav: Nav) {
             }
         for (id in journal.dueReviews(today)) Banner(reviewReady(id), "Review") { nav.go(Route.Review(id)) }
         if (session.remind == null) {
-            Quiet("Get a notification when a week or month is ready to review?", Modifier.padding(bottom = Space.s))
-            Chips(Modifier.padding(bottom = Space.m)) {
-                Btn("Remind me") { setReminders(Remind.morning) }
-                Btn("No thanks", quiet = true) { setReminders(Remind.off) }
+            Quiet("Get a notification when a week or month is ready to review?")
+            Row(Modifier.padding(bottom = Size.grid), Arrangement.spacedBy(Size.grid)) {
+                Btn("Remind me", Modifier.wholeSteps()) { setReminders(Remind.morning) }
+                Btn("No thanks", Modifier.wholeSteps(), quiet = true) { setReminders(Remind.off) }
             }
         }
         AllReviews(session, journal, nav)
@@ -63,10 +63,10 @@ fun ReviewHome(session: Session, journal: Journal, nav: Nav) {
 
 @Composable
 private fun Step(n: Int, text: String) {
-    Column(Modifier.padding(top = Space.xl, bottom = Space.s)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
-        Row(Modifier.padding(top = Space.l), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
-            Box(Modifier.size(28.dp).border(2.dp, palette.ink, CircleShape), Alignment.Center) {
+    Column(Modifier.padding(vertical = Size.grid)) {
+        Hairline()
+        Row(Modifier.padding(top = Size.grid), Arrangement.spacedBy(Size.grid / 2), Alignment.CenterVertically) {
+            Box(Modifier.size(Size.grid).border(2.dp, palette.ink, CircleShape), Alignment.Center) {
                 Text("$n", style = Type.small.copy(fontWeight = Type.strong.fontWeight))
             }
             Text(text, Modifier.semantics { heading() }, style = Type.title)
@@ -81,17 +81,22 @@ private fun Group(
     title: String,
     items: List<Item>,
     nav: Nav,
+    first: Boolean,
     hint: (Item) -> String?,
 ) {
     if (items.isEmpty()) return
     var all by remember { mutableStateOf(false) }
-    SubHeading("$title (${items.size})")
-    Column(Modifier.offset(x = (-12).dp)) {
+    Text(
+        "$title (${items.size})",
+        Modifier.padding(top = if (first) 0.dp else Size.grid).semantics { heading() },
+        style = Type.strong,
+    )
+    Column(Modifier.bullets()) {
         for (i in if (all) items else items.take(8)) key(i.id) {
             Bullet(session, journal, plain(i), loose = true, hint = hint(i), onOpen = nav.open)
         }
     }
-    if (!all && items.size > 8) Btn("Show all ${items.size}") { all = true }
+    if (!all && items.size > 8) Btn("Show all ${items.size}", Modifier.wholeSteps()) { all = true }
 }
 
 /** What a finished review says, at the top, for whoever comes back to read it. */
@@ -100,12 +105,11 @@ private fun Wrote(answers: List<Pair<String, String>>) {
     if (answers.isEmpty()) return
     val shape = RoundedCornerShape(Radius.sheet)
     Column(
-        Modifier.padding(top = Space.m)
-            .fillMaxWidth()
+        Modifier.fillMaxWidth()
             .background(palette.sheet, shape)
             .border(1.dp, palette.line, shape)
-            .padding(Space.l, Space.m),
-        Arrangement.spacedBy(Space.m),
+            .padding(Space.l, Size.grid / 2),
+        Arrangement.spacedBy(Size.grid),
     ) {
         for ((prompt, answer) in answers) Column {
             Quiet(prompt)
@@ -151,9 +155,11 @@ fun ReviewPage(session: Session, journal: Journal, id: String, nav: Nav) {
         val ideas = journal.written(Kind.note, days.first(), days.last()).filter { it.idea || it.star }
         if (finished.isEmpty() && events.isEmpty() && ideas.isEmpty())
             Quiet("Nothing was finished or logged in this time.")
-        Group(session, journal, "Finished", finished, nav) { null }
-        Group(session, journal, "Events", events, nav) { dayLabel(it.dayOn!!, today) }
-        Group(session, journal, "Ideas and starred notes", ideas, nav) { dayLabel(it.dayOn!!, today) }
+        Group(session, journal, "Finished", finished, nav, true) { null }
+        Group(session, journal, "Events", events, nav, finished.isEmpty()) { dayLabel(it.dayOn!!, today) }
+        Group(session, journal, "Ideas and starred notes", ideas, nav, finished.isEmpty() && events.isEmpty()) {
+            dayLabel(it.dayOn!!, today)
+        }
 
         Step(n++, if (target == null) "Decide what comes along" else "Set up " + monthName(target).substringBefore(' '))
         key(id) {
@@ -166,22 +172,19 @@ fun ReviewPage(session: Session, journal: Journal, id: String, nav: Nav) {
         val habits = journal.habits()
         if (habits.isNotEmpty()) {
             Step(n++, "Habits")
-            for (h in habits) Row(
-                Modifier.fillMaxWidth().heightIn(min = 40.dp),
-                Arrangement.spacedBy(Space.m),
-                Alignment.CenterVertically,
-            ) {
-                Text(h.name, Modifier.weight(1f), style = Type.body)
+            for (h in habits) Column(Modifier.padding(bottom = Size.grid)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                    Text(h.name, Modifier.weight(1f), style = Type.body)
+                    val goal = if (week) h.goal else Math.round(h.goal * days.size / 7f)
+                    Quiet("${journal.ticks(h.id, days)} of $goal days")
+                }
                 if (week)
                     Row {
                         for (d in days) GlyphIcon(
                             if (journal.ticked(h.id, d)) Glyph.done else Glyph.task,
                             color = palette.ink2,
-                            size = 20.dp,
                         )
                     }
-                val goal = if (week) h.goal else Math.round(h.goal * days.size / 7f)
-                Quiet("${journal.ticks(h.id, days)} of $goal days")
             }
         }
 
@@ -189,7 +192,7 @@ fun ReviewPage(session: Session, journal: Journal, id: String, nav: Nav) {
         val until = if (week) addDays(next, 6) else daysIn(target!!).last()
         val ahead = journal.comingUp(maxOf(next, today), until)
         if (ahead.isEmpty()) Quiet("Nothing dated ${if (week) "in the next week" else "next month"} yet.")
-        Column(Modifier.offset(x = (-12).dp)) {
+        Column(Modifier.bullets()) {
             for (i in ahead) key(i.id) { Bullet(session, journal, plain(i), loose = true, onOpen = nav.open) }
         }
 
@@ -199,7 +202,7 @@ fun ReviewPage(session: Session, journal: Journal, id: String, nav: Nav) {
         }
         Btn(
             if (review.done == null) "Finish review" else "Open this review again",
-            Modifier.padding(top = Space.l).fillMaxWidth(),
+            Modifier.padding(top = Size.grid).fillMaxWidth(),
             primary = true,
         ) {
             if (review.done != null) journal.finishReview(id, false)
@@ -226,7 +229,7 @@ private fun Answer(journal: Journal, id: String, n: Int, prompt: String, saved: 
     val latest by rememberUpdatedState(text)
     val was by rememberUpdatedState(saved)
     DisposableEffect(Unit) { onDispose { if (latest != was) journal.answer(id, n, latest) } }
-    Text(prompt, Modifier.padding(top = Space.m, bottom = Space.xs), style = Type.body)
+    Text(prompt, Modifier.padding(top = Size.grid), style = Type.body)
     Field(
         text,
         { text = it },
@@ -236,7 +239,7 @@ private fun Answer(journal: Journal, id: String, n: Int, prompt: String, saved: 
         options = KeyboardOptions(KeyboardCapitalization.Sentences),
     )
     for (c in journal.conflicts(id).filter { it.field == "a${n + 1}" }) {
-        Quiet("Written on another device: “${c.value}”", Modifier.padding(top = Space.s), palette.red)
+        Quiet("Written on another device: “${c.value}”", color = palette.red)
         Chips {
             Btn("Use it") {
                 journal.settle(c, true)

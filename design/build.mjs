@@ -23,16 +23,23 @@ ${Object.entries(t.space)
 ${Object.entries(t.radius)
   .map(([k, v]) => `  --radius-${k}: ${v}px;`)
   .join('\n')}
-${Object.entries(t.size)
-  .map(([k, v]) => `  --size-${k}: ${v}px;`)
-  .join('\n')}
+  --grid: ${t.grid.size / 16}rem;
+  --size-row: calc(${t.grid.control} * var(--grid));
+  --size-column: calc(${t.grid.column} * var(--grid));
 ${Object.entries(t.motion)
   .map(([k, v]) => `  --motion-${k}: ${v}ms;`)
   .join('\n')}
 ${Object.entries(t.type)
-  .map(([k, v]) => `  --type-${k}: ${v.weight} ${v.size / 16}rem/${v.line / 16}rem var(--font);`)
+  .map(
+    ([k, v]) =>
+      `  --type-${k}: ${v.weight} ${v.size / 16}rem/${v.rows === 1 ? 'var(--grid)' : `calc(${v.rows} * var(--grid))`} var(--font);`,
+  )
   .join('\n')}
   --font: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+}
+/* Whole pixels, so that lines and dots don't drift apart down a long page. */
+@supports (width: round(1px, 1px)) {
+  :root { --grid: round(${t.grid.size / 16}rem, 1px); }
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
@@ -87,19 +94,21 @@ ${Object.entries(t.radius)
   .join('\n')}
 }
 
-object Size {
-${Object.entries(t.size)
-  .map(([k, v]) => `    val ${k} = ${v}.dp`)
-  .join('\n')}
+/** ${t.grid.about} */
+object GridTokens {
+    const val size = ${t.grid.size}
+    const val control = ${t.grid.control}
+    const val column = ${t.grid.column}
 }
 
 const val DRAW_MS = ${t.motion.draw}
 
-class TypeToken(val size: Int, val line: Int, val weight: Int)
+/** [rows]: how many rows of the grid a line of it takes. */
+class TypeToken(val size: Int, val rows: Int, val weight: Int)
 
 object TypeTokens {
 ${Object.entries(t.type)
-  .map(([k, v]) => `    val ${k} = TypeToken(${v.size}, ${v.line}, ${v.weight})`)
+  .map(([k, v]) => `    val ${k} = TypeToken(${v.size}, ${v.rows}, ${v.weight})`)
   .join('\n')}
 }
 

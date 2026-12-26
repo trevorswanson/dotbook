@@ -19,16 +19,20 @@
   --space-xxl: 32px;
   --radius-control: 8px;
   --radius-sheet: 16px;
-  --size-row: 44px;
-  --size-grid: 24px;
-  --size-column: 680px;
+  --grid: 1.5rem;
+  --size-row: calc(2 * var(--grid));
+  --size-column: calc(28 * var(--grid));
   --motion-draw: 180ms;
-  --type-display: 700 1.75rem/2rem var(--font);
-  --type-title: 650 1.1875rem/1.5rem var(--font);
-  --type-body: 400 1.0625rem/1.5rem var(--font);
-  --type-strong: 600 1.0625rem/1.5rem var(--font);
-  --type-small: 400 0.875rem/1.25rem var(--font);
+  --type-display: 700 1.75rem/calc(2 * var(--grid)) var(--font);
+  --type-title: 650 1.1875rem/var(--grid) var(--font);
+  --type-body: 400 1.0625rem/var(--grid) var(--font);
+  --type-strong: 600 1.0625rem/var(--grid) var(--font);
+  --type-small: 400 0.875rem/var(--grid) var(--font);
   --font: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+}
+/* Whole pixels, so that lines and dots don't drift apart down a long page. */
+@supports (width: round(1px, 1px)) {
+  :root { --grid: round(1.5rem, 1px); }
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {

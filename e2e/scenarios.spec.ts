@@ -417,11 +417,11 @@ test('the review tab asks only for what is due', async () => {
 
 test('settings: first day of the week, devices, and a copy of everything', async () => {
   await goto('/settings')
-  await button('Sunday').click()
+  await page.getByLabel('Week starts on').selectOption('Sunday')
   await tab('Month')
   await expect(page.locator('.calendar > li').nth(6)).toHaveClass(/week/) // March 7 is a Sunday
   await goto('/settings')
-  await button('Monday').click()
+  await page.getByLabel('Week starts on').selectOption('Monday')
   await expect(page.locator('.devices')).toContainText('This device')
   const file = page.waitForEvent('download')
   await button('Download everything').click()
@@ -436,6 +436,7 @@ test('settings: how this browser looks, and how times read', async () => {
   await button('Dark').click()
   expect(await back()).not.toBe(light)
   await button('Large').click()
+  await button('Compact').click()
   await button('Plain').click()
   await button('15:30').click()
   await goto('/') // kept, and there from the first moment
@@ -443,11 +444,12 @@ test('settings: how this browser looks, and how times read', async () => {
     ['theme', 'dark'],
     ['size', 'large'],
     ['paper', 'plain'],
+    ['rows', 'compact'],
   ])
     await expect(root).toHaveAttribute(`data-${key}`, value)
   await expect(row(page, 'Standup')).toContainText('09:30')
   await goto('/settings')
-  for (const name of ['Auto', 'Normal', 'Dots', '3:30 PM']) await button(name).click()
+  for (const name of ['Auto', 'Normal', 'Comfortable', 'Dots', '3:30 PM']) await button(name).click()
   expect(await back()).toBe(light)
   await goto('/')
   await expect(root).not.toHaveAttribute('data-theme')
@@ -548,9 +550,21 @@ test('settings are one press away on every tab, and losing the server moves noth
   await page.evaluate(() => dispatchEvent(new Event('online'))) // asks for a sync at once
   await expect(page.getByRole('button', { name: 'Settings. Offline' })).toBeVisible({ timeout: 15000 })
   expect(await top()).toEqual(before)
-  await page.context().setOffline(false)
   await page.getByRole('button', { name: /^Settings/ }).click()
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+  const sync = page.locator('.panel').first()
+  await expect(sync).toContainText('No changes waiting')
+  await expect(sync).toContainText('The server is out of reach')
+  await button('15:30').click()
+  await expect(sync).toContainText('1 change waiting')
+  await expect(sync).toContainText('Last synced')
+  await page.screenshot({ path: 'shots/phone-waiting.png' })
+  await page.context().setOffline(false)
+  await button('Sync now').click()
+  await expect(sync).toContainText('Up to date')
+  await expect(sync).not.toContainText('waiting')
+  await button('3:30 PM').click()
+  await expect(sync).toContainText('Up to date')
 })
 
 test('the keyboard', async () => {

@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
@@ -51,7 +52,12 @@ enum class TextSize(val label: String, val scale: Float) {
 }
 
 /** How the app looks on this phone. */
-data class Look(val theme: Theme = Theme.auto, val size: TextSize = TextSize.normal, val dots: Boolean = true)
+data class Look(
+    val theme: Theme = Theme.auto,
+    val size: TextSize = TextSize.normal,
+    val dots: Boolean = true,
+    val compact: Boolean = false,
+)
 
 /** This phone has the journal of [username], which is empty when the account has no name yet. */
 class OtherAccount(val username: String) : java.io.IOException("another account")
@@ -96,6 +102,10 @@ class Session(
     var state by mutableStateOf(SyncState.syncing)
         private set
 
+    /** When this phone and the server last had the same journal. 0 before the first time. */
+    var syncedAt by mutableLongStateOf(prefs.getLong(SYNCED, 0))
+        internal set
+
     var notice by mutableStateOf<Notice?>(null)
     /** Each phone has its own. Kept when signing out. */
     var look by
@@ -104,6 +114,7 @@ class Session(
                 Theme.entries.find { it.name == prefs.getString(THEME, null) } ?: Theme.auto,
                 TextSize.entries.find { it.name == prefs.getString(TEXT_SIZE, null) } ?: TextSize.normal,
                 prefs.getBoolean(DOTS, true),
+                prefs.getBoolean(COMPACT, false),
             )
         )
         private set
@@ -151,6 +162,7 @@ class Session(
             putString(THEME, choice.theme.name)
             putString(TEXT_SIZE, choice.size.name)
             putBoolean(DOTS, choice.dots)
+            putBoolean(COMPACT, choice.compact)
         }
         look = choice
     }
@@ -249,7 +261,7 @@ class Session(
         val j = journal ?: return
         if (syncer != null || address.isEmpty()) return
         syncer =
-            Syncer(j.store, Door(http)) { s ->
+            Syncer(j.store, Door(http), ::met) { s ->
                     if (s == SyncState.synced) eraseOld(j)
                     val now =
                         if (s == SyncState.offline && HomeNetwork.blocks(context, address)) SyncState.blocked else s
@@ -257,6 +269,13 @@ class Session(
                 }
                 .also { it.start() }
         if (account?.username.isNullOrEmpty()) thread { whoAmI() }
+    }
+
+    /** This phone and the server have the same journal now. Called off the main thread. */
+    private fun met() {
+        val now = System.currentTimeMillis()
+        prefs.edit { putLong(SYNCED, now) }
+        main.post { if (signedIn) syncedAt = now }
     }
 
     fun syncNow() {
@@ -269,6 +288,7 @@ class Session(
         val j = journal ?: load()
         return try {
             exchange(j.store, Door(http))
+            met()
             eraseOld(j)
             true
         } catch (_: SignInNeeded) {
@@ -547,6 +567,7 @@ class Session(
             remove(TOKEN)
             remove(DEVICE)
             remove(REMINDED)
+            remove(SYNCED)
             remove(ACCOUNT)
             remove(USERNAME)
             remove(ADMIN)
@@ -563,6 +584,7 @@ class Session(
         loaded = null
         signedIn = false
         account = null
+        syncedAt = 0
     }
 
     companion object {
@@ -581,15 +603,22 @@ class Session(
         private const val THEME = "theme"
         private const val TEXT_SIZE = "textSize"
         private const val DOTS = "dots"
+        private const val COMPACT = "compact"
         private const val REMIND = "remind"
         private const val REMINDED = "reminded"
+        private const val SYNCED = "synced"
         val phoneName: String
             get() = Build.MODEL ?: "Android phone"
     }
 }
 
 /** While the app is on screen: sends changes at once and hears about others within a second or so. */
-class Syncer(private val store: Store, private val link: Session.Door, private val changed: (SyncState) -> Unit) {
+class Syncer(
+    private val store: Store,
+    private val link: Session.Door,
+    private val met: () -> Unit,
+    private val changed: (SyncState) -> Unit,
+) {
     private val pushes = Executors.newSingleThreadScheduledExecutor()
     @Volatile private var stopped = false
     @Volatile private var ok = false
@@ -606,7 +635,9 @@ class Syncer(private val store: Store, private val link: Session.Door, private v
                         continue
                     }
                     val before = store.meta
-                    if (link.wait(before) != before.cursor && !stopped) pushes.submit(::run).get()
+                    val same = link.wait(before) == before.cursor
+                    if (stopped) continue
+                    if (!same) pushes.submit(::run).get() else if (store.waiting == 0) met()
                 } catch (_: InterruptedException) {
                     return@thread
                 } catch (_: Exception) {
@@ -634,6 +665,7 @@ class Syncer(private val store: Store, private val link: Session.Door, private v
             exchange(store, link)
             fails = 0
             ok = true
+            met()
             changed(SyncState.synced)
         } catch (e: Exception) {
             ok = false

@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dotbook.app.Session
 import dotbook.core.*
 
@@ -30,6 +31,7 @@ fun Cell(
     here: Boolean = false,
     filled: Boolean = false,
     lined: Boolean = false,
+    small: Boolean = false,
     onClick: () -> Unit,
 ) {
     val p = palette
@@ -57,7 +59,8 @@ fun Cell(
             color = if (now) p.onPen else if (filled) p.ink else p.ink2,
             maxLines = 1,
             softWrap = false,
-            style = if (now || filled) Type.strong else Type.body,
+            style =
+                (if (now || filled) Type.strong else Type.body).let { if (small) it.copy(fontSize = 13.sp) else it },
         )
     }
 }
@@ -67,13 +70,14 @@ fun Cell(
 fun CellKey(vararg what: Triple<String, Boolean, Boolean>, lined: Boolean = false) {
     val p = palette
     val shape = RoundedCornerShape(4.dp)
-    Row(Modifier.padding(top = Space.m), Arrangement.spacedBy(Space.xl)) {
+    Row(Modifier.padding(top = Size.grid), Arrangement.spacedBy(Size.grid)) {
         for ((text, filled, now) in what) Row(
             horizontalArrangement = Arrangement.spacedBy(Space.s),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(18.dp)
+                Modifier.size(Size.grid)
+                    .padding(2.dp)
                     .background(if (now) p.pen else if (filled) p.penSoft else p.sheet, shape)
                     .then(if (lined) Modifier.border(1.dp, if (filled) p.pen else p.line, shape) else Modifier)
             )
@@ -193,6 +197,7 @@ fun Picker(
 private val ROOM = 48.dp
 
 /** A year of reviews at a time, newest month first: the month itself, then the weeks that start in it. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AllReviews(session: Session, journal: Journal, nav: Nav) {
     val months = journal.reviewMonths(session.today)
@@ -209,11 +214,18 @@ fun AllReviews(session: Session, journal: Journal, nav: Nav) {
                 Stage.begun -> "begun"
                 null -> "not reviewed"
             }
-        Cell(text, "${reviewName(id)}, $state", modifier, filled = stage == Stage.done, lined = true) {
+        Cell(
+            text,
+            "${reviewName(id)}, $state",
+            modifier,
+            filled = stage == Stage.done,
+            lined = true,
+            small = id[0] == 'w',
+        ) {
             nav.go(Route.Review(id))
         }
     }
-    Row(Modifier.fillMaxWidth().heightIn(min = Size.row), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth()) {
         Text(
             "$year",
             Modifier.weight(1f).semantics {
@@ -223,21 +235,23 @@ fun AllReviews(session: Session, journal: Journal, nav: Nav) {
             style = Type.title,
         )
         if (first < last) {
-            if (year > first) IconBtn(Icons.back, "Previous year") { picked = year - 1 }
+            if (year > first) IconBtn(Icons.back, "Previous year", Modifier.onOneRow()) { picked = year - 1 }
             else Spacer(Modifier.width(Size.row))
-            if (year < last) IconBtn(Icons.next, "Next year") { picked = year + 1 }
+            if (year < last) IconBtn(Icons.next, "Next year", Modifier.onOneRow()) { picked = year + 1 }
             else Spacer(Modifier.width(Size.row))
         }
     }
-    Spacer(Modifier.height(Space.s))
-    for ((month, weeks) in months.filter { it.month.startsWith("$year") }) key(month) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
-        Row(Modifier.fillMaxWidth().padding(vertical = Space.s), Arrangement.spacedBy(Space.m)) {
-            Period("m:$month", monthName(month).take(3), Modifier.width(56.dp))
-            Column(Modifier.weight(1f), Arrangement.spacedBy(Space.xs)) {
-                for (row in weeks.chunked(5)) Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    for (w in row) Period("w:$w", weekRange(w), Modifier.weight(1f))
-                    repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
+    // Boxes between the dots, like the habits.
+    val row = Size.row
+    BoxWithConstraints {
+        val gap = if (maxWidth > row * 6.9f) Size.grid else 0.dp // where the month, five weeks and the gap fit
+        Column {
+            for ((month, weeks) in months.filter { it.month.startsWith("$year") }) key(month) {
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    Period("m:$month", monthName(month).take(3), Modifier.size(row * 1.5f, row).padding(2.dp))
+                    FlowRow(maxItemsInEachRow = 5) {
+                        for (w in weeks) Period("w:$w", weekRange(w), Modifier.size(row).padding(2.dp))
+                    }
                 }
             }
         }

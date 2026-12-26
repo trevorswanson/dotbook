@@ -47,11 +47,11 @@ fun ReminderSettings(session: Session) {
                 Remind.evening -> "Around 7 PM on the last day of a week or month."
                 Remind.morning -> "Around 9 AM on the day after a week or month ends."
             },
-            Modifier.padding(bottom = Space.m),
+            Modifier.padding(bottom = Size.grid),
         )
         if (now != Remind.off && !session.canNotify) {
-            Quiet("Android is keeping Dotbook's notifications off.", Modifier.padding(bottom = Space.s), palette.red)
-            Btn("Open Android settings", Modifier.padding(bottom = Space.m)) { Reminders.openSettings(context) }
+            Quiet("Android is keeping Dotbook's notifications off.", color = palette.red)
+            Btn("Open Android settings", Modifier.padding(bottom = Size.grid)) { Reminders.openSettings(context) }
         }
     }
 }

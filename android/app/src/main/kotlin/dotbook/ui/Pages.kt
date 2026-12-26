@@ -15,19 +15,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dotbook.app.Session
 import dotbook.core.*
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 
@@ -51,23 +57,17 @@ fun PageFrame(
 ) {
     Column(Modifier.fillMaxSize()) {
         if (head != null)
-            Box(
-                Modifier.padding(horizontal = Space.l)
-                    .widthIn(max = Size.column)
-                    .align(Alignment.CenterHorizontally)
-                    .fillMaxWidth()
-            ) {
+            Box(Modifier.fillMaxWidth().dots().gridColumn()) {
                 head()
             }
         Column(
             Modifier.weight(1f)
                 .alpha(if (shown) 1f else 0f)
+                .fillMaxWidth()
+                .dots(scroll)
                 .verticalScroll(scroll)
-                .padding(horizontal = Space.l)
-                .padding(bottom = Space.xl)
-                .widthIn(max = Size.column)
-                .align(Alignment.CenterHorizontally)
-                .fillMaxWidth(),
+                .gridColumn()
+                .padding(bottom = Size.grid),
             content = content,
         )
     }
@@ -90,9 +90,10 @@ fun Title(
     big: Boolean = false,
     onZoom: (() -> Unit)? = null,
     oneLine: Boolean = false,
+    gap: Dp = Size.grid,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    Column(Modifier.padding(top = Space.xs, bottom = Space.m).fillMaxWidth()) {
+    Column(Modifier.padding(bottom = gap).fillMaxWidth()) {
         Row(verticalAlignment = Alignment.Top) {
             val head =
                 Modifier.weight(1f)
@@ -100,7 +101,7 @@ fun Title(
                         if (onZoom == null) Modifier
                         else Modifier.clickable(role = Role.Button, onClickLabel = "Zoom out", onClick = onZoom)
                     )
-                    .heightIn(min = Size.row)
+                    .then(if (oneLine) Modifier.height(Size.row) else Modifier.heightIn(min = Size.row))
                     .wrapContentHeight()
                     .semantics {
                         heading()
@@ -127,7 +128,7 @@ fun Title(
                 if (link.isNotEmpty())
                     Text(
                         link,
-                        Modifier.clickable(role = Role.Button, onClick = onLink).padding(vertical = Space.xs),
+                        Modifier.clickable(role = Role.Button, onClick = onLink),
                         color = palette.pen,
                         style = Type.small,
                     )
@@ -199,8 +200,7 @@ fun DayPage(session: Session, journal: Journal, day: String, nav: Nav) {
         if (also.isNotEmpty()) {
             Heading(
                 if (!isToday) "Dated this day"
-                else if (also.any { it.date!! < today }) "Dated today or due" else "Dated today",
-                Modifier.offset(y = (-8).dp),
+                else if (also.any { it.date!! < today }) "Dated today or due" else "Dated today"
             )
             Elsewhere(session, journal, also, nav)
             if (lines.isNotEmpty()) Heading("Log")
@@ -221,7 +221,7 @@ fun DayPage(session: Session, journal: Journal, day: String, nav: Nav) {
 /** Bullets that belong here by their date but live on another page, which the hint names. */
 @Composable
 private fun Elsewhere(session: Session, journal: Journal, items: List<Item>, nav: Nav) =
-    Column(Modifier.offset(x = (-12).dp)) {
+    Column(Modifier.bullets()) {
         for (i in items) key(i.id) {
             Bullet(
                 session,
@@ -263,31 +263,30 @@ private fun HabitsOn(journal: Journal, day: String) {
     val p = palette
     val week = weekStart(day, journal.firstWeekday).let { s -> (0..6).map { addDays(s, it) } }
     Heading("Habits")
-    Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        for (pair in habits.chunked(2)) Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(Space.s)) {
-            for (h in pair) {
-                val on = journal.ticked(h.id, day)
-                val shape = RoundedCornerShape(Radius.control)
-                Row(
-                    Modifier.weight(1f)
-                        .fillMaxHeight()
-                        .clip(shape)
-                        .background(if (on) p.penSoft else p.sheet)
-                        .border(1.dp, if (on) p.pen else p.line, shape)
-                        .clickable(role = Role.Checkbox) { journal.tick(h.id, day, !on) }
-                        .semantics(mergeDescendants = true) { toggleableState = ToggleableState(on) }
-                        .padding(Space.m, Space.s),
-                    Arrangement.spacedBy(Space.s),
-                    Alignment.CenterVertically,
-                ) {
-                    key(on) { GlyphIcon(if (on) Glyph.done else Glyph.task, draw = on) }
-                    Column {
-                        Text(h.name, style = Type.body)
-                        Quiet("${journal.ticks(h.id, week)} of ${h.goal} this week")
-                    }
+    // When compact, a name and a count on two rows. The box is drawn a little smaller, so that two of them don't touch.
+    val compact = LocalLook.current.compact
+    Pairs(Modifier.padding(top = if (compact) 0.dp else Size.grid), if (compact) 0.dp else Size.grid) {
+        for (h in habits) key(h.id) {
+            val on = journal.ticked(h.id, day)
+            val shape = RoundedCornerShape(Radius.control)
+            Row(
+                Modifier.padding(vertical = if (compact) 2.dp else 0.dp)
+                    .clip(shape)
+                    .background(if (on) p.penSoft else p.sheet)
+                    .border(1.dp, if (on) p.pen else p.line, shape)
+                    .clickable(role = Role.Checkbox) { journal.tick(h.id, day, !on) }
+                    .semantics(mergeDescendants = true) { toggleableState = ToggleableState(on) }
+                    .then(if (compact) Modifier.tuck(2.dp) else Modifier.padding(vertical = Size.grid / 2))
+                    .padding(horizontal = Space.m),
+                Arrangement.spacedBy(Space.s),
+            ) {
+                val closer = if (compact) 2.dp else 0.dp // the lines to each other, away from the edge
+                key(on) { GlyphIcon(if (on) Glyph.done else Glyph.task, Modifier.offset(y = closer), draw = on) }
+                Column {
+                    Text(h.name, Modifier.offset(y = closer), style = Type.body)
+                    Quiet("${journal.ticks(h.id, week)} of ${h.goal} this week", Modifier.offset(y = -closer))
                 }
             }
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
         }
     }
 }
@@ -334,6 +333,7 @@ fun MonthPage(session: Session, journal: Journal, month: String, nav: Nav) {
                 big = true,
                 onZoom = { far = true },
                 oneLine = true,
+                gap = 0.dp, // scrolls with the days
             ) {
                 IconBtn(Icons.back, "Previous month") { nav.go(Route.Month(addMonths(month, -1))) }
                 IconBtn(Icons.calendar, "All months") { far = true }
@@ -343,46 +343,50 @@ fun MonthPage(session: Session, journal: Journal, month: String, nav: Nav) {
         placed,
     ) {
         val (days, list) = journal.monthPage(month)
-        for ((day, items) in days) {
-            if (weekday(day) == journal.firstWeekday) Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
-            val now = day == today
-            Row(
-                if (now) Modifier.onPlaced { todayAt = it.positionInParent().y } else Modifier,
-                Arrangement.spacedBy(Space.s),
-            ) {
+        val half = Size.pad
+        // Two rows to press for each day, or one, with the words between two rows of dots, as in [Bullets].
+        Column(Modifier.padding(top = Size.grid).offset(y = -half)) {
+            for ((day, items) in days) {
+                val now = day == today
+                val newWeek = weekday(day) == journal.firstWeekday
                 Row(
-                    Modifier.width(54.dp)
-                        .clip(RoundedCornerShape(Radius.control))
-                        .background(if (now) p.pen else p.page.copy(alpha = 0f))
-                        .clickable(role = Role.Button) { nav.go(Route.Day(day.takeIf { it != today })) }
-                        .heightIn(min = 32.dp)
-                        .padding(horizontal = Space.s)
-                        .clearAndSetSemantics {
-                            contentDescription = longDay(day)
-                            role = Role.Button
-                        },
-                    Arrangement.SpaceBetween,
-                    Alignment.CenterVertically,
+                    Modifier.drawBehind {
+                            val y = half.toPx()
+                            if (newWeek) drawLine(p.line, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                        }
+                        .then(if (now) Modifier.onPlaced { todayAt = it.positionInParent().y } else Modifier),
+                    Arrangement.spacedBy(Space.s),
                 ) {
-                    val ink = if (now) p.onPen else p.ink2
-                    Text(day.drop(8).trimStart('0'), color = ink, style = Type.body)
-                    Text(weekdayLetter(day), color = ink, style = Type.body)
-                }
-                Column(Modifier.weight(1f)) {
-                    for (i in items) Row(
-                        Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(Radius.control))
-                            .clickable(onClickLabel = "Open") { nav.open(i.id) }
-                            .heightIn(min = 32.dp)
-                            .padding(horizontal = Space.xs),
-                        Arrangement.spacedBy(Space.xs),
-                        Alignment.CenterVertically,
+                    Row(
+                        Modifier.width(Size.row)
+                            .clickable(role = Role.Button) { nav.go(Route.Day(day.takeIf { it != today })) }
+                            .padding(vertical = half)
+                            .background(if (now) p.pen else Color.Transparent, RoundedCornerShape(4.dp))
+                            .padding(horizontal = Space.xs)
+                            .clearAndSetSemantics {
+                                contentDescription = longDay(day)
+                                role = Role.Button
+                            },
+                        Arrangement.SpaceBetween,
                     ) {
-                        val finished = i.done != null && i.kind == Kind.task
-                        val ink = if (finished) p.ink2 else p.ink
-                        GlyphIcon(if (finished) Glyph.done else i.kind.glyph, color = ink)
-                        Text(i.text, Modifier.weight(1f, fill = false), color = ink, style = Type.body)
-                        i.time?.let { Quiet(journal.clock(it)) }
+                        val ink = if (now) p.onPen else p.ink2
+                        Text(day.drop(8).trimStart('0'), color = ink, style = Type.body)
+                        Text(weekdayLetter(day), color = ink, style = Type.body)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        for (i in items) Row(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(Radius.control))
+                                .clickable(onClickLabel = "Open") { nav.open(i.id) }
+                                .padding(vertical = half)
+                                .padding(end = Space.xs)
+                        ) {
+                            val finished = i.done != null && i.kind == Kind.task
+                            val ink = if (finished) p.ink2 else p.ink
+                            GlyphIcon(if (finished) Glyph.done else i.kind.glyph, color = ink)
+                            Text(i.text, Modifier.weight(1f, fill = false), color = ink, style = Type.body)
+                            i.time?.let { Quiet(journal.clock(it), Modifier.padding(start = Space.xs)) }
+                        }
                     }
                 }
             }
@@ -402,61 +406,81 @@ private fun HabitGrid(session: Session, journal: Journal, month: String) {
     val habits = journal.habits()
     Heading("Habits")
     if (habits.isEmpty())
-        Quiet("Track something you want to do often, like reading or a walk.", Modifier.padding(vertical = Space.s))
+        Quiet("Track something you want to do often, like reading or a walk.", Modifier.padding(bottom = Size.grid))
     val days = daysIn(month)
     val scroll = rememberScrollState()
-    val cell = 36.dp
-    val density = androidx.compose.ui.platform.LocalDensity.current
+    val grid = Size.grid
+    val density = LocalDensity.current
     LaunchedEffect(month) {
-        days.indexOf(today).takeIf { it > 5 }?.let { scroll.scrollTo(with(density) { (cell * (it - 5)).roundToPx() }) }
-    }
-    if (habits.isNotEmpty())
-        Row {
-            Column(Modifier.width(110.dp)) {
-                Spacer(Modifier.height(24.dp))
-                for (h in habits) Box(
-                    Modifier.height(cell + 4.dp).fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Change") {
-                        editing = h
-                    },
-                    Alignment.CenterStart,
-                ) {
-                    Text(h.name, color = p.pen, maxLines = 2, overflow = TextOverflow.Ellipsis, style = Type.small)
-                }
+        val step = with(density) { grid.roundToPx() }
+        // Opens at today too, with the last days before it.
+        val room = snapshotFlow { scroll.viewportSize }.first { it > 0 } / step
+        days.indexOf(today).takeIf { it >= room }?.let { scroll.scrollTo((it - room * 7 / 10) * step) }
+        // Comes to rest with the boxes between the dots.
+        snapshotFlow { scroll.isScrollInProgress }
+            .filter { !it }
+            .collect {
+                val rest = (scroll.value + step / 2) / step * step
+                if (rest != scroll.value) scroll.animateScrollTo(rest)
             }
-            Column(Modifier.horizontalScroll(scroll)) {
-                Row(Modifier.height(24.dp)) {
-                    for (d in days) Text(
-                        d.drop(8).trimStart('0'),
-                        Modifier.width(cell),
-                        color = if (d == today) p.pen else p.ink2,
-                        textAlign = TextAlign.Center,
+    }
+    // A box fits between four dots, and takes a press on the row under it too, unless compact.
+    if (habits.isNotEmpty())
+        Row(Modifier.padding(bottom = grid)) {
+            Column(Modifier.width(grid * 5)) {
+                Spacer(Modifier.height(grid))
+                for (h in habits) Box(
+                    Modifier.height(Size.item).fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Change") {
+                        editing = h
+                    }
+                ) {
+                    Text(
+                        h.name,
+                        Modifier.padding(end = Space.s),
+                        color = p.pen,
+                        maxLines = if (LocalLook.current.compact) 1 else 2,
+                        overflow = TextOverflow.Ellipsis,
                         style = Type.small,
                     )
                 }
-                for (h in habits) Row(Modifier.height(cell + 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            }
+            Column(Modifier.horizontalScroll(scroll)) {
+                Row {
+                    for (d in days) Text(
+                        d.drop(8).trimStart('0'),
+                        Modifier.width(grid),
+                        color = if (d == today) p.pen else p.ink2,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        softWrap = false,
+                        style = Type.small,
+                    )
+                }
+                for (h in habits) Row {
                     for (d in days) {
                         val on = journal.ticked(h.id, d)
                         val shape = RoundedCornerShape(4.dp)
                         Box(
-                            Modifier.size(cell)
-                                .padding(1.dp)
-                                .clip(shape)
-                                .background(if (d > today) p.page else p.sheet)
-                                .border(1.dp, if (on) p.pen else p.line, shape)
+                            Modifier.size(grid, Size.item)
                                 .clickable(enabled = d <= today, role = Role.Checkbox) { journal.tick(h.id, d, !on) }
                                 .semantics {
                                     contentDescription = "${h.name}, ${dayLabel(d, today)}"
                                     toggleableState = ToggleableState(on)
-                                },
-                            Alignment.Center,
+                                }
                         ) {
+                            Box(
+                                Modifier.size(grid)
+                                    .padding(2.dp)
+                                    .background(if (d > today) p.page else p.sheet, shape)
+                                    .border(1.dp, if (on) p.pen else p.line, shape)
+                            )
                             if (on) GlyphIcon(Glyph.done, color = p.pen)
                         }
                     }
                 }
             }
         }
-    Btn("Add a habit", Modifier.padding(top = Space.m)) { adding = true }
+    Btn("Add a habit", Modifier.wholeSteps()) { adding = true }
     if (adding || editing != null)
         HabitSheet(session, journal, editing) {
             adding = false
@@ -515,14 +539,14 @@ fun FuturePage(session: Session, journal: Journal, nav: Nav) {
                 nav.go(Route.Migrate(true))
             }
         for ((m, lines, also) in journal.futurePage(today)) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Hairline()
+            Row(Modifier.padding(top = Size.grid)) {
                 Text(monthName(m), Modifier.weight(1f).semantics { heading() }, style = Type.title)
-                IconBtn(Icons.add, "Add to ${monthName(m)}") { adding = m }
+                IconBtn(Icons.add, "Add to ${monthName(m)}", Modifier.onOneRow()) { adding = m }
             }
             Bullets(session, journal, lines, onOpen = nav.open)
             if (also.isNotEmpty()) Elsewhere(session, journal, also, nav)
-            Spacer(Modifier.height(Space.m))
+            if (LocalLook.current.compact || lines.isEmpty() && also.isEmpty()) Spacer(Modifier.height(Size.grid))
         }
     }
     adding?.let { m ->
@@ -557,9 +581,9 @@ fun CollectionsPage(session: Session, journal: Journal, nav: Nav) {
         )
         if (query.isNotBlank()) {
             val found = journal.search(query)
-            Spacer(Modifier.height(Space.m))
+            Spacer(Modifier.height(Size.grid))
             if (found.isEmpty()) Quiet("Nothing with those words.")
-            Column(Modifier.offset(x = (-12).dp)) {
+            Column(Modifier.bullets()) {
                 for (i in found) key(i.id) {
                     Bullet(
                         session,
@@ -573,18 +597,21 @@ fun CollectionsPage(session: Session, journal: Journal, nav: Nav) {
             }
             return@PageFrame
         }
-        Spacer(Modifier.height(Space.s))
         val list = journal.collections()
+        val compact = LocalLook.current.compact
+        if (compact) Spacer(Modifier.height(Size.grid))
         for (c in list) {
             val open = journal.items().count { it.log == "c/${c.id}" && it.isOpen }
-            ListLink(c.title, if (open > 0) "$open open" else "") { nav.go(Route.Topic(c.id)) }
+            ListLink(c.title, if (open > 0) "$open open" else "", above = if (compact) 0.dp else Size.grid) {
+                nav.go(Route.Topic(c.id))
+            }
         }
         if (list.isEmpty())
             Quiet(
                 "A page for anything that isn't one day: a project, a trip, books to read.",
-                Modifier.padding(vertical = Space.s),
+                Modifier.padding(top = Size.grid),
             )
-        Row(Modifier.padding(top = Space.m), Arrangement.spacedBy(Space.s)) {
+        Row(Modifier.padding(top = Size.grid), Arrangement.spacedBy(Size.grid)) {
             Field(
                 name,
                 { name = it.take(120) },
@@ -594,12 +621,12 @@ fun CollectionsPage(session: Session, journal: Journal, nav: Nav) {
                 options = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 actions = KeyboardActions(onDone = { add() }),
             )
-            Btn("Add", onClick = ::add)
+            Btn("Add", Modifier.wholeSteps(), onClick = ::add)
         }
         val old = journal.collections(archived = true)
         if (old.isNotEmpty()) {
             Heading("Put away")
-            for (c in old) ListLink(c.title) { nav.go(Route.Topic(c.id)) }
+            for (c in old) ListLink(c.title, above = if (compact) 0.dp else Size.grid) { nav.go(Route.Topic(c.id)) }
         }
     }
 }
@@ -661,6 +688,6 @@ fun MigratePage(session: Session, journal: Journal, month: Boolean, nav: Nav) {
             Title("Migrate", "Open tasks from earlier days")
             Sorter(session, journal, done = "Earlier days are settled.", onOpen = nav.open) { journal.leftOpen(today) }
         }
-        Btn("Go to today", Modifier.padding(top = Space.l)) { nav.go(Route.Day(null)) }
+        Btn("Go to today", Modifier.padding(top = Size.grid).wholeSteps()) { nav.go(Route.Day(null)) }
     }
 }

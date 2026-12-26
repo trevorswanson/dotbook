@@ -89,31 +89,31 @@ fun Root(session: Session) =
     DotbookTheme(session.look) {
         Box(Modifier.fillMaxSize().paper()) {
             val journal = session.journal
-            if (!session.signedIn)
-                Column(
-                    Modifier.fillMaxSize()
-                        .safeDrawingPadding()
-                        .verticalScroll(rememberScrollState())
-                        .padding(Space.l, 64.dp)
-                ) {
-                    if (session.back == null) SignIn(session) else FromProvider(session)
-                }
+            if (!session.signedIn) Alone { if (session.back == null) SignIn(session) else FromProvider(session) }
             // There is nothing to show yet on a new phone.
             else if (journal != null && session.state == SyncState.locked && journal.store.read { it.isEmpty() })
-                Column(
-                    Modifier.fillMaxSize()
-                        .safeDrawingPadding()
-                        .verticalScroll(rememberScrollState())
-                        .padding(Space.l, 64.dp)
-                ) {
-                    Unlock(session) {}
-                }
+                Alone { Unlock(session) {} }
             else if (journal != null) {
                 Shell(session, journal)
                 if (session.back != null) Sheet(session::doneWithProvider) { FromProvider(session) }
             }
         }
     }
+
+/** A page without the rest of the app. */
+@Composable
+private fun Alone(content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    Column(
+        Modifier.fillMaxSize()
+            .safeDrawingPadding()
+            .dots(scroll)
+            .verticalScroll(scroll)
+            .gridColumn()
+            .padding(vertical = Size.grid * 3),
+        content = content,
+    )
+}
 
 /** The page that the logging box writes on, and whether that is [away]: another page than the one on screen. */
 private class Target(val log: String, val away: Boolean)
@@ -219,8 +219,7 @@ fun Shell(session: Session, journal: Journal, start: Route = Route.Day(null)) {
             Box(
                 Modifier.align(Alignment.CenterHorizontally)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .widthIn(max = Size.column)
-                    .padding(horizontal = Space.s)
+                    .gridColumn()
                     .padding(bottom = Space.s)
             ) {
                 CaptureBar(session, journal, to.log, draft, to.away)
@@ -386,10 +385,9 @@ fun QuickCapture(session: Session, start: String, onDone: () -> Unit) =
         }
     }
 
-private val SYNC_TEXT =
+/** What keeps this phone from syncing. */
+private val REASONS =
     mapOf(
-        SyncState.synced to "Everything is on the server.",
-        SyncState.syncing to "Syncing now.",
         SyncState.offline to "The server is out of reach. Changes are saved here and will be sent.",
         SyncState.signin to "This device needs to sign in again. Changes are saved here.",
         SyncState.refused to "The server refused a change. Update the server, then try again.",
@@ -402,6 +400,22 @@ private val SYNC_TEXT =
         SyncState.blocked to
             "Android is keeping Dotbook off your home network, where your server is. Changes are saved here.",
     )
+
+private val WEEKDAYS = listOf("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
+
+/** Counts the minutes while it is on screen. */
+@Composable
+private fun LastSynced(session: Session, journal: Journal) {
+    val at = session.syncedAt
+    val now by
+        produceState(System.currentTimeMillis(), at) {
+            while (true) {
+                value = System.currentTimeMillis()
+                delay(10_000)
+            }
+        }
+    if (at > 0) Quiet(syncedLabel(at, now, journal.hours24))
+}
 
 private class DeviceRow(val id: String, val name: String, val seen: Long)
 
@@ -442,12 +456,25 @@ fun SettingsPage(session: Session, journal: Journal) {
     PageFrame(session, journal) {
         Title("Settings")
         Panel("Sync") {
-            Row(Modifier.padding(vertical = Space.m), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
-                Text(
-                    SYNC_TEXT[session.state]!! + if (waiting > 0) " ${changes("waiting" to "waiting")}." else "",
-                    Modifier.weight(1f),
-                    style = Type.body,
-                )
+            Row(
+                Modifier.padding(vertical = Size.grid / 2),
+                Arrangement.spacedBy(Space.m),
+                Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    // Up to date is only said after an exchange with the server that left nothing here to send.
+                    Text(
+                        when {
+                            waiting > 0 -> changes("waiting" to "waiting")
+                            session.state == SyncState.synced -> "Up to date"
+                            session.state == SyncState.syncing -> "Syncing now"
+                            else -> "No changes waiting"
+                        },
+                        style = Type.body,
+                    )
+                    LastSynced(session, journal)
+                    REASONS[session.state]?.let { Quiet(it) }
+                }
                 if (session.state == SyncState.blocked)
                     Btn("Allow access", primary = true) { ask.launch(HomeNetwork.PERMISSION) }
                 else Btn("Sync now") { session.syncNow() }
@@ -463,12 +490,16 @@ fun SettingsPage(session: Session, journal: Journal) {
                 session.lookLike(look.copy(size = it))
             }
             Hairline()
+            Setting("Spacing", look.compact, listOf(false to "Comfortable", true to "Compact")) {
+                session.lookLike(look.copy(compact = it))
+            }
+            Hairline()
             Setting("Paper", look.dots, listOf(true to "Dots", false to "Plain")) {
                 session.lookLike(look.copy(dots = it))
             }
         }
         Panel("Journal", "The same on all your devices.") {
-            Setting("Week starts on", journal.firstWeekday, listOf(6 to "Saturday", 0 to "Sunday", 1 to "Monday")) {
+            PickSetting("Week starts on", journal.firstWeekday, WEEKDAYS.mapIndexed { n, it -> n to it }) {
                 journal.setFirstWeekday(it)
             }
             Hairline()
@@ -478,10 +509,10 @@ fun SettingsPage(session: Session, journal: Journal) {
         Panel("Account") { AccountLine(session) { scope.launch { load() } } }
         Panel("Encryption") { EncryptionLines(session) }
         Panel("Devices") {
-            if (devices == null) Quiet("Shown when the server is in reach.", Modifier.padding(vertical = Space.m))
+            if (devices == null) Quiet("Shown when the server is in reach.", Modifier.padding(vertical = Size.grid / 2))
             devices.orEmpty().forEachIndexed { n, d ->
                 if (n > 0) Hairline()
-                Row(Modifier.padding(vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(vertical = Size.grid / 2), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(d.name, style = Type.body)
                         Quiet(
@@ -506,8 +537,10 @@ fun SettingsPage(session: Session, journal: Journal) {
                 }
             }
         }
-        Btn("Sign out of this phone", Modifier.padding(top = Space.xl).fillMaxWidth(), danger = true) { leaving = true }
-        Column(Modifier.padding(top = Space.m).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Btn("Sign out of this phone", Modifier.padding(top = Size.grid).fillMaxWidth(), danger = true) {
+            leaving = true
+        }
+        Column(Modifier.padding(top = Size.grid).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             if (session.address.isNotEmpty()) Quiet(session.address)
             Quiet("App ${BuildConfig.VERSION_NAME}" + if (server.isNotEmpty()) ", server $server" else "")
         }

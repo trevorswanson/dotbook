@@ -67,22 +67,24 @@ object Radius {
     val sheet = 16.dp
 }
 
-object Size {
-    val row = 44.dp
-    val grid = 24.dp
-    val column = 680.dp
+/** size is the distance between two dots at the normal text size, and one line of text. It grows with the text. The others count in it: control is the height of what can be pressed, column the widest page. */
+object GridTokens {
+    const val size = 24
+    const val control = 2
+    const val column = 28
 }
 
 const val DRAW_MS = 180
 
-class TypeToken(val size: Int, val line: Int, val weight: Int)
+/** [rows]: how many rows of the grid a line of it takes. */
+class TypeToken(val size: Int, val rows: Int, val weight: Int)
 
 object TypeTokens {
-    val display = TypeToken(28, 32, 700)
-    val title = TypeToken(19, 24, 650)
-    val body = TypeToken(17, 24, 400)
-    val strong = TypeToken(17, 24, 600)
-    val small = TypeToken(14, 20, 400)
+    val display = TypeToken(28, 2, 700)
+    val title = TypeToken(19, 1, 650)
+    val body = TypeToken(17, 1, 400)
+    val strong = TypeToken(17, 1, 600)
+    val small = TypeToken(14, 1, 400)
 }
 
 enum class Glyph(val path: String, val filled: Boolean) {
