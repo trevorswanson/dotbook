@@ -10,6 +10,7 @@ services:
     environment:
       DOTBOOK_PASSWORD: ${DOTBOOK_PASSWORD:?set a password of at least 10 characters}
       # DOTBOOK_VAULT: /vault # writes the journal as Markdown for Obsidian
+      # TZ: Europe/Amsterdam # your time zone, for the Markdown copy
     volumes:
       - /mnt/user/appdata/dotbook:/data
       # - /mnt/user/obsidian/Dotbook:/vault

@@ -95,3 +95,18 @@ describe('whatever you do', () => {
     }
   })
 })
+
+// The server writes the same pages as Markdown but has none of the buttons, so its tests start from what each case leaves
+// behind. After changing a case, write the file again with: npm test -- -u
+it('spec/records.json holds the records of every case', async () => {
+  const cases = spec.cases.map((c) => {
+    const b = new Book()
+    for (const step of c.do) b.do(step)
+    const recs = [...b.journal.store.recs.values()]
+    const plain = recs.map((r) => JSON.stringify({ id: r.id, type: r.type, f: Object.fromEntries(Object.entries(r.f).map(([k, [v]]) => [k, v])) }))
+    const made = recs.filter((r) => /^[0-9a-z]{14}$/.test(r.id)) // random ids, so number them
+    const stable = made.reduce((s, r, n) => s.replaceAll(r.id, 'r' + (n + 1)), plain.join(', '))
+    return `  {"name": ${JSON.stringify(c.name)}, "today": "${b.today}", "records": [${stable}]}`
+  })
+  await expect(`[\n${cases.join(',\n')}\n]\n`).toMatchFileSnapshot('../../spec/records.json')
+})

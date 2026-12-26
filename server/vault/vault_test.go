@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"dotbook/store"
 )
@@ -36,11 +38,13 @@ var journal = []store.Record{
 }
 
 func TestRender(t *testing.T) {
-	out := Render(journal)
+	out := Render(journal, "2026-12-25")
 	want := map[string][]string{
 		"Daily/2026-12-25.md": {"# Friday, December 25, 2026", "- [>] **Call plumber** → [[2026-12-26]]",
 			"- [<] Dentist ([[2027-01-14]] 15:00) → [[Future log#January 2027|January 2027]]", "- Sink is 60 cm\n\t- [x] Measure twice"},
 		"Daily/2026-12-26.md":              {"- [ ] **Call plumber**"},
+		"Daily/2027-01-14.md":              {"## Dated\n\n- [o] 15:00 Dentist"},
+		"Monthly/2027-01.md":               {"## Calendar\n\n- [o] Dentist ([[2027-01-14]] 15:00)"},
 		"Future log.md":                    {"## January 2027\n\n- [o] Dentist"},
 		"Collections/Kitchen phase 1 2.md": {"# Kitchen: phase 1/2", "- [-] ~~Buy tap~~"},
 		"Monthly/2026-12.md":               {"- Read: 2 days (2, 11)"},
@@ -58,6 +62,32 @@ func TestRender(t *testing.T) {
 	}
 	if strings.Contains(out["Daily/2026-12-25.md"], "Gone") {
 		t.Error("deleted bullet written")
+	}
+}
+
+func TestRenderWhenTheMonthHasCome(t *testing.T) {
+	out := Render([]store.Record{
+		rec("a", "item", map[string]any{"kind": "task", "text": "Skis", "log": "f/2027-01", "order": 1, "body": "Wax them"}),
+		rec("a1", "mark", map[string]any{"item": "a", "log": "d/2026-12-25", "order": 1, "to": "f/2027-01"}),
+		rec("b", "item", map[string]any{"kind": "task", "text": "Boots", "log": "f/2027-01", "order": 2, "parent": "a"}),
+		rec("c", "item", map[string]any{"kind": "task", "text": "Laces", "log": "f/2027-01", "order": 3, "parent": "b"}),
+		rec("d", "item", map[string]any{"kind": "event", "text": "Snow", "log": "d/2027-01-02", "order": 4}),
+		rec("e", "item", map[string]any{"kind": "task", "text": "Odd", "log": "m/2027-01", "date": "../../x", "order": 5}),
+	}, "2027-01-02")
+	want := map[string]string{
+		"Daily/2026-12-25.md": header + "# Friday, December 25, 2026\n\n- [<] Skis → [[2027-01]]\n",
+		"Daily/2027-01-02.md": header + "# Saturday, January 2, 2027\n\n- [o] Snow\n",
+		"Monthly/2027-01.md": header + "# January 2027\n\n- [ ] Odd\n- [ ] Skis\n  Wax them\n\t- [ ] Boots\n- [ ] Laces\n" +
+			"\n## Calendar\n\n- [o] Snow ([[2027-01-02]])\n",
+	}
+	if !reflect.DeepEqual(out, want) {
+		t.Errorf("got %q", out)
+	}
+}
+
+func TestUntilTomorrow(t *testing.T) {
+	if d := untilTomorrow(time.Date(2026, 12, 31, 23, 59, 0, 0, time.UTC)); d != 61*time.Second {
+		t.Error(d)
 	}
 }
 
