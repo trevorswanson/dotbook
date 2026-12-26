@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useCallback, useEffect, useState } from 'preact/hooks'
 import { dayLabel, dayOf } from './core/dates'
 import { SignInNeeded } from './core/sync'
 import { look, setLook } from './look'

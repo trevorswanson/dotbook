@@ -15,7 +15,7 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
-      - run: test -z "$(gofmt -l .)" && go vet ./... && go test -race ./...
+      - run: test -z "$(gofmt -l .)" && go vet ./... && go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./... && go test -race ./...
         working-directory: server
 
   web:
@@ -50,7 +50,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
       - run: cd server && go build -o ../build/dotbook .
-      - run: ./gradlew :core:test :app:testDebugUnitTest :app:lintRelease --console=plain
+      - run: ./gradlew ktfmtCheck :core:test :app:testDebugUnitTest :app:lintRelease --console=plain
         working-directory: android
       - if: always() && github.ref == 'refs/heads/main' && github.event_name == 'push'
         run: |

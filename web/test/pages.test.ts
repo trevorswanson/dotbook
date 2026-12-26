@@ -23,7 +23,7 @@ class Book {
   do([what, a, b, c, d]: any[]) {
     const j = this.journal
     const now = this.today
-    const run: Record<string, () => Undo | void> = {
+    const run: Record<string, () => Undo | undefined> = {
       add: () => j.add(j.read(c, now), b as Kind, this.log(a), now, d ?? {}).undo,
       raw: () =>
         j.store.edit([{ id: a, type: 'item', f: { text: a, kind: b, log: c, date: d, order: 1, created: 1 } }]),
