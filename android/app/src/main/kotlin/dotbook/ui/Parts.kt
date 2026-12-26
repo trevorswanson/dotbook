@@ -340,10 +340,10 @@ fun <T> PickSetting(name: String, value: T, options: List<Pair<T, String>>, onPi
 
 /** A row in a list of places to go. Ruled: the words stand on the line, which runs through a row of dots. */
 @Composable
-fun ListLink(text: String, detail: String = "", lead: String = "", onClick: () -> Unit) {
+fun ListLink(text: String, detail: String = "", lead: String = "", above: Dp = Size.grid, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)) {
         Row(
-            Modifier.fillMaxWidth().padding(top = Size.grid),
+            Modifier.fillMaxWidth().padding(top = above),
             Arrangement.spacedBy(Space.s),
             Alignment.Bottom,
         ) {

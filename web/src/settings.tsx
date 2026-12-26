@@ -114,6 +114,15 @@ export function SettingsPage() {
           onPick={(v) => setLook({ size: v || undefined })}
         />
         <Setting
+          name="Spacing"
+          value={look.value.rows ?? ''}
+          options={[
+            { v: '', text: 'Comfortable' },
+            { v: 'compact', text: 'Compact' },
+          ]}
+          onPick={(v) => setLook({ rows: v || undefined })}
+        />
+        <Setting
           name="Paper"
           value={look.value.paper ?? ''}
           options={[

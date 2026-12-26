@@ -46,7 +46,12 @@ enum class TextSize(val label: String, val scale: Float) {
 }
 
 /** How the app looks on this phone. */
-data class Look(val theme: Theme = Theme.auto, val size: TextSize = TextSize.normal, val dots: Boolean = true)
+data class Look(
+    val theme: Theme = Theme.auto,
+    val size: TextSize = TextSize.normal,
+    val dots: Boolean = true,
+    val compact: Boolean = false,
+)
 
 /** This phone has the journal of [username], which is empty when the account has no name yet. */
 class OtherAccount(val username: String) : java.io.IOException("another account")
@@ -99,6 +104,7 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
                 Theme.entries.find { it.name == prefs.getString(THEME, null) } ?: Theme.auto,
                 TextSize.entries.find { it.name == prefs.getString(TEXT_SIZE, null) } ?: TextSize.normal,
                 prefs.getBoolean(DOTS, true),
+                prefs.getBoolean(COMPACT, false),
             )
         )
         private set
@@ -144,6 +150,7 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
             putString(THEME, choice.theme.name)
             putString(TEXT_SIZE, choice.size.name)
             putBoolean(DOTS, choice.dots)
+            putBoolean(COMPACT, choice.compact)
         }
         look = choice
     }
@@ -422,6 +429,7 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
         private const val THEME = "theme"
         private const val TEXT_SIZE = "textSize"
         private const val DOTS = "dots"
+        private const val COMPACT = "compact"
         private const val REMIND = "remind"
         private const val REMINDED = "reminded"
         private const val SYNCED = "synced"

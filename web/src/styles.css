@@ -5,6 +5,8 @@ html { -webkit-text-size-adjust: 100%; }
    the paper (dialogs, the logging box) has no dots to line up with. */
 :root {
   --half: calc(var(--grid) / 2);
+  --item: var(--size-row); /* the height of one of many: a bullet, a day, a habit. One row when compact. */
+  --pad: calc((var(--item) - var(--grid)) / 2);
   --dots: radial-gradient(circle, var(--dot) 1.1px, transparent 1.4px);
   --nav: 0px;
   --slack: 24px; /* at least half of it on either side of the page */
@@ -156,20 +158,20 @@ button.zoom { min-height: 0; padding: 0; border: 0; background: none; font: inhe
 .wrote dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---- bullets ---- */
-/* Each is two rows of dots to press, with the words in the middle. Half a row up puts those between two rows of dots, and
+/* Each is two rows of dots to press (or one, see the end), with the words in the middle. Half a row up puts those between two rows of dots, and
    leaves one free under them. The bullet has the first column, its signs the margin, and the words start at the second. */
-.rows { margin: calc(-1 * var(--half)) 0 var(--half); }
+.rows { margin: calc(-1 * var(--pad)) 0 var(--pad); }
 .row { display: flex; align-items: flex-start; position: relative; }
 .row.nested { padding-left: var(--grid); }
 .margin { width: 0; position: relative; z-index: 1; pointer-events: none; }
-.margin span { position: absolute; top: calc(var(--grid) - 9px); right: -1px; }
-.margin span + span { top: calc(var(--grid) + 6px); }
+.margin span { position: absolute; top: calc(var(--item) / 2 - 9px); right: -1px; }
+.margin span + span { top: calc(var(--item) / 2 + 6px); }
 .margin .glyph { width: 18px; height: 18px; }
 .star { color: var(--red); }
 .idea { color: var(--pen); }
-.bullet { width: calc(var(--grid) + var(--half)); min-height: var(--size-row); margin-left: calc(-1 * var(--half)); padding: 0 0 0 var(--half); border: 0; border-radius: var(--radius-control); background: none; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.bullet { width: calc(var(--grid) + var(--half)); min-height: var(--item); margin-left: calc(-1 * var(--half)); padding: 0 0 0 var(--half); border: 0; border-radius: var(--radius-control); background: none; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 button.bullet[aria-pressed='true'] { background: none; }
-.words { flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; border: 0; background: none; padding: var(--half) var(--space-xs) var(--half) 0; text-align: left; }
+.words { flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; border: 0; background: none; padding: var(--pad) var(--space-xs) var(--pad) 0; min-height: var(--item); text-align: left; }
 .text { overflow-wrap: anywhere; }
 .meta { display: flex; flex-wrap: wrap; gap: 0 var(--space-m); }
 .row.done .text, .row.gone .text, .row.done .bullet { color: var(--ink2); }
@@ -243,10 +245,11 @@ button.bullet[aria-pressed='true'] { background: none; }
 .habits { margin-top: var(--grid); }
 .habits button { display: grid; grid-template-columns: var(--grid) 1fr; gap: 0 var(--space-s); padding: calc(var(--half) - 1px) var(--space-m); text-align: left; justify-items: start; align-content: start; }
 .habits button span { overflow-wrap: anywhere; max-width: 100%; }
+.habits .glyph { align-self: start; }
 .habits small { grid-column: 2; }
 
 /* A day is as tall as a bullet where it is pressed with a finger, and one row of dots where there is a mouse. */
-.calendar { --day: var(--size-row); margin: calc(-1 * var(--half)) 0 var(--half); }
+.calendar { --day: var(--item); margin: calc(-1 * var(--pad)) 0 var(--pad); }
 .calendar li { display: flex; gap: var(--space-s); min-height: var(--day); position: relative; }
 .calendar li.week::before { content: ''; position: absolute; inset: calc((var(--day) - var(--grid)) / 2) 0 auto; border-top: 1px solid var(--line); }
 .calendar .date { width: var(--size-row); flex: none; height: var(--day); padding: calc((var(--day) - var(--grid)) / 2) var(--space-xs); display: flex; justify-content: space-between; color: var(--ink2); text-decoration: none; font-variant-numeric: tabular-nums; position: relative; z-index: 0; }
@@ -266,9 +269,9 @@ button.bullet[aria-pressed='true'] { background: none; }
 .grid thead th { min-width: var(--grid); scroll-snap-align: start; }
 .grid thead .now { color: var(--pen); font-weight: 700; }
 .grid tr > th:first-child { position: sticky; z-index: 1; left: 0; min-width: calc(5 * var(--grid)); max-width: calc(5 * var(--grid)); scroll-snap-align: none; vertical-align: top; text-align: left; background: var(--page) var(--dots) calc(-1 * var(--half)) calc(-1 * var(--half)) / var(--grid) var(--grid); }
-.grid tbody th button { display: flex; align-items: flex-start; justify-content: flex-start; width: 100%; min-height: var(--size-row); padding-right: var(--space-s); overflow-wrap: anywhere; }
+.grid tbody th button { display: flex; align-items: flex-start; justify-content: flex-start; width: 100%; min-height: var(--item); padding-right: var(--space-s); overflow-wrap: anywhere; }
 .grid td { padding: 0; vertical-align: top; }
-.grid td button { position: relative; display: block; width: var(--grid); min-height: var(--size-row); padding: 0; border: 0; border-radius: 4px; background: none; }
+.grid td button { position: relative; display: block; width: var(--grid); min-height: var(--item); padding: 0; border: 0; border-radius: 4px; background: none; }
 .grid td button::before { content: ''; position: absolute; inset: 2px 2px auto; height: calc(var(--grid) - 4px); border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); }
 .grid td .glyph { position: absolute; inset: 0 auto auto 0; width: var(--grid); height: var(--grid); }
 .grid td button[aria-pressed='true'] { background: none; color: var(--pen); }
@@ -391,4 +394,26 @@ html:has(.month) { scroll-padding-top: calc(4 * var(--grid)); }
   .month .page:first-child { padding-top: 0; }
   .month header { padding-top: var(--grid); }
   .month .page + .page { position: sticky; top: 0; }
+}
+
+/* ---- compact ---- */
+/* One line of text to a row of dots, and no blank ones between the bullets, days, habits and collections. */
+[data-rows='compact'] {
+  --item: var(--grid);
+  .rows + :not(h2, h3, .rows) { margin-top: var(--grid); }
+  .margin:has(span + span) { .glyph { width: 12px; height: 12px; } span { top: calc(var(--half) - 13px); } span + span { top: var(--half); } }
+  .habits { margin-top: 0; row-gap: 0; }
+  /* A name and a count on two rows. The box is drawn a little smaller, so that two of them don't touch. */
+  .habits button { position: relative; z-index: 0; padding: 0 var(--space-m); border: 0; background: none; }
+  .habits button::before { content: ''; position: absolute; z-index: -1; inset: 2px 0; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--sheet); }
+  .habits button[aria-pressed='true']::before { border-color: var(--pen); background: var(--pen-soft); }
+  .habits button > * { position: relative; top: 2px; }
+  .habits button small { top: -3px; }
+  .grid tbody th button { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .page form + .list, .page input + .list { margin-top: var(--grid); }
+  .page .list a { min-height: var(--grid); padding-top: 0; }
+  .future section { padding-bottom: var(--grid); }
+  .tally { margin-bottom: var(--grid); }
+  .tally li { padding-bottom: 0; }
+  @media (max-width: 1099px) { h2.big { margin-top: var(--grid); line-height: var(--grid); } }
 }

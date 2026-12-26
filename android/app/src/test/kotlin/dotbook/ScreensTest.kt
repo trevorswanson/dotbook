@@ -38,7 +38,7 @@ class ScreensTest(private val mode: String) {
     private lateinit var session: Session
     private lateinit var journal: Journal
 
-    private fun show(route: Route = Route.Day(null), today: String = Demo.TODAY) {
+    private fun show(route: Route = Route.Day(null), today: String = Demo.TODAY, compact: Boolean = false) {
         journal = Journal(Store(Clock("test"), MemoryDisk())).also(Demo::fill)
         session =
             Session(RuntimeEnvironment.getApplication()).also {
@@ -46,7 +46,7 @@ class ScreensTest(private val mode: String) {
                 it.account = Account("a1", "robin", true)
             }
         rule.setContent {
-            DotbookTheme(Look(if (mode == "dark") Theme.dark else Theme.light)) {
+            DotbookTheme(Look(if (mode == "dark") Theme.dark else Theme.light, compact = compact)) {
                 Box(Modifier.fillMaxSize().paper()) { Shell(session, journal, route) }
             }
         }
@@ -171,15 +171,19 @@ class ScreensTest(private val mode: String) {
         }
     }
 
-    private fun checkGrid() {
-        show()
+    private fun checkGrid(compact: Boolean = false) {
+        show(compact = compact)
         assertOnGrid(
             listOf("Wednesday", "March 10", "Call the plumber about the sink", "Standup", "Pay the water bill"),
-            listOf("Migrate", "Read", "Walk outside", "Next day", "Calendar"),
+            listOf("Migrate", "Next day", "Calendar"),
         )
+        // When compact, the box is drawn a little smaller than its two rows.
+        if (!compact) assertOnGrid(listOf(), listOf("Read", "Walk outside"))
         rule.onNode(hasText("Future") and hasClickAction()).performClick()
+        if (compact) shot("compact-future")
         assertOnGrid(listOf("April 2027", "School concert", "Thu, Apr 22, 6:30 PM", "June 2027"), listOf())
         rule.onNode(hasText("Collections") and hasClickAction()).performClick()
+        if (compact) shot("compact-collections")
         assertOnGrid(listOf("Kitchen remodel"), listOf("Search", "New collection", "Add"))
         rule.onNode(hasText("Review") and hasClickAction()).performClick()
         assertOnGrid(listOf("2027"), listOf("Migrate", "Remind me"))
@@ -190,6 +194,32 @@ class ScreensTest(private val mode: String) {
     @Test @Config(qualifiers = "w360dp-h740dp-440dpi", fontScale = 1.3f) fun onTheGridWithLargeText() = checkGrid()
 
     @Test @Config(qualifiers = "w393dp-h852dp-440dpi", fontScale = .85f) fun onTheGridWithSmallText() = checkGrid()
+
+    @Test fun compactIsOnTheGrid() = checkGrid(compact = true)
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-440dpi", fontScale = 1.3f)
+    fun compactIsOnTheGridWithLargeText() = checkGrid(compact = true)
+
+    @Test
+    fun compact() {
+        show(compact = true)
+        shot("compact-today")
+        val top = { text: String ->
+            rule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
+        }
+        val grid = with(rule.density) { (24.sp.toPx() / 2).roundToInt() * 2 }
+        assertEquals("one row each", grid, (top("Standup") - top("Call the plumber about the sink")).roundToInt())
+        val card = { habit: String -> rule.onNode(hasText(habit)).fetchSemanticsNode().positionInRoot.y }
+        assertEquals("no blank row between", 2 * grid, (card("No phone after ten") - card("Read")).roundToInt())
+        rule.onNode(hasText("Month") and hasClickAction()).performClick()
+        shot("compact-month")
+        rule.onNodeWithText("Add a habit").performScrollTo()
+        shot("compact-habits")
+        val box = { habit: String -> rule.onNodeWithContentDescription("$habit, Today").fetchSemanticsNode() }
+        assertEquals(grid, box("Read").size.height)
+        assertEquals(grid, (box("Walk outside").positionInRoot.y - box("Read").positionInRoot.y).roundToInt())
+    }
 
     @Test
     fun habitBoxesFitBetweenTheDots() {

@@ -436,6 +436,7 @@ test('settings: how this browser looks, and how times read', async () => {
   await button('Dark').click()
   expect(await back()).not.toBe(light)
   await button('Large').click()
+  await button('Compact').click()
   await button('Plain').click()
   await button('15:30').click()
   await goto('/') // kept, and there from the first moment
@@ -443,11 +444,12 @@ test('settings: how this browser looks, and how times read', async () => {
     ['theme', 'dark'],
     ['size', 'large'],
     ['paper', 'plain'],
+    ['rows', 'compact'],
   ])
     await expect(root).toHaveAttribute(`data-${key}`, value)
   await expect(row(page, 'Standup')).toContainText('09:30')
   await goto('/settings')
-  for (const name of ['Auto', 'Normal', 'Dots', '3:30 PM']) await button(name).click()
+  for (const name of ['Auto', 'Normal', 'Comfortable', 'Dots', '3:30 PM']) await button(name).click()
   expect(await back()).toBe(light)
   await goto('/')
   await expect(root).not.toHaveAttribute('data-theme')

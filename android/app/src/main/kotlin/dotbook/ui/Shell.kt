@@ -458,6 +458,10 @@ fun SettingsPage(session: Session, journal: Journal) {
                 session.lookLike(look.copy(size = it))
             }
             Hairline()
+            Setting("Spacing", look.compact, listOf(false to "Comfortable", true to "Compact")) {
+                session.lookLike(look.copy(compact = it))
+            }
+            Hairline()
             Setting("Paper", look.dots, listOf(true to "Dots", false to "Plain")) {
                 session.lookLike(look.copy(dots = it))
             }

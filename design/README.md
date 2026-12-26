@@ -25,6 +25,9 @@ everywhere. If something isn't a bullet, a word or a thing to press, it probably
    - A habit's box fills one step. Half a step is for centering one row in two. Lines take no room, so that nothing after
      them moves off the grid.
    - Sheets and dialogs are not paper. They have no dots, and take their spacing from `space`.
+   - Spacing is a setting. Comfortable gives each bullet, day, habit and collection two rows, with a blank one between the
+     words. Compact gives each a single row (`--item`, `Size.item`), and a day's habits two with no gap. What stands alone,
+     such as a button or a field, keeps its two rows.
    - With a plain page, the dots go and the layout stays.
 7. **Motion:** only the glyph moves, when it is drawn. It is off when the device asks for less motion. On Android the page
    also follows the finger when swiping back, over the page it leads to. In both apps a day follows the finger that turns it.

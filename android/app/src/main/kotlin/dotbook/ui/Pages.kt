@@ -263,23 +263,28 @@ private fun HabitsOn(journal: Journal, day: String) {
     val p = palette
     val week = weekStart(day, journal.firstWeekday).let { s -> (0..6).map { addDays(s, it) } }
     Heading("Habits")
-    Pairs(Modifier.padding(top = Size.grid)) {
+    // When compact, a name and a count on two rows. The box is drawn a little smaller, so that two of them don't touch.
+    val compact = LocalLook.current.compact
+    Pairs(Modifier.padding(top = if (compact) 0.dp else Size.grid), if (compact) 0.dp else Size.grid) {
         for (h in habits) key(h.id) {
             val on = journal.ticked(h.id, day)
             val shape = RoundedCornerShape(Radius.control)
             Row(
-                Modifier.clip(shape)
+                Modifier.padding(vertical = if (compact) 2.dp else 0.dp)
+                    .clip(shape)
                     .background(if (on) p.penSoft else p.sheet)
                     .border(1.dp, if (on) p.pen else p.line, shape)
                     .clickable(role = Role.Checkbox) { journal.tick(h.id, day, !on) }
                     .semantics(mergeDescendants = true) { toggleableState = ToggleableState(on) }
-                    .padding(Space.m, Size.grid / 2),
+                    .then(if (compact) Modifier.tuck(2.dp) else Modifier.padding(vertical = Size.grid / 2))
+                    .padding(horizontal = Space.m),
                 Arrangement.spacedBy(Space.s),
             ) {
-                key(on) { GlyphIcon(if (on) Glyph.done else Glyph.task, draw = on) }
+                val closer = if (compact) 2.dp else 0.dp // the lines to each other, away from the edge
+                key(on) { GlyphIcon(if (on) Glyph.done else Glyph.task, Modifier.offset(y = closer), draw = on) }
                 Column {
-                    Text(h.name, style = Type.body)
-                    Quiet("${journal.ticks(h.id, week)} of ${h.goal} this week")
+                    Text(h.name, Modifier.offset(y = closer), style = Type.body)
+                    Quiet("${journal.ticks(h.id, week)} of ${h.goal} this week", Modifier.offset(y = -closer))
                 }
             }
         }
@@ -338,8 +343,8 @@ fun MonthPage(session: Session, journal: Journal, month: String, nav: Nav) {
         placed,
     ) {
         val (days, list) = journal.monthPage(month)
-        val half = Size.grid / 2
-        // Two rows to press for each day, with the words between two rows of dots, as in [Bullets].
+        val half = Size.pad
+        // Two rows to press for each day, or one, with the words between two rows of dots, as in [Bullets].
         Column(Modifier.padding(top = Size.grid).offset(y = -half)) {
             for ((day, items) in days) {
                 val now = day == today
@@ -419,13 +424,13 @@ private fun HabitGrid(session: Session, journal: Journal, month: String) {
                 if (rest != scroll.value) scroll.animateScrollTo(rest)
             }
     }
-    // A box fits between four dots, and takes a press on the row under it too.
+    // A box fits between four dots, and takes a press on the row under it too, unless compact.
     if (habits.isNotEmpty())
         Row(Modifier.padding(bottom = grid)) {
             Column(Modifier.width(grid * 5)) {
                 Spacer(Modifier.height(grid))
                 for (h in habits) Box(
-                    Modifier.height(Size.row).fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Change") {
+                    Modifier.height(Size.item).fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Change") {
                         editing = h
                     }
                 ) {
@@ -433,7 +438,7 @@ private fun HabitGrid(session: Session, journal: Journal, month: String) {
                         h.name,
                         Modifier.padding(end = Space.s),
                         color = p.pen,
-                        maxLines = 2,
+                        maxLines = if (LocalLook.current.compact) 1 else 2,
                         overflow = TextOverflow.Ellipsis,
                         style = Type.small,
                     )
@@ -456,7 +461,7 @@ private fun HabitGrid(session: Session, journal: Journal, month: String) {
                         val on = journal.ticked(h.id, d)
                         val shape = RoundedCornerShape(4.dp)
                         Box(
-                            Modifier.size(grid, Size.row)
+                            Modifier.size(grid, Size.item)
                                 .clickable(enabled = d <= today, role = Role.Checkbox) { journal.tick(h.id, d, !on) }
                                 .semantics {
                                     contentDescription = "${h.name}, ${dayLabel(d, today)}"
@@ -541,7 +546,7 @@ fun FuturePage(session: Session, journal: Journal, nav: Nav) {
             }
             Bullets(session, journal, lines, onOpen = nav.open)
             if (also.isNotEmpty()) Elsewhere(session, journal, also, nav)
-            if (lines.isEmpty() && also.isEmpty()) Spacer(Modifier.height(Size.grid))
+            if (LocalLook.current.compact || lines.isEmpty() && also.isEmpty()) Spacer(Modifier.height(Size.grid))
         }
     }
     adding?.let { m ->
@@ -593,9 +598,13 @@ fun CollectionsPage(session: Session, journal: Journal, nav: Nav) {
             return@PageFrame
         }
         val list = journal.collections()
+        val compact = LocalLook.current.compact
+        if (compact) Spacer(Modifier.height(Size.grid))
         for (c in list) {
             val open = journal.items().count { it.log == "c/${c.id}" && it.isOpen }
-            ListLink(c.title, if (open > 0) "$open open" else "") { nav.go(Route.Topic(c.id)) }
+            ListLink(c.title, if (open > 0) "$open open" else "", above = if (compact) 0.dp else Size.grid) {
+                nav.go(Route.Topic(c.id))
+            }
         }
         if (list.isEmpty())
             Quiet(
@@ -617,7 +626,7 @@ fun CollectionsPage(session: Session, journal: Journal, nav: Nav) {
         val old = journal.collections(archived = true)
         if (old.isNotEmpty()) {
             Heading("Put away")
-            for (c in old) ListLink(c.title) { nav.go(Route.Topic(c.id)) }
+            for (c in old) ListLink(c.title, above = if (compact) 0.dp else Size.grid) { nav.go(Route.Topic(c.id)) }
         }
     }
 }

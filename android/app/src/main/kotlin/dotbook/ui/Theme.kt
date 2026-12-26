@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrain
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
@@ -47,7 +48,7 @@ import dotbook.app.Theme
 import kotlin.math.roundToInt
 
 val LocalPalette = staticCompositionLocalOf { LightPalette }
-private val LocalLook = staticCompositionLocalOf { Look() }
+val LocalLook = staticCompositionLocalOf { Look() }
 val palette
     @Composable get() = LocalPalette.current
 
@@ -106,6 +107,14 @@ object Size {
     /** The least height of what can be pressed. */
     val row: Dp
         @Composable get() = grid * GridTokens.control
+
+    /** The height of one of many: a bullet, a day, a habit. When compact, that is a single line. */
+    val item: Dp
+        @Composable get() = if (LocalLook.current.compact) grid else row
+
+    /** Above and below the words of an [item]. */
+    val pad: Dp
+        @Composable get() = (item - grid) / 2
 
     val column: Dp
         @Composable get() = grid * GridTokens.column
@@ -262,9 +271,16 @@ fun Modifier.onOneRow(): Modifier {
     }
 }
 
+/** Takes [by] off the height, above and below, without moving what is inside. For a border that would add to it. */
+fun Modifier.tuck(by: Dp) = layout { it, room ->
+    val cut = by.roundToPx()
+    val placed = it.measure(room.offset(vertical = 2 * cut))
+    layout(placed.width, placed.height - 2 * cut) { placed.place(0, -cut) }
+}
+
 /** Two side by side, each a whole number of steps wide with one or two between them, and equally tall. */
 @Composable
-fun Pairs(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun Pairs(modifier: Modifier = Modifier, gap: Dp = Size.grid, content: @Composable () -> Unit) {
     val grid = Size.grid
     Layout(content, modifier.fillMaxWidth()) { all, room ->
         val step = grid.roundToPx()
@@ -274,11 +290,11 @@ fun Pairs(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
                 val height = row.maxOf { it.minIntrinsicHeight(width) }
                 row.map { it.measure(Constraints.fixed(width, height)) }
             }
-        layout(room.maxWidth, rows.sumOf { it[0].height } + step * (rows.size - 1).coerceAtLeast(0)) {
+        layout(room.maxWidth, rows.sumOf { it[0].height } + gap.roundToPx() * (rows.size - 1).coerceAtLeast(0)) {
             var y = 0
             for (row in rows) {
                 row.forEachIndexed { n, it -> it.place(if (n == 0) 0 else room.maxWidth - width, y) }
-                y += row[0].height + step
+                y += row[0].height + gap.roundToPx()
             }
         }
     }

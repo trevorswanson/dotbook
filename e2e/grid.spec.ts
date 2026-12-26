@@ -39,22 +39,25 @@ const offGrid = (page: Page) =>
   })
 
 test('everything on the page lines up with the dots', async ({ browser }) => {
-  test.setTimeout(120000)
+  test.setTimeout(180000)
   const small = { ...phone, viewport: { width: 360, height: 740 } }
   const tablet = { ...phone, viewport: { width: 900, height: 1100 } }
-  for (const [name, options, size] of [
-    ['phone', phone, ''],
-    ['small phone, large text', small, 'large'],
-    ['phone, small text', phone, 'small'],
-    ['tablet', tablet, ''],
-    ['desktop', desktop, ''],
-    ['desktop, large text', desktop, 'large'],
+  for (const [name, options, look] of [
+    ['phone', phone, {}],
+    ['small phone, large text', small, { size: 'large' }],
+    ['phone, small text', phone, { size: 'small' }],
+    ['tablet', tablet, {}],
+    ['desktop', desktop, {}],
+    ['desktop, large text', desktop, { size: 'large' }],
+    ['phone, compact', phone, { rows: 'compact' }],
+    ['small phone, compact, large text', small, { rows: 'compact', size: 'large' }],
+    ['desktop, compact', desktop, { rows: 'compact' }],
   ] as const) {
     const context = await browser.newContext(options)
     const page = await context.newPage()
     await page.clock.install({ time: NOW })
     await page.goto('/')
-    if (size) await page.evaluate((s) => localStorage.setItem('dotbook-look', JSON.stringify({ size: s })), size)
+    await page.evaluate((l) => localStorage.setItem('dotbook-look', JSON.stringify(l)), look)
     await fillSignIn(page, PASSWORD, 'grid')
     await synced(page)
     for (const url of [
@@ -73,6 +76,11 @@ test('everything on the page lines up with the dots', async ({ browser }) => {
       await synced(page)
       await page.evaluate(() => document.fonts.ready.then(() => scrollTo(0, 0)))
       expect.soft(await offGrid(page), `${name} ${url}`).toEqual([])
+      if (name === 'phone, compact' || name === 'desktop, compact')
+        await page.screenshot({
+          path: `shots/${name.replace(', ', '-')}${url.replaceAll('/', '-')}.png`,
+          fullPage: true,
+        })
     }
     await context.close()
   }
