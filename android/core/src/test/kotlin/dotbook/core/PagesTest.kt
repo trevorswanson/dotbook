@@ -24,6 +24,7 @@ class PagesTest {
             val j = journal
             undo = when (s(0)) {
                 "add" -> j.add(capture(s(3), today), Kind.valueOf(s(2)), log(s(1)), today, step.getOrNull(4)?.jsonObject?.get("keep")?.jsonPrimitive?.boolean).undo
+                "raw" -> j.store.edit(listOf(Edit(s(1), "item", mapOf("text" to v(s(1)), "kind" to v(s(2)), "log" to v(s(3)), "date" to v(s(4)), "order" to v(1), "created" to v(1)))))
                 "when" -> step[2].jsonObject.let { j.setWhen(id(), When(it.opt("date"), it.opt("time"), it.opt("by") == "true"), today) }
                 "move" -> j.move(id(), log(s(2)), today)
                 "schedule" -> if (s(2).length == 10) j.schedule(id(), s(2), today) else j.scheduleMonth(id(), s(2), today)

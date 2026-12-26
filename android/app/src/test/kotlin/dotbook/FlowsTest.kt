@@ -183,7 +183,7 @@ class FlowsTest {
         press("Edit")
         press("Put away")
         tab("Collections")
-        rule.onNodeWithText("Put away").assertExists()
+        rule.onNode(hasText("Put away") and isHeading()).assertExists()
         rule.onNodeWithContentDescription("Search").performTextInput("apple prune")
         assertEquals(1, shown("Prune the apple tree"))
         assertEquals(0, shown("Order tulip bulbs"))

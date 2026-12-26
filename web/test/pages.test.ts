@@ -21,6 +21,7 @@ class Book {
     const now = this.today
     const run: Record<string, () => Undo | void> = {
       add: () => j.add(j.read(c, now), b as Kind, this.log(a), now, d ?? {}).undo,
+      raw: () => j.store.edit([{ id: a, type: 'item', f: { text: a, kind: b, log: c, date: d, order: 1, created: 1 } }]),
       when: () => j.setWhen(this.id(a), b as When, now),
       move: () => j.move(this.id(a), this.log(b), now),
       schedule: () => (b.length === 10 ? j.schedule(this.id(a), b, now) : j.scheduleMonth(this.id(a), b, now)),
