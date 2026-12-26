@@ -85,14 +85,22 @@ func (v *Vault) Write() error {
 	if err := os.MkdirAll(v.dir, 0o755); err != nil {
 		return err
 	}
+	// Every path below goes through root, which refuses to leave the folder.
+	root, err := os.OpenRoot(v.dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	manifest := map[string]string{}
-	raw, err := os.ReadFile(filepath.Join(v.dir, manifestName))
+	raw, err := root.ReadFile(manifestName)
 	if err == nil {
 		err = json.Unmarshal(raw, &manifest)
 	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("read %s: %w", manifestName, err)
 	}
+	// Other programs write to this folder too, so the list may name files that were never ours.
+	maps.DeleteFunc(manifest, func(name, _ string) bool { return !filepath.IsLocal(filepath.FromSlash(name)) })
 	next := map[string]string{}
 	changed := false
 	for name, body := range files {
@@ -101,18 +109,18 @@ func (v *Vault) Write() error {
 			continue
 		}
 		changed = true
-		if err := v.setAside(name, manifest[name]); err != nil {
+		if err := setAside(root, name, manifest[name]); err != nil {
 			return err
 		}
-		path := filepath.Join(v.dir, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		path := filepath.FromSlash(name)
+		if err := root.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return err
 		}
 		tmp := path + ".tmp"
-		if err := os.WriteFile(tmp, []byte(body), 0o644); err != nil {
+		if err := root.WriteFile(tmp, []byte(body), 0o644); err != nil {
 			return err
 		}
-		if err := os.Rename(tmp, path); err != nil {
+		if err := root.Rename(tmp, path); err != nil {
 			return err
 		}
 	}
@@ -121,10 +129,10 @@ func (v *Vault) Write() error {
 			continue
 		}
 		changed = true
-		if err := v.setAside(name, old); err != nil {
+		if err := setAside(root, name, old); err != nil {
 			return err
 		}
-		if err := os.Remove(filepath.Join(v.dir, filepath.FromSlash(name))); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := root.Remove(filepath.FromSlash(name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}
@@ -135,13 +143,13 @@ func (v *Vault) Write() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(v.dir, manifestName), raw, 0o644)
+	return root.WriteFile(manifestName, raw, 0o644)
 }
 
 // setAside renames a file that isn't as we left it, so nothing written in Obsidian is overwritten.
-func (v *Vault) setAside(name, wrote string) error {
-	path := filepath.Join(v.dir, filepath.FromSlash(name))
-	b, err := os.ReadFile(path)
+func setAside(root *os.Root, name, wrote string) error {
+	path := filepath.FromSlash(name)
+	b, err := root.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -153,7 +161,7 @@ func (v *Vault) setAside(name, wrote string) error {
 	}
 	kept := strings.TrimSuffix(path, ".md") + " (your edit " + time.Now().Format("2006-01-02 150405") + ").md"
 	slog.Warn("kept a vault file that was changed outside the journal", "file", filepath.Base(kept))
-	return os.Rename(path, kept)
+	return root.Rename(path, kept)
 }
 
 // ---- rendering ----
@@ -209,7 +217,7 @@ func Render(recs []store.Record, today string) map[string]string {
 		case "habit":
 			habits[r.ID] = get[string](r, "name")
 		case "tick":
-			if d := get[string](r, "date"); truthy(r, "on") && len(d) == 10 {
+			if d := get[string](r, "date"); truthy(r, "on") && isDay(d) {
 				ticks[d[:7]] = append(ticks[d[:7]], get[string](r, "habit")+"|"+d[8:])
 			}
 		}

@@ -9,7 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import dotbook.app.Look
 import dotbook.app.Session
+import dotbook.app.Theme
 import dotbook.core.*
 import dotbook.ui.*
 import org.junit.Assert.*
@@ -36,88 +38,28 @@ class ScreensTest(private val mode: String) {
     private fun show(route: Route = Route.Day(null)) {
         journal = Journal(Store(Clock("test"), MemoryDisk())).also(Demo::fill)
         session = Session(RuntimeEnvironment.getApplication()).also { it.useForTest(journal, Demo.TODAY) }
-        rule.setContent {
-            DotbookTheme(mode == "dark") { Box(Modifier.fillMaxSize().paper()) { Shell(session, journal, route) } }
-        }
+        rule.setContent { DotbookTheme(Look(if (mode == "dark") Theme.dark else Theme.light)) { Box(Modifier.fillMaxSize().paper()) { Shell(session, journal, route) } } }
     }
+    private fun shot(name: String) { rule.waitForIdle(); captureScreenRoboImage("../../screenshots/android-$mode-$name.png") }
 
-    private fun shot(name: String) {
-        rule.waitForIdle()
-        captureScreenRoboImage("../../screenshots/android-$mode-$name.png")
-    }
+    @Test fun today() { show(); shot("today") }
+    @Test fun month() { show(Route.Month(null)); shot("month"); rule.onNodeWithText("Add a habit").performScrollTo(); shot("habits") }
+    @Test fun future() { show(Route.Future); shot("future") }
+    @Test fun collections() { show(Route.Topics); shot("collections") }
+    @Test fun collection() { show(Route.Topic("kitchen")); shot("collection") }
+    @Test fun reviews() { show(Route.Reviews); shot("reviews") }
+    @Test fun week() { show(Route.Review("w:2027-03-01")); shot("week") }
+    @Test fun reviewed() { show(Route.Review("w:2027-02-22")); shot("reviewed") }
+    @Test fun calendar() { show(); rule.onNodeWithContentDescription("Calendar").performClick(); shot("calendar") }
+    @Test fun months() { show(Route.Month(null)); rule.onNodeWithContentDescription("All months").performClick(); shot("months") }
+    @Test fun settings() { show(Route.Settings); shot("settings"); rule.onNodeWithText("Sign out of this phone").performScrollTo(); shot("settings-more") }
 
-    @Test
-    fun today() {
-        show()
-        shot("today")
-    }
+    /** The longest titles, on a narrow phone with larger text. */
+    @Test @Config(qualifiers = "w360dp-h740dp-420dpi", fontScale = 1.15f) fun narrowDay() { show(Route.Day("2027-09-29")); shot("narrow-day") }
+    @Test @Config(qualifiers = "w360dp-h740dp-420dpi", fontScale = 1.15f) fun narrowMonth() { show(Route.Month("2027-09")); shot("narrow-month") }
+    @Test @Config(qualifiers = "w360dp-h740dp-420dpi", fontScale = 1.15f) fun narrowReview() { show(Route.Review("w:2027-02-22")); shot("narrow-review") }
 
-    @Test
-    fun month() {
-        show(Route.Month(null))
-        shot("month")
-        rule.onNodeWithText("Add a habit").performScrollTo()
-        shot("habits")
-    }
-
-    @Test
-    fun future() {
-        show(Route.Future)
-        shot("future")
-    }
-
-    @Test
-    fun collections() {
-        show(Route.Topics)
-        shot("collections")
-    }
-
-    @Test
-    fun collection() {
-        show(Route.Topic("kitchen"))
-        shot("collection")
-    }
-
-    @Test
-    fun reviews() {
-        show(Route.Reviews)
-        shot("reviews")
-    }
-
-    @Test
-    fun week() {
-        show(Route.Review("w:2027-03-01"))
-        shot("week")
-    }
-
-    @Test
-    fun reviewed() {
-        show(Route.Review("w:2027-02-22"))
-        shot("reviewed")
-    }
-
-    @Test
-    fun calendar() {
-        show()
-        rule.onNodeWithContentDescription("Calendar").performClick()
-        shot("calendar")
-    }
-
-    @Test
-    fun months() {
-        show(Route.Month(null))
-        rule.onNodeWithContentDescription("All months").performClick()
-        shot("months")
-    }
-
-    @Test
-    fun settings() {
-        show(Route.Settings)
-        shot("settings")
-    }
-
-    @Test
-    fun backFromReview() {
+    @Test fun backFromReview() {
         show()
         rule.onNode(hasText("Review") and hasClickAction()).performClick()
         rule.onNodeWithText("Not reviewed").assertIsDisplayed()
@@ -130,31 +72,24 @@ class ScreensTest(private val mode: String) {
         shot("back")
     }
 
-    @Test
-    fun bullet() {
+    @Test fun bullet() {
         show()
         rule.onNodeWithText("Call the plumber about the sink").performClick()
         rule.onNodeWithText("Move from Today").assertExists()
         shot("bullet")
     }
 
-    @Test
-    fun captureTaskEventNote() {
+    @Test fun captureTaskEventNote() {
         show()
-        for ((text, pen) in
-            listOf("Order the paint" to "Task", "Neighbors came by" to "Event", "Paint is NCS 2050" to "Note")) {
+        for ((text, pen) in listOf("Order the paint" to "Task", "Neighbors came by" to "Event", "Paint is NCS 2050" to "Note")) {
             rule.onNodeWithContentDescription("New bullet").performTextInput(text)
             rule.onNodeWithText(pen).performClick()
         }
-        assertEquals(
-            listOf(Kind.task, Kind.event, Kind.note),
-            journal.page("d/${Demo.TODAY}").takeLast(3).map { it.item.kind },
-        )
+        assertEquals(listOf(Kind.task, Kind.event, Kind.note), journal.page("d/${Demo.TODAY}").takeLast(3).map { it.item.kind })
         rule.onNodeWithText("Paint is NCS 2050").performScrollTo().assertIsDisplayed()
     }
 
-    @Test
-    fun captureWithADate() {
+    @Test fun captureWithADate() {
         show()
         rule.onNodeWithContentDescription("New bullet").performTextInput("Dentist April 14 3pm")
         rule.onNodeWithText("Goes to Future log, April 2027", substring = true).assertIsDisplayed()
@@ -167,8 +102,7 @@ class ScreensTest(private val mode: String) {
         assertTrue(journal.items().none { it.text == "Dentist" })
     }
 
-    @Test
-    fun theBoxGrowsToThreeLines() {
+    @Test fun theBoxGrowsToThreeLines() {
         show(Route.Review("m:2027-02"))
         val box = rule.onNodeWithContentDescription("New bullet")
         fun height() = rule.waitForIdle().let { box.fetchSemanticsNode().size.height }
@@ -184,19 +118,15 @@ class ScreensTest(private val mode: String) {
         rule.onNodeWithText("Goes to March 2027 tasks").assertIsDisplayed()
     }
 
-    @Test
-    fun theNoticeSitsOnTheLoggingBox() {
+    @Test fun theNoticeSitsOnTheLoggingBox() {
         show(Route.Review("w:2027-03-01"))
         rule.onNodeWithText("Finish review").performScrollTo().performClick()
-        val gap =
-            rule.onNodeWithContentDescription("New bullet").getUnclippedBoundsInRoot().top -
-                rule.onNodeWithText("Review done").getUnclippedBoundsInRoot().bottom
+        val gap = rule.onNodeWithContentDescription("New bullet").getUnclippedBoundsInRoot().top - rule.onNodeWithText("Review done").getUnclippedBoundsInRoot().bottom
         assertTrue("$gap", gap.value in 0f..48f)
         shot("notice")
     }
 
-    @Test
-    fun keepADateOnToday() {
+    @Test fun keepADateOnToday() {
         show()
         rule.onNodeWithContentDescription("New bullet").performTextInput("Plan the April 14 party")
         rule.onNodeWithText("· change", substring = true).performClick()
@@ -206,8 +136,7 @@ class ScreensTest(private val mode: String) {
         assertEquals("d/${Demo.TODAY}", journal.items().single { it.text == "Plan the April 14 party" }.log)
     }
 
-    @Test
-    fun migrateADay() {
+    @Test fun migrateADay() {
         show()
         rule.onNodeWithText("Migrate").performClick()
         rule.onNodeWithText("Moved 3 times. Still worth writing down again?").assertIsDisplayed()
@@ -221,8 +150,7 @@ class ScreensTest(private val mode: String) {
         assertEquals("m/2027-03", journal.items().single { it.text == "Compare boiler quotes" }.log)
     }
 
-    @Test
-    fun finishAndTick() {
+    @Test fun finishAndTick() {
         show()
         rule.onNodeWithContentDescription("Done: Call the plumber about the sink").performClick()
         assertNotNull(journal.item("plumber")?.done)
@@ -231,8 +159,7 @@ class ScreensTest(private val mode: String) {
         assertFalse(journal.ticked("h1", Demo.TODAY))
     }
 
-    @Test
-    fun signIn() {
+    @Test fun signIn() {
         session = Session(RuntimeEnvironment.getApplication())
         rule.setContent { Root(session) }
         shot("signin")

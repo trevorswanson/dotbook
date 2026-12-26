@@ -21,34 +21,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // Not again when the screen turns, or when it is opened from the recent apps.
-        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0)
-            follow(intent)
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) follow(intent)
         setContent { Root(session) }
     }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        follow(intent)
-    }
-
-    private fun follow(intent: Intent) {
-        Reminders.reviewIn(intent)?.let { session.goTo = it }
-    }
-
-    override fun onStart() {
-        super.onStart()
-        session.shown()
-    }
-
-    override fun onStop() {
-        super.onStop()
-        session.hidden()
-    }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); follow(intent) }
+    private fun follow(intent: Intent) { Reminders.reviewIn(intent)?.let { session.goTo = it } }
+    override fun onStart() { super.onStart(); session.shown() }
+    override fun onStop() { super.onStop(); session.hidden() }
 }
 
-/**
- * Only the capture bar, over whatever was on screen: from the tile, the widget, the shortcut or another app's Share.
- */
+/** Only the capture bar, over whatever was on screen: from the tile, the widget, the shortcut or another app's Share. */
 class CaptureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,36 +40,15 @@ class CaptureActivity : ComponentActivity() {
             finish()
             return
         }
-        val text =
-            listOfNotNull(
-                intent.getStringExtra(Intent.EXTRA_SUBJECT),
-                intent.getStringExtra(Intent.EXTRA_TEXT),
-                intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString(),
-            )
+        val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getStringExtra(Intent.EXTRA_TEXT), intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString())
         setContent { QuickCapture(session, text.distinct().joinToString(" ").take(2000), ::finish) }
     }
-
-    override fun onStart() {
-        super.onStart()
-        session.shown()
-    }
-
-    override fun onStop() {
-        super.onStop()
-        session.hidden()
-    }
+    override fun onStart() { super.onStart(); session.shown() }
+    override fun onStop() { super.onStop(); session.hidden() }
 
     companion object {
-        fun intent(context: Context): Intent =
-            Intent(context, CaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-
-        fun pending(context: Context): PendingIntent =
-            PendingIntent.getActivity(
-                context,
-                0,
-                intent(context),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
+        fun intent(context: Context): Intent = Intent(context, CaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        fun pending(context: Context): PendingIntent = PendingIntent.getActivity(context, 0, intent(context), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 }
 

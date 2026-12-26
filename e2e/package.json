@@ -2,12 +2,6 @@
   "name": "dotbook-e2e",
   "private": true,
   "type": "module",
-  "scripts": {
-    "test": "playwright test"
-  },
-  "devDependencies": {
-    "@axe-core/playwright": "^4.11.0",
-    "@playwright/test": "1.66.1",
-    "@types/node": "^22.0.0"
-  }
+  "scripts": {"test": "playwright test"},
+  "devDependencies": {"@axe-core/playwright": "^4.11.0", "@playwright/test": "1.66.1", "@types/node": "^22.0.0"}
 }

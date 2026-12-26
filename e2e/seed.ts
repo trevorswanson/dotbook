@@ -15,20 +15,12 @@ const item = (kind: string, text: string, log: string, f: F = {}) => {
   rows.push({ id, type: 'item', f: { kind, text, log, order: time, created: time, ...f } })
   return id
 }
-const mark = (id: string, log: string, to: string) =>
-  rows.push({
-    id: `mark:${id}:${log.replace('/', ':')}`,
-    type: 'mark',
-    f: { item: id, log, to, order: at(T), at: at(T) },
-  })
+const mark = (id: string, log: string, to: string) => rows.push({ id: `mark:${id}:${log.replace('/', ':')}`, type: 'mark', f: { item: id, log, to, order: at(T), at: at(T) } })
 
 export async function seed() {
   rows.length = 0
-  rows.push(
-    { id: 'kitchen', type: 'collection', f: { title: 'Kitchen remodel', order: 1 } },
-    { id: 'books', type: 'collection', f: { title: 'Books to read', order: 2 } },
-    { id: 'trip', type: 'collection', f: { title: 'Lake trip', order: 3 } },
-  )
+  rows.push({ id: 'kitchen', type: 'collection', f: { title: 'Kitchen remodel', order: 1 } }, { id: 'books', type: 'collection', f: { title: 'Books to read', order: 2 } },
+    { id: 'trip', type: 'collection', f: { title: 'Lake trip', order: 3 } })
   // today
   item('task', 'Call the plumber about the sink', 'd/' + T, { star: true, id: 'plumber' })
   item('event', 'Standup', 'd/' + T, { date: T, time: '09:30', done: null })
@@ -64,39 +56,21 @@ export async function seed() {
   item('task', 'Measure the window wall', 'c/kitchen', { done: at('2027-03-04') })
   mark('plumber', 'c/kitchen', 'd/' + T)
   item('note', 'The Left Hand of Darkness', 'c/books')
-  for (const [id, name, goal] of [
-    ['h1', 'Read', 7],
-    ['h2', 'Walk outside', 5],
-    ['h3', 'No phone after ten', 5],
-  ] as const) {
+  for (const [id, name, goal] of [['h1', 'Read', 7], ['h2', 'Walk outside', 5], ['h3', 'No phone after ten', 5]] as const) {
     rows.push({ id, type: 'habit', f: { name, goal, order: ++n } })
-    for (let d = 1; d <= 10; d++)
-      if ((d * (goal + n)) % 3)
-        rows.push({
-          id: `tick:${id}:2027-03-${String(d).padStart(2, '0')}`,
-          type: 'tick',
-          f: { habit: id, date: `2027-03-${String(d).padStart(2, '0')}`, on: true },
-        })
+    for (let d = 1; d <= 10; d++) if ((d * (goal + n)) % 3) rows.push({ id: `tick:${id}:2027-03-${String(d).padStart(2, '0')}`, type: 'tick', f: { habit: id, date: `2027-03-${String(d).padStart(2, '0')}`, on: true } })
   }
-  const review = (id: string, day: string, ...a: string[]) =>
-    rows.push({ id, type: 'review', f: { ...Object.fromEntries(a.map((t, n) => ['a' + (n + 1), t])), done: at(day) } })
+  const review = (id: string, day: string, ...a: string[]) => rows.push({ id, type: 'review', f: { ...Object.fromEntries(a.map((t, n) => ['a' + (n + 1), t])), done: at(day) } })
   review('m:2026-12', '2027-01-02', 'Two weeks with everyone in one house', 'Saying yes to every invitation')
   review('w:2027-02-08', '2027-02-15', 'Swam twice')
   review('w:2027-02-22', '2027-03-01', 'The cabinets are ordered', 'Too many calls in the mornings', 'Pick the tiles')
   const post = async (path: string, body: unknown, token = '') => {
-    const res = await fetch(url + path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-      body: JSON.stringify(body),
-    })
+    const res = await fetch(url + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body) })
     if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`)
     return res.json()
   }
   const { token } = await post('/api/login', { password: PASSWORD, device: 'Seed' })
   const ts = (Date.now() - 3600_000).toString(36).padStart(9, '0') + '-000-seed'
-  const changes = rows.map((r) => ({
-    ...r,
-    f: Object.fromEntries(Object.entries(r.f).map(([k, v]) => [k, { v, ts, base: '' }])),
-  }))
+  const changes = rows.map((r) => ({ ...r, f: Object.fromEntries(Object.entries(r.f).map(([k, v]) => [k, { v, ts, base: '' }])) }))
   await post('/api/sync', { protocol: 1, epoch: '', cursor: 0, changes }, token)
 }

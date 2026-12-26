@@ -1,24 +1,14 @@
+import { ClockRefused, Refused, SignInNeeded, type Link, type SyncReply } from './sync'
 import type { Pending } from './store'
-import { ClockRefused, type Link, Refused, SignInNeeded, type SyncReply } from './sync'
 
 export class Http implements Link {
   /** The browser signs in with a cookie. Tests, which have none, pass a token. */
-  constructor(
-    private base = '',
-    private token = '',
-  ) {}
+  constructor(private base = '', private token = '') {}
 
   async call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
     const res = await fetch(this.base + path, {
-      method,
-      signal,
-      redirect: 'error',
-      cache: 'no-store',
-      headers: {
-        'X-Dotbook': '1',
-        ...(body !== undefined && { 'Content-Type': 'application/json' }),
-        ...(this.token && { Authorization: 'Bearer ' + this.token }),
-      },
+      method, signal, redirect: 'error', cache: 'no-store',
+      headers: { 'X-Dotbook': '1', ...(body !== undefined && { 'Content-Type': 'application/json' }), ...(this.token && { Authorization: 'Bearer ' + this.token }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
     const out = await res.json()

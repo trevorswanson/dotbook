@@ -6,8 +6,6 @@ import dotbook.app.Session
 import dotbook.app.SqlDisk
 import dotbook.app.SyncState
 import dotbook.core.*
-import java.io.File
-import java.net.URI
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -17,57 +15,36 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.File
+import java.net.URI
 
 /** The app's own database and sign-in, against the real server. */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [36])
 class PhoneTest {
     private val address = "http://127.0.0.1:18451"
-    private val app
-        get() = RuntimeEnvironment.getApplication()
-
+    private val app get() = RuntimeEnvironment.getApplication()
     private lateinit var server: Process
     private val dir = kotlin.io.path.createTempDirectory("dotbook").toFile()
 
-    @Before
-    fun start() {
+    @Before fun start() {
         val bin = File("../../build/dotbook")
         check(bin.exists()) { "build the server first: (cd server && go build -o ../build/dotbook .)" }
-        server =
-            ProcessBuilder(bin.path)
-                .apply {
-                    environment() +=
-                        mapOf(
-                            "DOTBOOK_DATA" to dir.path,
-                            "DOTBOOK_PASSWORD" to "a long password",
-                            "DOTBOOK_ADDR" to "127.0.0.1:18451",
-                        )
-                    redirectErrorStream(true).redirectOutput(File(dir, "log"))
-                }
-                .start()
+        server = ProcessBuilder(bin.path).apply {
+            environment() += mapOf("DOTBOOK_DATA" to dir.path, "DOTBOOK_PASSWORD" to "a long password", "DOTBOOK_ADDR" to "127.0.0.1:18451")
+            redirectErrorStream(true).redirectOutput(File(dir, "log"))
+        }.start()
         until("server") { runCatching { URI("$address/healthz").toURL().readText() }.isSuccess }
-        if (!androidx.work.WorkManager.isInitialized())
-            androidx.work.WorkManager.initialize(app, androidx.work.Configuration.Builder().build())
+        if (!androidx.work.WorkManager.isInitialized()) androidx.work.WorkManager.initialize(app, androidx.work.Configuration.Builder().build())
     }
-
-    @After
-    fun stop() {
-        server.destroy()
-        server.waitFor()
-        dir.deleteRecursively()
-    }
+    @After fun stop() { server.destroy(); server.waitFor(); dir.deleteRecursively() }
 
     private fun until(what: String, ok: () -> Boolean) {
-        repeat(200) {
-            shadowOf(Looper.getMainLooper()).idle()
-            if (ok()) return
-            Thread.sleep(30)
-        }
+        repeat(200) { shadowOf(Looper.getMainLooper()).idle(); if (ok()) return; Thread.sleep(30) }
         fail("still waiting for $what")
     }
 
-    @Test
-    fun databaseKeepsEverything() {
+    @Test fun databaseKeepsEverything() {
         val first = Journal(Store(Clock("one"), SqlDisk(app, "a.db"))).also(Demo::fill)
         val again = Journal(Store(Clock("one"), SqlDisk(app, "a.db")))
         assertEquals(first.items().toSet(), again.items().toSet())
@@ -76,8 +53,16 @@ class PhoneTest {
         assertTrue(again.store.clock.next() > before)
     }
 
-    @Test
-    fun signInLogOfflineAndCatchUp() {
+    @Test fun aLateSyncDoesNotBringTheJournalBackAfterSignOut() {
+        val disk = SqlDisk(app, "b.db")
+        val journal = Journal(Store(Clock("one"), disk))
+        disk.close()
+        app.deleteDatabase("b.db")
+        journal.also(Demo::fill)
+        assertFalse(app.getDatabasePath("b.db").exists())
+    }
+
+    @Test fun signInLogOfflineAndCatchUp() {
         val phone = Session(app)
         phone.shown()
         phone.signIn(address, "a long password", "Test phone")

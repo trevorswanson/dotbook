@@ -1,27 +1,12 @@
 // The local copy of the journal, and the list of changes the server hasn't confirmed.
-import { type Clock, stampMs, stampNode } from './clock'
+import { Clock, stampMs, stampNode } from './clock'
 
 export type Value = string | number | boolean | null
 export type Fields = Record<string, [Value, string]>
-export interface Rec {
-  id: string
-  type: string
-  f: Fields
-}
-export interface Pending {
-  id: string
-  type: string
-  f: Record<string, { v: Value; ts: string; base: string }>
-}
-export interface Meta {
-  epoch: string
-  cursor: number
-}
-export interface Edit {
-  id: string
-  type: string
-  f: Record<string, Value>
-}
+export interface Rec { id: string; type: string; f: Fields }
+export interface Pending { id: string; type: string; f: Record<string, { v: Value; ts: string; base: string }> }
+export interface Meta { epoch: string; cursor: number }
+export interface Edit { id: string; type: string; f: Record<string, Value> }
 
 /** Where the local copy is saved. save must write all of it or none, and saves must land in the order of the calls. */
 export interface Disk {
@@ -37,10 +22,7 @@ export class Store {
   private saving: Promise<void> = Promise.resolve()
   onSaveError: (e: unknown) => void = () => {}
 
-  constructor(
-    public clock: Clock,
-    private disk: Disk,
-  ) {}
+  constructor(public clock: Clock, private disk: Disk) {}
 
   async load() {
     const { recs, pending, meta } = await this.disk.load()
@@ -55,29 +37,22 @@ export class Store {
     this.listeners.add(fn)
     return () => void this.listeners.delete(fn)
   }
-  private tell(mine: boolean) {
-    for (const fn of this.listeners) fn(mine)
-  }
+  private tell(mine: boolean) { for (const fn of this.listeners) fn(mine) }
 
   private persist(ids: Iterable<string>, settled: string[] = []) {
     const list = [...ids]
     const change = structuredClone({
       recs: list.flatMap((id) => this.recs.get(id) ?? []),
       pending: list.flatMap((id) => this.pending.get(id) ?? []),
-      settled,
-      meta: this.meta,
+      settled, meta: this.meta,
     })
     // Handed over right away, not after the save before it: the page may be closed in the next moment. The disk keeps the order.
     const save = this.disk.save(change).catch((e) => this.onSaveError(e))
     this.saving = Promise.all([this.saving, save]).then(() => {})
   }
-  saved() {
-    return this.saving
-  }
+  saved() { return this.saving }
 
-  get(id: string, field: string): Value | undefined {
-    return this.recs.get(id)?.f[field]?.[0]
-  }
+  get(id: string, field: string): Value | undefined { return this.recs.get(id)?.f[field]?.[0] }
 
   /** Makes edits that belong together under one stamp. Returns a function that takes them back. */
   edit(edits: Edit[]): () => void {
@@ -127,16 +102,9 @@ export class Store {
         else if (p.f[k]) p.f[k].base = ts // edited again meanwhile, on top of what was sent
       }
       if (Object.keys(p.f).length) touched.add(s.id)
-      else {
-        this.pending.delete(s.id)
-        settled.push(s.id)
-      }
+      else { this.pending.delete(s.id); settled.push(s.id) }
     }
-    for (const r of recs)
-      if (this.merge(r)) {
-        touched.add(r.id)
-        news = true
-      }
+    for (const r of recs) if (this.merge(r)) { touched.add(r.id); news = true }
     const moved = meta.cursor !== this.meta.cursor || meta.epoch !== this.meta.epoch
     this.meta = meta
     if (touched.size || settled.length || moved) this.persist(touched, settled)
@@ -205,7 +173,5 @@ export class Store {
     if (recs.length || pending.length) this.tell(false)
   }
 
-  isMine(ts: string) {
-    return stampNode(ts) === this.clock.node
-  }
+  isMine(ts: string) { return stampNode(ts) === this.clock.node }
 }

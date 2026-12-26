@@ -18,13 +18,12 @@ android {
         versionName = System.getenv("DOTBOOK_VERSION") ?: "0.0.1"
     }
     signingConfigs {
-        if (keyFile != null)
-            create("release") {
-                storeFile = file(keyFile)
-                storePassword = System.getenv("DOTBOOK_KEYSTORE_PASSWORD")
-                keyAlias = "dotbook"
-                keyPassword = System.getenv("DOTBOOK_KEYSTORE_PASSWORD")
-            }
+        if (keyFile != null) create("release") {
+            storeFile = file(keyFile)
+            storePassword = System.getenv("DOTBOOK_KEYSTORE_PASSWORD")
+            keyAlias = "dotbook"
+            keyPassword = System.getenv("DOTBOOK_KEYSTORE_PASSWORD")
+        }
     }
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
@@ -35,19 +34,10 @@ android {
             signingConfig = signingConfigs.findByName("release")
         }
     }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-    buildFeatures {
-        compose = true
-        buildConfig = true
-    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    buildFeatures { compose = true; buildConfig = true }
     testOptions.unitTests.isIncludeAndroidResources = true
-    lint {
-        warningsAsErrors = true
-        disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
-    }
+    lint { warningsAsErrors = true; disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi") }
 }
 
 dependencies {

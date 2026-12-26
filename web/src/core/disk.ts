@@ -1,15 +1,7 @@
 import type { Disk, Meta, Pending, Rec } from './store'
 
-const done = (t: IDBTransaction) =>
-  new Promise<void>((ok, no) => {
-    t.oncomplete = () => ok()
-    t.onerror = t.onabort = () => no(t.error)
-  })
-const result = <T>(r: IDBRequest<T>) =>
-  new Promise<T>((ok, no) => {
-    r.onsuccess = () => ok(r.result)
-    r.onerror = () => no(r.error)
-  })
+const done = (t: IDBTransaction) => new Promise<void>((ok, no) => { t.oncomplete = () => ok(); t.onerror = t.onabort = () => no(t.error) })
+const result = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) })
 
 /** The browser's own database. Tabs of the same browser share it and tell each other what they changed. */
 export class IdbDisk implements Disk {
@@ -33,10 +25,7 @@ export class IdbDisk implements Disk {
     }
     const t = this.db.transaction(['recs', 'pending', 'meta'])
     const [recs, pending, meta] = await Promise.all([
-      result<Rec[]>(t.objectStore('recs').getAll()),
-      result<Pending[]>(t.objectStore('pending').getAll()),
-      result<Meta>(t.objectStore('meta').get('meta')),
-    ])
+      result<Rec[]>(t.objectStore('recs').getAll()), result<Pending[]>(t.objectStore('pending').getAll()), result<Meta>(t.objectStore('meta').get('meta'))])
     return { recs, pending, meta }
   }
   async save(c: { recs: Rec[]; pending: Pending[]; settled: string[]; meta?: Meta }) {
@@ -61,9 +50,7 @@ export class MemoryDisk implements Disk {
   recs = new Map<string, Rec>()
   pending = new Map<string, Pending>()
   meta?: Meta
-  async load() {
-    return structuredClone({ recs: [...this.recs.values()], pending: [...this.pending.values()], meta: this.meta })
-  }
+  async load() { return structuredClone({ recs: [...this.recs.values()], pending: [...this.pending.values()], meta: this.meta }) }
   async save(c: { recs: Rec[]; pending: Pending[]; settled: string[]; meta?: Meta }) {
     for (const r of c.recs) this.recs.set(r.id, r)
     for (const p of c.pending) this.pending.set(p.id, p)

@@ -1,6 +1,6 @@
-import { effect, signal } from '@preact/signals'
+import { signal, effect } from '@preact/signals'
 import { Clock, randomId } from './core/clock'
-import { type Day, dayOf } from './core/dates'
+import { dayOf, timeLabel, type Day } from './core/dates'
 import { IdbDisk } from './core/disk'
 import { Http } from './core/http'
 import { Journal, type Undo } from './core/journal'
@@ -16,9 +16,12 @@ export const toast = signal<{ text: string; undo?: Undo; key: number } | null>(n
 export const opened = signal<string | null>(null)
 export const ready = signal<'loading' | 'signin' | 'open' | 'broken'>('loading')
 
-const disk = new IdbDisk()
+let disk = new IdbDisk()
 export let journal: Journal
 export let syncer: Syncer
+
+/** A time as the person wants to read it. */
+export const clock = (t: string) => timeLabel(t, journal.hours24)
 
 const DEVICE = 'dotbook-device'
 export const deviceId = () => localStorage.getItem(DEVICE)
@@ -26,18 +29,13 @@ export const deviceId = () => localStorage.getItem(DEVICE)
 export async function openJournal() {
   // Two tabs share a device but need their own clocks, so each adds two letters.
   const store = new Store(new Clock((deviceId() ?? 'new') + randomId(2)), disk)
-  store.onSaveError = () =>
-    say('This browser could not save. Free up space, and keep the page open until it has synced.')
+  store.onSaveError = () => say('This browser could not save. Free up space, and keep the page open until it has synced.')
   disk.onOtherTab = (recs, pending) => store.absorb(recs, pending)
   await store.load()
   journal = new Journal(store)
   journal.onRead = () => void version.value
-  store.subscribe(() => {
-    version.value++
-  })
-  syncer = new Syncer(store, http, (s) => {
-    syncState.value = s
-  })
+  store.subscribe(() => { version.value++ })
+  syncer = new Syncer(store, http, (s) => { syncState.value = s })
   syncer.start()
   ready.value = 'open'
   void navigator.storage?.persist?.()
@@ -62,11 +60,7 @@ export async function signIn(password: string, device: string) {
 
 export async function signOut() {
   syncer.stop()
-  try {
-    await http.call('POST', '/api/logout', {})
-  } catch {
-    /* offline: the device can be removed from another one */
-  }
+  try { await http.call('POST', '/api/logout', {}) } catch { /* offline: the device can be removed from another one */ }
   await journal.store.saved()
   await disk.erase()
   localStorage.removeItem(DEVICE)
@@ -79,32 +73,20 @@ export function go(to: string, replace = false) {
   path.value = location.pathname
   scrollTo(0, 0)
 }
-addEventListener('popstate', () => {
-  path.value = location.pathname
-  opened.value = null
-})
+addEventListener('popstate', () => { path.value = location.pathname; opened.value = null })
 addEventListener('online', () => syncer?.nudge())
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return
   today.value = dayOf(new Date())
   syncer?.nudge()
 })
-setInterval(() => {
-  today.value = dayOf(new Date())
-}, 30000)
+setInterval(() => { today.value = dayOf(new Date()) }, 30000)
 
 let count = 0
-export function say(text: string, undo?: Undo) {
-  toast.value = { text, undo, key: ++count }
-}
+export function say(text: string, undo?: Undo) { toast.value = { text, undo, key: ++count } }
 effect(() => {
   const t = toast.value
   if (!t) return
-  const timer = setTimeout(
-    () => {
-      toast.value = null
-    },
-    t.undo ? 7000 : 4000,
-  )
+  const timer = setTimeout(() => { toast.value = null }, t.undo ? 7000 : 4000)
   return () => clearTimeout(timer)
 })
