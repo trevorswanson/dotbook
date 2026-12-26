@@ -43,7 +43,7 @@ def wait(label, seconds=40, exact=False, field=False):
         time.sleep(0.7)
     shot("failed")
     print([(n.get("class"), n.get("text"), n.get("content-desc")) for n in nodes() if n.get("text") or n.get("content-desc")])
-    print(shell("logcat -d -t 60 AndroidRuntime:E dotbook:V *:S", check=False)[-6000:])
+    print(shell("logcat -d -t 60 AndroidRuntime:E InputDispatcher:W *:S", check=False)[-6000:])
     sys.exit(f"never appeared: {label}")
 
 
@@ -55,8 +55,12 @@ def tap(label, exact=False, field=False):
 
 def write(field, text):
     tap(field, exact=True, field=True)
-    shell("input text '" + text.replace(" ", "%s") + "'")
-    time.sleep(0.6)
+    # In pieces, because a slow emulator drops keys that wait too long.
+    for i in range(0, len(text), 6):
+        shell("input text '" + text[i : i + 6].replace(" ", "%s") + "'")
+        time.sleep(0.4)
+    if field != "Password":
+        wait(text, exact=True)
 
 
 def shot(name):

@@ -187,6 +187,8 @@ fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
                 catch (_: SignInNeeded) { "That password is not right." }
                 catch (_: TooManyTries) { "Too many tries. Wait half a minute, then try again." }
                 catch (e: java.net.UnknownHostException) { "No server was found at that address." }
+                catch (e: java.net.ConnectException) { "Nothing answered at that address. Check it, and the port if it has one." }
+                catch (e: java.net.SocketTimeoutException) { "The server took too long to answer." }
                 catch (e: javax.net.ssl.SSLException) { "The server's certificate could not be checked." }
                 catch (e: Exception) { e.message ?: "The server did not answer." }
             }
