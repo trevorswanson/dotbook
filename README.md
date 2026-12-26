@@ -47,7 +47,8 @@ from `backups/` to `dotbook.db`, and start it. Devices then send back anything t
 ## Install the Android app
 
 Add this repository's address in [Obtainium](https://github.com/ImranR98/Obtainium), or download the APK from Releases.
-Android 8 or later. To log without opening the app, long-press its icon, or add the "Log a bullet" quick settings tile or
+Android 8 or later. From Android 17, allow
+"nearby devices" when it asks: that is how an app may reach a server on your home network. To log without opening the app, long-press its icon, or add the "Log a bullet" quick settings tile or
 widget. You can also share text to it from other apps.
 
 ## Keys in the browser
