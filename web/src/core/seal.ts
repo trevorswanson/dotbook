@@ -1,6 +1,6 @@
 // Encrypts what goes to the server and decrypts what comes back, for a journal that the server must not be able to read.
 // The local copy stays as it is. spec/seal.json has cases that the Android app must get the same answers for.
-import type { Fields, Pending, Rec, Value } from './store'
+import type { Fields, Meta, Pending, Rec, Value } from './store'
 import { type Link, Refused, type SyncReply } from './sync'
 
 /** Both are made from the journal's key. Scripts can use them, but can't read them. */
@@ -12,17 +12,17 @@ export interface Keys {
 /** What came from the server can't be decrypted: it was changed, or it is from a newer app or another key. */
 export class Unreadable extends Refused {}
 
-type Bytes = Uint8Array<ArrayBuffer>
+export type Bytes = Uint8Array<ArrayBuffer>
 const FORMAT = '1'
 const STEP = 128
 const NONCE = 12
 const text = new TextEncoder()
 const words = new TextDecoder('utf-8', { fatal: true })
-const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+export const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
 
-const hmacKey = (raw: BufferSource) =>
+export const hmacKey = (raw: BufferSource) =>
   crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-const hmac = async (key: CryptoKey, s: string) => crypto.subtle.sign('HMAC', key, text.encode(s))
+export const hmac = async (key: CryptoKey, s: string) => crypto.subtle.sign('HMAC', key, text.encode(s))
 
 export const newJournalKey = () => crypto.getRandomValues(new Uint8Array(32))
 
@@ -82,16 +82,16 @@ export async function open(keys: Keys, v: Value, record: string, field: string, 
   }
 }
 
-function toBase64(b: Uint8Array) {
+export function toBase64(b: Uint8Array) {
   let s = ''
   for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192))
   return btoa(s).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
 }
-const fromBase64 = (s: string) =>
+export const fromBase64 = (s: string) =>
   Uint8Array.from(atob(s.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0))
 
 /** The server writes conflicts in an encrypted journal under such an id, around a value that it can't read. */
-const isServers = (id: string) => /^c[0-9a-f]{20}$/.test(id)
+export const isServers = (id: string) => /^c[0-9a-f]{20}$/.test(id)
 
 /** The fields with a person's words. Only these are worth offering back after a conflict. */
 const isProse = (type: string, field: string) =>
@@ -151,7 +151,7 @@ export class SealedLink implements Link {
     const reply = await this.link.sync({ ...body, changes, sealed: true }, signal)
     return { ...reply, records: await Promise.all(reply.records.map((r) => openRecord(this.keys, r))) }
   }
-  wait(cursor: number, signal: AbortSignal) {
-    return this.link.wait(cursor, signal)
+  wait(meta: Meta, signal: AbortSignal) {
+    return this.link.wait(meta, signal)
   }
 }

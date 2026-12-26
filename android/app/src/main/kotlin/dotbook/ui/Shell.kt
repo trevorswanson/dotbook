@@ -89,25 +89,31 @@ fun Root(session: Session) =
     DotbookTheme(session.look) {
         Box(Modifier.fillMaxSize().paper()) {
             val journal = session.journal
-            if (!session.signedIn)
-                rememberScrollState().let { scroll ->
-                    Column(
-                        Modifier.fillMaxSize()
-                            .safeDrawingPadding()
-                            .dots(scroll)
-                            .verticalScroll(scroll)
-                            .gridColumn()
-                            .padding(vertical = Size.grid * 3)
-                    ) {
-                        if (session.back == null) SignIn(session) else FromProvider(session)
-                    }
-                }
+            if (!session.signedIn) Alone { if (session.back == null) SignIn(session) else FromProvider(session) }
+            // There is nothing to show yet on a new phone.
+            else if (journal != null && session.state == SyncState.locked && journal.store.read { it.isEmpty() })
+                Alone { Unlock(session) {} }
             else if (journal != null) {
                 Shell(session, journal)
                 if (session.back != null) Sheet(session::doneWithProvider) { FromProvider(session) }
             }
         }
     }
+
+/** A page without the rest of the app. */
+@Composable
+private fun Alone(content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    Column(
+        Modifier.fillMaxSize()
+            .safeDrawingPadding()
+            .dots(scroll)
+            .verticalScroll(scroll)
+            .gridColumn()
+            .padding(vertical = Size.grid * 3),
+        content = content,
+    )
+}
 
 /** The page that the logging box writes on, and whether that is [away]: another page than the one on screen. */
 private class Target(val log: String, val away: Boolean)
@@ -162,7 +168,14 @@ fun Shell(session: Session, journal: Journal, start: Route = Route.Day(null)) {
             { opened = it },
         )
     }
-    val onSync: () -> Unit = { if (session.state == SyncState.signin) signing = true else nav.go(Route.Settings) }
+    val onSync: () -> Unit = {
+        when (session.state) {
+            SyncState.signin,
+            SyncState.locked,
+            SyncState.opened -> signing = true
+            else -> nav.go(Route.Settings)
+        }
+    }
     // From a reminder.
     LaunchedEffect(session.goTo) {
         session.goTo?.let {
@@ -218,7 +231,16 @@ fun Shell(session: Session, journal: Journal, start: Route = Route.Day(null)) {
         else Tabs(route, nav)
     }
     opened?.let { ItemSheet(session, journal, it) { opened = null } }
-    if (signing) Sheet({ signing = false }) { SignIn(session, again = true) { signing = false } }
+    if (signing)
+        Sheet({ signing = false }) {
+            val done = { signing = false }
+            // Kept while the sheet is open, because the state changes before it has closed.
+            when (remember { session.state }) {
+                SyncState.locked -> Unlock(session, done)
+                SyncState.opened -> TurnedOff(session, done)
+                else -> SignIn(session, again = true, onDone = done)
+            }
+        }
 }
 
 @Composable
@@ -372,6 +394,10 @@ private val SYNC_TEXT =
         SyncState.refused to "The server refused a change. Update the server, then try again.",
         SyncState.full to
             "Your journal has used up its room on the server. Changes are saved here. Ask whoever runs the server for more.",
+        SyncState.locked to
+            "Your journal is encrypted, and this phone needs your password to open it. Changes are saved here.",
+        SyncState.opened to
+            "Your journal on the server is not encrypted any more, so nothing is sent there. Changes are saved here.",
         SyncState.blocked to
             "Android is keeping Dotbook off your home network, where your server is. Changes are saved here.",
     )
@@ -475,6 +501,7 @@ fun SettingsPage(session: Session, journal: Journal) {
         }
         ReminderSettings(session)
         Panel("Account") { AccountLine(session) { scope.launch { load() } } }
+        Panel("Encryption") { EncryptionLines(session) }
         Panel("Devices") {
             if (devices == null) Quiet("Shown when the server is in reach.", Modifier.padding(vertical = Size.grid / 2))
             devices.orEmpty().forEachIndexed { n, d ->

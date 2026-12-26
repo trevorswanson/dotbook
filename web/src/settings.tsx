@@ -2,8 +2,9 @@ import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useState } from 'preact/hooks'
 import { AccountLine } from './account'
 import { dayLabel, dayOf, syncedLabel } from './core/dates'
+import { EncryptionLines } from './encryption'
 import { look, setLook } from './look'
-import { http, journal, say, signOut, syncedAt, syncer, syncState, today } from './state'
+import { hasKey, http, journal, say, signOut, syncedAt, syncer, syncState, today } from './state'
 import { Choice, Sheet } from './ui'
 
 const STATES = {
@@ -13,6 +14,8 @@ const STATES = {
   signin: 'This device needs to sign in again. Changes are saved here.',
   refused: 'The server refused a change. Update the server, then try again.',
   full: 'Your journal has used up its room on the server. Changes are saved here. Ask whoever runs the server for more.',
+  locked: 'Your journal is encrypted, and this browser needs your password to open it. Changes are saved here.',
+  opened: 'Your journal on the server is not encrypted any more, so nothing is sent there. Changes are saved here.',
 }
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -156,6 +159,9 @@ export function SettingsPage() {
       <Group title="Account">
         <AccountLine onChange={() => void load()} />
       </Group>
+      <Group title="Encryption">
+        <EncryptionLines />
+      </Group>
       <Group title="Devices">
         {devices ? (
           <ul class="devices">
@@ -200,7 +206,7 @@ export function SettingsPage() {
             aria-label="Download everything"
             onClick={async () => {
               try {
-                const data = await http.call('GET', '/api/export')
+                const data = hasKey.value ? journal.export() : await http.call('GET', '/api/export')
                 const a = document.createElement('a')
                 a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }))
                 a.download = `dotbook-${today.value}.json`

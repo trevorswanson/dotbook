@@ -8,6 +8,7 @@ import { ResetPage, SignIn } from './account'
 import { Capture } from './capture'
 import { reviewTarget } from './core/capture'
 import { addMonths, isMonth, monthOf } from './core/dates'
+import { RecoverPage, TurnedOff, Unlock } from './encryption'
 import { ItemSheet } from './item'
 import { EmailPage, ForgotPage, JoinPage, ProviderPage, RegisterPage } from './join'
 import { CollectionPage, CollectionsPage, DayPage, dayFrom, FuturePage, MigratePage, MonthPage } from './pages'
@@ -111,6 +112,8 @@ const DOTS = {
   signin: 'Sign in again',
   refused: 'Sync problem',
   full: 'Journal is full',
+  locked: 'Locked',
+  opened: 'Encryption is off',
 }
 
 function Shell() {
@@ -119,7 +122,8 @@ function Shell() {
   const state = syncState.value
   const to = target()
   const onDay = at === '/' && !!to
-  const onSync = () => (state === 'signin' ? setAsking(true) : go('/settings'))
+  const asks = state === 'signin' || state === 'locked' || state === 'opened'
+  const onSync = () => (asks ? setAsking(true) : go('/settings'))
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
@@ -164,7 +168,7 @@ function Shell() {
           ))}
         </div>
       </nav>
-      {(state === 'signin' || state === 'refused' || state === 'full') && (
+      {(asks || state === 'refused' || state === 'full') && (
         <button type="button" class="trouble" onClick={onSync}>
           {DOTS[state]}
         </button>
@@ -201,9 +205,15 @@ function Shell() {
         </div>
       </div>
       <ItemSheet />
-      {asking && (
-        <Sheet title="Sign in" onClose={() => setAsking(false)}>
-          <SignIn again={() => setAsking(false)} />
+      {asking && asks && (
+        <Sheet title={DOTS[state]} onClose={() => setAsking(false)}>
+          {state === 'locked' ? (
+            <Unlock done={() => setAsking(false)} />
+          ) : state === 'opened' ? (
+            <TurnedOff done={() => setAsking(false)} />
+          ) : (
+            <SignIn again={() => setAsking(false)} />
+          )}
         </Sheet>
       )}
     </div>
@@ -242,6 +252,7 @@ const ALONE: Record<string, () => VNode> = {
   '/join': JoinPage,
   '/email': EmailPage,
   '/provider': ProviderPage,
+  '/recover': RecoverPage,
 }
 
 export function App() {
@@ -272,6 +283,13 @@ export function App() {
         </main>
       )
   }
+  // There is nothing to show yet in a new browser.
+  if (syncState.value === 'locked' && !journal.store.recs.size)
+    return (
+      <main class="alone">
+        <Unlock />
+      </main>
+    )
   return <Shell />
 }
 

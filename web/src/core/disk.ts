@@ -1,3 +1,4 @@
+import type { Held } from './lock'
 import type { Disk, Meta, Pending, Rec } from './store'
 
 const done = (t: IDBTransaction) =>
@@ -13,12 +14,13 @@ const result = <T>(r: IDBRequest<T>) =>
 
 /** The browser's own database. Tabs of the same browser share it and tell each other what they changed. */
 export class IdbDisk implements Disk {
-  private db!: IDBDatabase
+  private db?: IDBDatabase
   private channel: BroadcastChannel | null = null
   onOtherTab: (recs: Rec[], pending: Pending[]) => void = () => {}
   constructor(private name = 'dotbook') {}
 
-  async load() {
+  private async open() {
+    if (this.db) return
     const open = indexedDB.open(this.name, 1)
     open.onupgradeneeded = () => {
       open.result.createObjectStore('recs', { keyPath: 'id' })
@@ -26,12 +28,15 @@ export class IdbDisk implements Disk {
       open.result.createObjectStore('meta')
     }
     this.db = await result(open)
-    this.db.onversionchange = () => this.db.close()
+    this.db.onversionchange = () => this.db?.close()
     if (typeof BroadcastChannel !== 'undefined') {
       this.channel = new BroadcastChannel(this.name)
       this.channel.onmessage = (e) => this.onOtherTab(e.data.recs, e.data.pending)
     }
-    const t = this.db.transaction(['recs', 'pending', 'meta'])
+  }
+  async load() {
+    await this.open()
+    const t = this.db!.transaction(['recs', 'pending', 'meta'])
     const [recs, pending, meta] = await Promise.all([
       result<Rec[]>(t.objectStore('recs').getAll()),
       result<Pending[]>(t.objectStore('pending').getAll()),
@@ -40,7 +45,7 @@ export class IdbDisk implements Disk {
     return { recs, pending, meta }
   }
   async save(c: { recs: Rec[]; pending: Pending[]; settled: string[]; meta?: Meta }) {
-    const t = this.db.transaction(['recs', 'pending', 'meta'], 'readwrite')
+    const t = this.db!.transaction(['recs', 'pending', 'meta'], 'readwrite')
     for (const r of c.recs) t.objectStore('recs').put(r)
     for (const p of c.pending) t.objectStore('pending').put(p)
     for (const id of c.settled) t.objectStore('pending').delete(id)
@@ -49,9 +54,21 @@ export class IdbDisk implements Disk {
     await done(t)
     this.channel?.postMessage({ recs: c.recs, pending: c.pending })
   }
+  /** The keys of an encrypted journal. The browser keeps them in a form that no script can read. */
+  async keys(): Promise<Held | null> {
+    await this.open()
+    return (await result<Held | undefined>(this.db!.transaction('meta').objectStore('meta').get('keys'))) ?? null
+  }
+  async saveKeys(keys: Held | null) {
+    await this.open()
+    const t = this.db!.transaction('meta', 'readwrite')
+    if (keys) t.objectStore('meta').put(keys, 'keys')
+    else t.objectStore('meta').delete('keys')
+    await done(t)
+  }
   async erase() {
     this.channel?.close()
-    this.db.close()
+    this.db?.close()
     await result(indexedDB.deleteDatabase(this.name) as IDBRequest)
   }
 }

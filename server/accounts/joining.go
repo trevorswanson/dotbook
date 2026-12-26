@@ -224,6 +224,9 @@ func (a *Accounts) Remove(id string) error {
 		return err
 	}
 	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO leftovers SELECT m.journal FROM moves m JOIN accounts a ON a.id=m.account WHERE a.id=? AND a.admin=0`, id); err != nil {
+		return err
+	}
 	res, err := tx.Exec(`DELETE FROM accounts WHERE id=? AND admin=0`, id)
 	if err != nil {
 		return err
@@ -231,7 +234,7 @@ func (a *Accounts) Remove(id string) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNone
 	}
-	for _, table := range []string{"devices", "codes", "addresses", "identities"} {
+	for _, table := range []string{"devices", "codes", "addresses", "identities", "keys", "moves"} {
 		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE account=?`, id); err != nil {
 			return err
 		}

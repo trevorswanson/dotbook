@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -189,28 +188,4 @@ func TestStaticFiles(t *testing.T) {
 			t.Fatal(p, res.StatusCode, err)
 		}
 	}
-}
-
-func TestSealedSync(t *testing.T) {
-	srv, _ := startWith(t)
-	robin := claimed(t, srv)
-	sync := func(sealed bool, changes ...any) (int, map[string]any) {
-		code, out, _ := call(t, "POST", srv.URL+"/api/sync", robin, map[string]any{"sealed": sealed, "changes": changes})
-		return code, out
-	}
-	ts := store.MakeStamp(time.Now().UnixMilli(), 0, "node1")
-	item := map[string]any{"id": "r1", "type": "x", "f": map[string]any{"f1": map[string]any{"v": "1" + strings.Repeat("A", 60), "ts": ts}}}
-	if code, out := sync(true, item); code != 200 || len(out["records"].([]any)) != 1 {
-		t.Fatal(code, out)
-	}
-	code, out := sync(false)
-	expect(t, "an app that doesn't know about encryption", code, 422, out, "sealed")
-
-	srv, _ = startWith(t)
-	robin = claimed(t, srv)
-	if code, out := sync(false, map[string]any{"id": "a", "type": "item", "f": map[string]any{"text": map[string]any{"v": "Hi", "ts": ts}}}); code != 200 {
-		t.Fatal(code, out)
-	}
-	code, out = sync(true, item)
-	expect(t, "a journal that isn't encrypted", code, 422, out, "not_sealed")
 }

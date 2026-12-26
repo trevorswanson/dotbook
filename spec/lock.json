@@ -1,0 +1,50 @@
+{
+  "about": "How the key of an encrypted journal is locked. The unlock key is HMAC-SHA256 of \"dotbook unlock v1\", keyed with Argon2id of the password, or with the recovery code itself. A lock is AES-256-GCM of the journal key, with \"dotbook lock v1\" and what opens it as additional data. Devices use random nonces.",
+  "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "proof": "91c105989e2c38694c32f6afff3e6167919a1c1c3ab5582d19f7c339d20046c0",
+  "password": {
+    "password": "pässwörd fine",
+    "kdf": {
+      "alg": "argon2id",
+      "m": 19456,
+      "t": 2,
+      "p": 1,
+      "salt": "ffeeddccbbaa99887766554433221100"
+    },
+    "lock": "1AQEBAQEBAQEBAQEB8jw_yjz1tki-Zj0d26juf2FPnQ0RN0xOhPSZh0PqGGtwoQpq8zSwH0YFWbQAuz7v"
+  },
+  "recovery": {
+    "typed": [
+      "0123-4567-89AB-CDEF-GHJK-MNPQ-RSTV",
+      " o123 4567 89ab cdef ghjk mnpq rstv",
+      "0i234567 89abcdefghjkmnpqrstv",
+      "0L23456789ABCDEFGHJKMNPQRSTV"
+    ],
+    "secret": "1204242d5b9e96449faf335ab505094368730d7648fe516943bb31558c160767",
+    "lock": "1AgICAgICAgICAgICTBffL-tBopt51j0mlK6L6h2FD8UKhG7ddmhxyimsiW89GzRij0W-T8ERF8yggh29"
+  },
+  "mistyped": [
+    "",
+    "0123-4567-89AB",
+    "0123-4567-89AB-CDEF-GHJK-MNPQ-RSTU",
+    "0123-4567-89AB-CDEF-GHJK-MNPQ-RSTVW"
+  ],
+  "refused": [
+    {
+      "why": "the other lock",
+      "lock": "1AgICAgICAgICAgICTBffL-tBopt51j0mlK6L6h2FD8UKhG7ddmhxyimsiW89GzRij0W-T8ERF8yggh29"
+    },
+    {
+      "why": "changed",
+      "lock": "1AQEBAQEBAQEBAQEB8jwAyjz1tki-Zj0d26juf2FPnQ0RN0xOhPSZh0PqGGtwoQpq8zSwH0YFWbQAuz7v"
+    },
+    {
+      "why": "cut short",
+      "lock": "1AQEBAQEBAQEBAQEB8jw_yjz1tki-Zj0d26juf2F"
+    },
+    {
+      "why": "from a newer app",
+      "lock": "2AQEBAQEBAQEBAQEB8jw_yjz1tki-Zj0d26juf2FPnQ0RN0xOhPSZh0PqGGtwoQpq8zSwH0YFWbQAuz7v"
+    }
+  ]
+}

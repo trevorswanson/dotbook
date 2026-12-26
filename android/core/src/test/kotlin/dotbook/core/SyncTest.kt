@@ -3,6 +3,7 @@ package dotbook.core
 import java.io.File
 import java.net.URI
 import kotlin.concurrent.thread
+import kotlinx.serialization.json.*
 import org.junit.AfterClass
 import org.junit.Assert.*
 import org.junit.BeforeClass
@@ -17,7 +18,41 @@ class SyncTest(private val sealed: Boolean) {
         private const val PASS = "a long password"
         private val servers = ArrayList<Process>()
         private val dir = kotlin.io.path.createTempDirectory("dotbook").toFile()
-        private val seal = Seal(newJournalKey())
+        private const val OWN = "my own long password"
+        private val kdf = Kdf("argon2id", 19456, 2, 1, "ab".repeat(16))
+        private val secret = signInSecret(OWN, kdf)
+        private val key = NewKey(newJournalKey(), OWN, newRecoveryCode(), kdf)
+
+        /** Signs in to the encrypted server's account, which the first test finds set up. */
+        private fun enter(name: String): JsonObject =
+            Http("http://127.0.0.1:${port(true)}")
+                .call(
+                    "POST",
+                    "/api/login",
+                    buildJsonObject {
+                        put("username", "robin")
+                        put("secret", secret)
+                        put("device", name)
+                    },
+                )
+
+        private fun encrypt() {
+            val at = "http://127.0.0.1:${port(true)}"
+            val o =
+                Http(at)
+                    .call(
+                        "POST",
+                        "/api/claim",
+                        buildJsonObject {
+                            put("password", PASS)
+                            put("username", "robin")
+                            put("kdf", kdf.toJson())
+                            put("secret", secret)
+                        },
+                    )
+            val http = Http(at, o.text("token"))
+            http.move(Store(Clock("first"), MemoryDisk()), http, secret, key)
+        }
 
         @JvmStatic @Parameterized.Parameters(name = "encrypted: {0}") fun kinds() = listOf(false, true)
 
@@ -48,6 +83,7 @@ class SyncTest(private val sealed: Boolean) {
             ) {
                 "server did not start"
             }
+            encrypt()
         }
 
         @AfterClass
@@ -64,9 +100,11 @@ class SyncTest(private val sealed: Boolean) {
     private val page = "d/$today"
 
     private inner class Phone(name: String, val wall: () -> Long = System::currentTimeMillis) {
-        val signedIn = Http(address).signInWithServerPassword(PASS, name)
-        val http = Http(address, signedIn.token)
-        val link: Link = if (sealed) SealedLink(http, seal) else http
+        val signedIn =
+            if (!sealed) Http(address).signInWithServerPassword(PASS, name)
+            else enter(name).let { SignedIn(it["device"]!!.jsonObject.text("id"), it.text("token"), null) }
+        val http = Http(address, signedIn.token).also { if (sealed) it.prove(key.key) }
+        val link: Link = if (sealed) SealedLink(http, Seal(key.key)) else http
         val disk = MemoryDisk()
         var journal: Journal = open()
 
@@ -213,12 +251,32 @@ class SyncTest(private val sealed: Boolean) {
     fun waitWakesUp() = pair { a, b, both ->
         both()
         var woke = 0L
-        val t = thread { woke = b.link.wait(b.store.meta.cursor) }
+        val t = thread { woke = b.link.wait(b.store.meta) }
         Thread.sleep(100)
         a.log("Wake up")
         a.sync()
         t.join(3000)
         assertTrue(woke > b.store.meta.cursor)
+    }
+
+    @Test
+    fun aDeviceEmptiesWhatWasDeletedLongAgo() {
+        var now = System.currentTimeMillis()
+        val month = 30 * 86_400_000L
+        val j = Journal(Store(Clock("solo") { now }, MemoryDisk())) { now }
+        fun log(text: String) = j.add(Captured(text), Kind.note, page, today).id
+        val (old, kept, back) = listOf("Old secret", "Kept", "Brought back").map(::log)
+        j.remove(old)
+        j.remove(back)()
+        now += month + 86_400_000L
+        val recent = log("Deleted lately")
+        j.remove(recent)
+        assertEquals(1, j.erase(now - month))
+        assertEquals(
+            listOf("", "Kept", "Brought back", "Deleted lately"),
+            listOf(old, kept, back, recent).map { j.store.get(it, "text").string },
+        )
+        assertEquals(0, j.erase(now - month))
     }
 
     @Test

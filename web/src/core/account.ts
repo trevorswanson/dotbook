@@ -8,6 +8,8 @@ export interface Account {
   password?: boolean
   /** Whether it can sign in at the provider. */
   linked?: boolean
+  /** Whether the journal is encrypted. */
+  sealed?: boolean
 }
 
 /** Whether a device that has the journal of `had` may sign in to `to`. If not, that journal would be sent there. */

@@ -26,11 +26,17 @@ enum class SyncState(val label: String) {
     signin("Sign in again"),
     refused("Sync problem"),
     full("Journal is full"),
+
+    /** The journal is encrypted, and this phone has no key. */
+    locked("Locked"),
+
+    /** This phone has a key, but the journal isn't encrypted. */
+    opened("Encryption is off"),
     blocked("No network access");
 
     /** Nothing syncs until the person does something about it. */
     val trouble
-        get() = this == signin || this == refused || this == full || this == blocked
+        get() = this != synced && this != syncing && this != offline
 }
 
 enum class Theme(val label: String) {
@@ -74,7 +80,11 @@ val Context.session
     get() = (applicationContext as App).session
 
 /** Who is signed in, their journal, and what the screens watch. */
-class Session(private val context: Context, private val file: String = SqlDisk.FILE) {
+class Session(
+    private val context: Context,
+    private val file: String = SqlDisk.FILE,
+    private val box: KeyBox = PhoneKeyBox,
+) {
     private val prefs = context.getSharedPreferences("session", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
     private var version by mutableIntStateOf(0)
@@ -131,6 +141,7 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
                     prefs.getString(USERNAME, "").orEmpty(),
                     prefs.getBoolean(ADMIN, false),
                     prefs.getBoolean(PASSWORD, true),
+                    prefs.getBoolean(SEALED, false),
                 )
             }
         )
@@ -249,7 +260,8 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
         val j = journal ?: return
         if (syncer != null || address.isEmpty()) return
         syncer =
-            Syncer(j.store, http, ::met) { s ->
+            Syncer(j.store, Door(http), ::met) { s ->
+                    if (s == SyncState.synced) eraseOld(j)
                     val now =
                         if (s == SyncState.offline && HomeNetwork.blocks(context, address)) SyncState.blocked else s
                     main.post { state = now }
@@ -272,16 +284,133 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
     /** One exchange from the background. Returns false when it should be tried again. */
     fun syncOnce(): Boolean {
         if (!signedIn) return true
-        val store = (journal ?: load()).store
+        val j = journal ?: load()
         return try {
-            exchange(store, http)
+            exchange(j.store, Door(http))
             met()
+            eraseOld(j)
             true
         } catch (_: SignInNeeded) {
             true
+        } catch (e: Refused) {
+            e.reason == "sealed" || e.reason == "not_sealed" // waits for the person
         } catch (_: Exception) {
             false
         }
+    }
+
+    // ---- an encrypted journal ----
+
+    /** The key of the journal, on a phone that has opened it. */
+    @Volatile private var key: ByteArray? = prefs.getString(KEY, null)?.let(box::open)
+
+    /** There was a key, and this phone can't open it any more. Until the person unlocks it again, nothing is sent. */
+    @Volatile private var lost = prefs.contains(KEY) && key == null
+    private var wrong: ByteArray? = null // a key that the server didn't take, so that it isn't sent again
+
+    private fun keep(k: ByteArray?) {
+        val closed = k?.let(box::close)
+        prefs.edit(commit = true) { if (closed == null) remove(KEY) else putString(KEY, closed) }
+        key = k
+        lost = false
+    }
+
+    /** Encrypts for as long as this phone has a key, whatever the server says about the journal. */
+    inner class Door(private val http: Http) : Link {
+        override fun sync(meta: Meta, changes: List<Pending>, sealed: Boolean): SyncReply {
+            if (lost) throw Refused("sealed")
+            fun send() = (key?.let { SealedLink(http, Seal(it)) } ?: http).sync(meta, changes)
+            return try {
+                send()
+            } catch (e: Refused) {
+                val k = key
+                if (e.reason != "sealed" || k == null || k === wrong) throw e
+                try {
+                    http.prove(k) // this phone signed in again
+                } catch (_: SignInNeeded) {
+                    wrong = k
+                    throw e
+                }
+                send()
+            }
+        }
+
+        override fun wait(meta: Meta) = http.wait(meta)
+
+        fun letGo() = http.letGo()
+    }
+
+    /**
+     * Opens the journal with its password or the recovery code. [next] is a password to lock it with from now on: the
+     * account's, where it has one.
+     */
+    fun unlock(password: String?, code: String, next: String? = null) {
+        val link = http
+        val got = if (password != null) link.keyByPassword(password) else link.keyByCode(code)
+        if (next != null)
+            link.relock(got, if (password != null) By.password else By.recovery, next, kdfForJournal(link))
+        link.prove(got.key)
+        keep(got.key)
+        syncer?.nudge()
+    }
+
+    /** The journal has the account's password, or one of its own if the account has none. */
+    private fun kdfForJournal(link: Http) = account?.takeIf { it.password }?.let { link.kdfOf(it.username) } ?: newKdf()
+
+    /** Goes on without encryption, after it was turned off on another device. */
+    fun dropKey() {
+        keep(null)
+        syncer?.nudge()
+    }
+
+    /** Checks a password before the person is shown a code to write down. */
+    fun checkPassword(password: String) {
+        val me = account ?: return
+        if (me.sealed) http.keyByPassword(password) else if (me.password) http.checkPassword(me.username, password)
+    }
+
+    /** [password] is the account's, or for an account without one a new password for the journal. */
+    fun encrypt(password: String, code: String) = replace { link, store ->
+        val new = NewKey(newJournalKey(), password, code, kdfForJournal(link))
+        link.move(store, Door(link), new.secret(), new)
+        keep(new.key)
+    }
+
+    fun decrypt(password: String) = replace { link, store ->
+        link.move(store, Door(link), link.keyByPassword(password).secret, null)
+        keep(null)
+    }
+
+    /** Runs something that replaces the journal on the server, with the usual sync out of the way. */
+    private fun replace(work: (Http, Store) -> Unit) {
+        val store = (journal ?: load()).store
+        main.post {
+            syncer?.stop()
+            syncer = null
+        }
+        try {
+            work(http, store)
+        } finally {
+            whoAmI()
+            main.post { if (visible) startSync() }
+        }
+    }
+
+    fun changePassword(username: String, current: String, password: String, keep: Boolean) {
+        val link = http
+        // The same password opens the journal, unless it was reset since.
+        val k = if (account?.sealed == true && !link.keyInfo().own) link.keyByPassword(current).key else null
+        link.changePassword(username, current, password, keep, k)
+    }
+
+    private var erased = ""
+
+    /** The server can't tell what was deleted from an encrypted journal, so the devices empty it. */
+    private fun eraseOld(j: Journal) {
+        val now = LocalDate.now().toString()
+        if (key == null || erased == now) return
+        erased = now
+        j.erase(System.currentTimeMillis() - 30L * 24 * 3600 * 1000)
     }
 
     // ---- signing in and out ----
@@ -298,13 +427,14 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
             putString(USERNAME, a.username)
             putBoolean(ADMIN, a.admin)
             putBoolean(PASSWORD, a.password)
+            putBoolean(SEALED, a.sealed)
         }
         main.post { if (signedIn) account = a }
     }
 
     /** Without a username, for a server from before accounts. */
     fun signIn(address: String, username: String?, password: String, device: String) =
-        enter(Http(address)) {
+        enter(Http(address), password) {
             if (username == null) it.signInWithServerPassword(password, device)
             else it.signIn(username, password, device)
         }
@@ -362,7 +492,7 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
         }
     }
 
-    private fun enter(link: Http, by: (Http) -> SignedIn) {
+    private fun enter(link: Http, password: String? = null, by: (Http) -> SignedIn) {
         val s = by(link)
         val a = s.account
         val had = account
@@ -376,6 +506,15 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
             putString(TOKEN, s.token)
             putString(DEVICE, s.device)
         }
+        if (a?.sealed == true && password != null)
+            runCatching {
+                val now = http
+                if (!now.keyInfo().own)
+                    now.keyByPassword(password).key.let {
+                        now.prove(it)
+                        keep(it)
+                    }
+            } // if not, the app asks for the password again
         main.post {
             signedIn = true
             state = SyncState.syncing
@@ -406,7 +545,11 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
             remove(USERNAME)
             remove(ADMIN)
             remove(PASSWORD)
+            remove(SEALED)
+            remove(KEY)
         }
+        key = null
+        lost = false
         disk?.close()
         context.deleteDatabase(file)
         journal = null
@@ -424,6 +567,8 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
         private const val USERNAME = "username"
         private const val ADMIN = "admin"
         private const val PASSWORD = "password"
+        private const val SEALED = "sealed"
+        private const val KEY = "key"
         private const val PROOF = "proof"
         private const val PROOF_FOR = "proofFor"
         private const val THEME = "theme"
@@ -441,7 +586,7 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
 /** While the app is on screen: sends changes at once and hears about others within a second or so. */
 class Syncer(
     private val store: Store,
-    private val link: Http,
+    private val link: Session.Door,
     private val met: () -> Unit,
     private val changed: (SyncState) -> Unit,
 ) {
@@ -460,8 +605,8 @@ class Syncer(
                         Thread.sleep(1000)
                         continue
                     }
-                    val before = store.meta.cursor
-                    val same = link.wait(before) == before
+                    val before = store.meta
+                    val same = link.wait(before) == before.cursor
                     if (stopped) continue
                     if (!same) pushes.submit(::run).get() else if (store.waiting == 0) met()
                 } catch (_: InterruptedException) {
@@ -499,7 +644,13 @@ class Syncer(
             changed(
                 when (e) {
                     is SignInNeeded -> SyncState.signin
-                    is Refused -> if (e.reason == "full") SyncState.full else SyncState.refused
+                    is Refused ->
+                        when (e.reason) {
+                            "full" -> SyncState.full
+                            "sealed" -> SyncState.locked
+                            "not_sealed" -> SyncState.opened
+                            else -> SyncState.refused
+                        }
                     else -> SyncState.offline
                 }
             )

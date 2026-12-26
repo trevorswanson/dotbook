@@ -92,8 +92,19 @@ func New(c Config) *Server {
 	s.mux.HandleFunc("POST /api/admin/accounts/{id}/room", s.other(s.setRoom))
 	s.mux.HandleFunc("DELETE /api/admin/accounts/{id}", s.other(s.removeAccount))
 	s.mux.HandleFunc("POST /api/password", s.auth(s.changePassword))
+	s.mux.HandleFunc("POST /api/password/check", s.auth(s.checkPassword))
 	s.mux.HandleFunc("POST /api/logout", s.auth(s.logout))
 	s.mux.HandleFunc("GET /api/me", s.auth(s.me))
+	s.mux.HandleFunc("GET /api/key", s.auth(s.keyInfo))
+	s.mux.HandleFunc("POST /api/key", s.auth(s.openKey))
+	s.mux.HandleFunc("POST /api/key/proof", s.auth(s.proveKey))
+	s.mux.HandleFunc("POST /api/key/lock", s.auth(s.setLock))
+	s.mux.HandleFunc("POST /api/key/recovery", s.auth(s.setRecovery))
+	s.mux.HandleFunc("POST /api/recover", s.recoverKey)
+	s.mux.HandleFunc("POST /api/recover/finish", s.recoverAccount)
+	s.mux.HandleFunc("POST /api/move", s.auth(s.startMove))
+	s.mux.HandleFunc("POST /api/move/{journal}/sync", s.auth(s.fillMove))
+	s.mux.HandleFunc("POST /api/move/{journal}/finish", s.auth(s.finishMove))
 	s.mux.HandleFunc("POST /api/sync", s.journal(s.sync))
 	s.mux.HandleFunc("GET /api/wait", s.journal(s.wait))
 	s.mux.HandleFunc("GET /api/devices", s.auth(s.devices))
@@ -174,7 +185,8 @@ func (s *Server) sync(w http.ResponseWriter, r *http.Request) {
 	}
 	journal := journalOf(r)
 	st := journal.State()
-	if in.Sealed && !st.Sealed && st.Cursor == 0 {
+	// Only a new journal that is being filled becomes encrypted. A server that was set up from nothing has no copy of the key.
+	if in.Sealed && !st.Sealed && st.Cursor == 0 && r.PathValue("journal") != "" {
 		if err := journal.Seal(); err != nil && !errors.Is(err, store.ErrNotSealed) {
 			s.oops(w, err)
 			return
@@ -203,11 +215,17 @@ func (s *Server) sync(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := journal.Push(in.Changes); err != nil {
+	push := journal.Push
+	if r.PathValue("journal") != "" {
+		push = journal.Fill
+	}
+	if err := push(in.Changes); err != nil {
 		var bad store.BadChange
 		switch {
 		case errors.Is(err, store.ErrClock):
 			fail(w, 409, "clock")
+		case errors.Is(err, store.ErrMoved):
+			fail(w, 409, "moved")
 		case errors.As(err, &bad):
 			slog.Warn("refused a push", "device", device(r).Name, "reason", bad.Reason)
 			fail(w, 422, bad.Reason)
@@ -239,6 +257,11 @@ func (s *Server) wait(w http.ResponseWriter, r *http.Request) {
 	cursor, err := strconv.ParseInt(r.URL.Query().Get("cursor"), 10, 64)
 	if err != nil {
 		fail(w, 400, "bad_request")
+		return
+	}
+	// Another journal in the place of the one that the device knows is news, whatever its cursor.
+	if epoch := r.URL.Query().Get("epoch"); epoch != "" && epoch != journalOf(r).State().Epoch {
+		reply(w, 200, map[string]any{"cursor": -1})
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), waitLimit)
