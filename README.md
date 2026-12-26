@@ -40,7 +40,9 @@ docker compose pull && docker compose up -d
 | `TZ` | Your time zone, such as `Europe/Amsterdam`, so that the Markdown copy knows which day it is. Defaults to UTC. |
 | `DOTBOOK_DATA`, `DOTBOOK_ADDR` | Default to `/data` and `:8080`. |
 
-**Use HTTPS.** Browsers only allow offline use over HTTPS, so put it behind your reverse proxy.
+**Use HTTPS.** Browsers only allow offline use over HTTPS, so put it behind your reverse proxy. The proxy should set
+`X-Forwarded-For` and `X-Forwarded-Proto`, as Traefik and Caddy do by themselves. Without the first, someone who guesses
+passwords also makes you wait to sign in.
 
 **Don't put a login proxy in front of it** (Authelia, Authentik forward auth and the like). The apps sync in the
 background and can't follow a login page. Dotbook has its own sign-in, with a token for each device that you can revoke.
@@ -49,7 +51,11 @@ background and can't follow a login page. Dotbook has its own sign-in, with a to
 fails it stops with the old data untouched. It also saves a copy every day and keeps 14.
 
 **To restore a backup,** stop the container, delete `dotbook.db`, `dotbook.db-wal` and `dotbook.db-shm`, copy a file
-from `backups/` to `dotbook.db`, and start it. Devices then send back anything the backup lacked.
+from `backups/` to `dotbook.db`, and start it. Devices then send back anything the backup lacked. A device that you signed
+out after the backup was made is signed in again, so check the list in Settings.
+
+**If you lose a phone,** sign it out under Devices in Settings on another device. It can't sync from then on, but it keeps
+the copy of the journal that it already has, so rely on the phone's own lock, or erase it with Google's Find Hub.
 
 ## Install the Android app
 
