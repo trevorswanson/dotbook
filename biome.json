@@ -1,0 +1,31 @@
+{
+  "$schema": "./web/node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": [
+      "design/*.mjs",
+      "e2e/*.ts",
+      "web/src/**",
+      "web/test/**",
+      "web/*.ts",
+      "!web/src/glyphs.ts",
+      "!web/src/tokens.css"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "lineWidth": 120 },
+  "javascript": { "formatter": { "quoteStyle": "single", "semicolons": "asNeeded" } },
+  "css": { "formatter": { "enabled": false } },
+  "linter": {
+    "rules": {
+      "a11y": { "useSemanticElements": "off" },
+      "complexity": { "noImportantStyles": "off", "useMathMinMax": "off" },
+      "correctness": {
+        "useExhaustiveDependencies": { "level": "error", "options": { "reportUnnecessaryDependencies": false } },
+        "useHookAtTopLevel": "error"
+      },
+      "nursery": { "noFloatingPromises": "error" },
+      "style": { "noDescendingSpecificity": "off", "noNonNullAssertion": "off", "useTemplate": "off" }
+    }
+  },
+  "overrides": [{ "includes": ["web/test/**"], "linter": { "rules": { "suspicious": { "noExplicitAny": "off" } } } }]
+}

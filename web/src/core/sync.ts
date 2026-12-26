@@ -3,12 +3,26 @@ import type { Pending, Rec, Store } from './store'
 
 export type SyncState = 'synced' | 'syncing' | 'offline' | 'signin' | 'refused'
 export class SignInNeeded extends Error {}
-export class ClockRefused extends Error { constructor(public now: number) { super('clock') } }
+export class ClockRefused extends Error {
+  constructor(public now: number) {
+    super('clock')
+  }
+}
 export class Refused extends Error {}
 
-export interface SyncReply { epoch: string; now: number; cursor: number; more: boolean; reset: boolean; records: Rec[] }
+export interface SyncReply {
+  epoch: string
+  now: number
+  cursor: number
+  more: boolean
+  reset: boolean
+  records: Rec[]
+}
 export interface Link {
-  sync(body: { protocol: number; epoch: string; cursor: number; changes: Pending[] }, signal: AbortSignal): Promise<SyncReply>
+  sync(
+    body: { protocol: number; epoch: string; cursor: number; changes: Pending[] },
+    signal: AbortSignal,
+  ): Promise<SyncReply>
   wait(cursor: number, signal: AbortSignal): Promise<number>
 }
 
@@ -50,13 +64,19 @@ export class Syncer {
   private abort = new AbortController()
   private off = () => {}
 
-  constructor(private store: Store, private link: Link, private changed: (s: SyncState) => void) {}
+  constructor(
+    private store: Store,
+    private link: Link,
+    private changed: (s: SyncState) => void,
+  ) {}
 
   start() {
     if (!this.stopped) return
     this.stopped = false
     this.abort = new AbortController()
-    this.off = this.store.subscribe((mine) => { if (mine) this.soon(250) })
+    this.off = this.store.subscribe((mine) => {
+      if (mine) this.soon(250)
+    })
     void this.run()
     void this.listen()
   }
@@ -67,17 +87,28 @@ export class Syncer {
     this.abort.abort()
   }
   /** Try now, for example when the network or the window comes back. */
-  nudge() { this.fails = 0; this.soon(0) }
+  nudge() {
+    this.fails = 0
+    this.soon(0)
+  }
 
   private soon(ms: number) {
     if (this.stopped) return
     clearTimeout(this.timer)
     this.timer = setTimeout(() => void this.run(), ms)
   }
-  private set(s: SyncState) { if (s !== this.state) { this.state = s; this.changed(s) } }
+  private set(s: SyncState) {
+    if (s !== this.state) {
+      this.state = s
+      this.changed(s)
+    }
+  }
 
   private async run() {
-    if (this.running) { this.again = true; return }
+    if (this.running) {
+      this.again = true
+      return
+    }
     this.running = true
     const { signal } = this.abort
     try {
@@ -93,24 +124,44 @@ export class Syncer {
       this.soon(Math.min(60000, 2000 * 2 ** this.fails++))
     } finally {
       this.running = false
-      if (this.again) { this.again = false; this.soon(0) }
+      if (this.again) {
+        this.again = false
+        this.soon(0)
+      }
     }
   }
 
   /** Holds a request open so that changes from other devices show up at once. */
   private async listen() {
     const { signal } = this.abort
-    const pause = (ms: number) => new Promise<void>((done) => {
-      const t = setTimeout(done, ms)
-      signal.addEventListener('abort', () => { clearTimeout(t); done() }, { once: true })
-    })
+    const pause = (ms: number) =>
+      new Promise<void>((done) => {
+        const t = setTimeout(done, ms)
+        signal.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(t)
+            done()
+          },
+          { once: true },
+        )
+      })
     while (!signal.aborted) {
-      if (this.state !== 'synced') { await pause(1000); continue }
+      if (this.state !== 'synced') {
+        await pause(1000)
+        continue
+      }
       try {
         const cursor = await this.link.wait(this.store.meta.cursor, signal)
-        if (cursor !== this.store.meta.cursor && !signal.aborted) { this.soon(0); await pause(300) }
+        if (cursor !== this.store.meta.cursor && !signal.aborted) {
+          this.soon(0)
+          await pause(300)
+        }
       } catch {
-        if (!signal.aborted) { this.soon(1000); await pause(3000) }
+        if (!signal.aborted) {
+          this.soon(1000)
+          await pause(3000)
+        }
       }
     }
   }

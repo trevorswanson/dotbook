@@ -1,16 +1,28 @@
 // Every feature by hand, one after the other, in one browser. The rules themselves are tested in web/test/pages.test.ts;
 // this checks that the screens follow them. The journal is shared, so each test uses its own words.
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 import { log, open, phone, row, synced } from './helpers'
 
 test.describe.configure({ mode: 'default' })
 let page: Page
-test.beforeAll(async ({ browser }) => { page = (await open(browser, phone, 'Scenarios')).page })
-test.afterAll(async () => { await page.context().close() })
-test.beforeEach(async () => { await page.goto('/'); await synced(page) })
+test.beforeAll(async ({ browser }) => {
+  page = (await open(browser, phone, 'Scenarios')).page
+})
+test.afterAll(async () => {
+  await page.context().close()
+})
+test.beforeEach(async () => {
+  await page.goto('/')
+  await synced(page)
+})
 
-const tab = (name: string) => page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name, exact: true }).click()
-const inCalendar = (day: number, text: string) => page.locator('.calendar > li').nth(day - 1).getByRole('button', { name: text })
+const tab = (name: string) =>
+  page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name, exact: true }).click()
+const inCalendar = (day: number, text: string) =>
+  page
+    .locator('.calendar > li')
+    .nth(day - 1)
+    .getByRole('button', { name: text })
 const anywhereInCalendar = (text: string) => page.locator('.calendar').getByRole('button', { name: text })
 const inList = (text: string) => page.locator('section.page').nth(1).locator('.row', { hasText: text })
 const sheet = (name = 'Bullet') => page.getByRole('dialog', { name, exact: true })
@@ -18,7 +30,10 @@ const button = (name: string) => page.getByRole('button', { name, exact: true })
 const close = () => sheet().getByRole('button', { name: 'Close' }).click()
 const undo = () => page.locator('.toast').getByRole('button', { name: 'Undo' }).click()
 const section = (name: string) => page.locator('.future > section', { has: page.getByRole('heading', { name }) })
-async function goto(url: string) { await page.goto(url); await synced(page) }
+async function goto(url: string) {
+  await page.goto(url)
+  await synced(page)
+}
 
 for (const pen of ['Task', 'Event', 'Note'] as const) {
   test(`month page: a dated ${pen.toLowerCase()} is on its day and nowhere else`, async () => {
@@ -303,7 +318,10 @@ test('the logging box grows with the text, up to three lines', async () => {
   const box = page.getByLabel('New bullet')
   const height = async () => (await box.boundingBox())!.height
   const heights = [await height()]
-  for (const n of [1, 2, 3, 8]) { await box.fill('Several words that fill a line. '.repeat(n)); heights.push(await height()) }
+  for (const n of [1, 2, 3, 8]) {
+    await box.fill('Several words that fill a line. '.repeat(n))
+    heights.push(await height())
+  }
   const [empty, one, two, three, eight] = heights
   expect(one).toBeGreaterThanOrEqual(empty)
   expect(two).toBeGreaterThan(one)
@@ -317,7 +335,10 @@ test('the logging box grows with the text, up to three lines', async () => {
 })
 
 test('the toast sits right on the logging box', async () => {
-  const gap = async (below: string) => { const [t, b] = [await page.locator('.toast').boundingBox(), await page.locator(below).boundingBox()]; return b!.y - t!.y - t!.height }
+  const gap = async (below: string) => {
+    const [t, b] = [await page.locator('.toast').boundingBox(), await page.locator(below).boundingBox()]
+    return b!.y - t!.y - t!.height
+  }
   await goto('/review/w/2027-03-08')
   await button('Finish review').click()
   await expect(page.locator('.toast')).toContainText('Review done')
@@ -418,7 +439,12 @@ test('settings: how this browser looks, and how times read', async () => {
   await button('Plain').click()
   await button('15:30').click()
   await goto('/') // kept, and there from the first moment
-  for (const [key, value] of [['theme', 'dark'], ['size', 'large'], ['paper', 'plain']]) await expect(root).toHaveAttribute(`data-${key}`, value)
+  for (const [key, value] of [
+    ['theme', 'dark'],
+    ['size', 'large'],
+    ['paper', 'plain'],
+  ])
+    await expect(root).toHaveAttribute(`data-${key}`, value)
   await expect(row(page, 'Standup')).toContainText('09:30')
   await goto('/settings')
   for (const name of ['Auto', 'Normal', 'Dots', '3:30 PM']) await button(name).click()
@@ -437,7 +463,8 @@ test('titles have room beside the buttons on small phones', async () => {
       const title = page.locator('h1')
       await expect(title).toBeVisible()
       expect(await title.evaluate((h) => h.scrollWidth - h.clientWidth), `${url} at ${width}`).toBeLessThanOrEqual(0)
-      for (const icon of await page.locator('header .icon:is(a, button)').all()) expect((await icon.boundingBox())!.width).toBeGreaterThanOrEqual(44)
+      for (const icon of await page.locator('header .icon:is(a, button)').all())
+        expect((await icon.boundingBox())!.width).toBeGreaterThanOrEqual(44)
     }
   }
   await page.setViewportSize(size)
@@ -459,7 +486,8 @@ test('the pens come out when writing starts', async () => {
 /** One finger across the middle of the page. */
 async function swipe(dx: number, dy = 0, x = 200, y = 400) {
   const cdp = await page.context().newCDPSession(page)
-  const touch = (type: string, points: object[]) => cdp.send('Input.dispatchTouchEvent' as never, { type, touchPoints: points } as never)
+  const touch = (type: string, points: object[]) =>
+    cdp.send('Input.dispatchTouchEvent' as never, { type, touchPoints: points } as never)
   await touch('touchStart', [{ x, y }])
   for (let i = 1; i <= 8; i++) await touch('touchMove', [{ x: x + (dx * i) / 8, y: y + (dy * i) / 8 }])
   await touch('touchEnd', [])

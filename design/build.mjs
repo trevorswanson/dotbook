@@ -8,17 +8,30 @@ const t = JSON.parse(readFileSync(root + 'design/tokens.json', 'utf8'))
 const note = 'Made by design/build.mjs from design/tokens.json. Change it there.'
 const { about: _, ...glyphs } = t.glyph
 const dash = (s) => s.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())
-const vars = (mode) => Object.entries(t.color).map(([k, v]) => `  --${dash(k)}: ${v[mode]};`).join('\n')
+const vars = (mode) =>
+  Object.entries(t.color)
+    .map(([k, v]) => `  --${dash(k)}: ${v[mode]};`)
+    .join('\n')
 
 const css = `/* ${note} */
 :root {
   color-scheme: light dark;
 ${vars('light')}
-${Object.entries(t.space).map(([k, v]) => `  --space-${k}: ${v}px;`).join('\n')}
-${Object.entries(t.radius).map(([k, v]) => `  --radius-${k}: ${v}px;`).join('\n')}
-${Object.entries(t.size).map(([k, v]) => `  --size-${k}: ${v}px;`).join('\n')}
-${Object.entries(t.motion).map(([k, v]) => `  --motion-${k}: ${v}ms;`).join('\n')}
-${Object.entries(t.type).map(([k, v]) => `  --type-${k}: ${v.weight} ${v.size / 16}rem/${v.line / 16}rem var(--font);`).join('\n')}
+${Object.entries(t.space)
+  .map(([k, v]) => `  --space-${k}: ${v}px;`)
+  .join('\n')}
+${Object.entries(t.radius)
+  .map(([k, v]) => `  --radius-${k}: ${v}px;`)
+  .join('\n')}
+${Object.entries(t.size)
+  .map(([k, v]) => `  --size-${k}: ${v}px;`)
+  .join('\n')}
+${Object.entries(t.motion)
+  .map(([k, v]) => `  --motion-${k}: ${v}ms;`)
+  .join('\n')}
+${Object.entries(t.type)
+  .map(([k, v]) => `  --type-${k}: ${v.weight} ${v.size / 16}rem/${v.line / 16}rem var(--font);`)
+  .join('\n')}
   --font: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
@@ -38,7 +51,10 @@ export type GlyphName = keyof typeof glyphs
 export const pageColor = { light: '${t.color.page.light}', dark: '${t.color.page.dark}' }
 `
 const argb = (hex) => '0xFF' + hex.slice(1)
-const palette = (mode) => Object.entries(t.color).map(([k, v]) => `    ${k} = Color(${argb(v[mode])}),`).join('\n')
+const palette = (mode) =>
+  Object.entries(t.color)
+    .map(([k, v]) => `    ${k} = Color(${argb(v[mode])}),`)
+    .join('\n')
 const kt = `// ${note}
 package dotbook.ui
 
@@ -46,7 +62,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 class Palette(
-${Object.entries(t.color).map(([k, v]) => `    /** ${v.use} */\n    val ${k}: Color,`).join('\n')}
+${Object.entries(t.color)
+  .map(([k, v]) => `    /** ${v.use} */\n    val ${k}: Color,`)
+  .join('\n')}
 )
 
 val LightPalette = Palette(
@@ -58,15 +76,21 @@ ${palette('dark')}
 )
 
 object Space {
-${Object.entries(t.space).map(([k, v]) => `    val ${k} = ${v}.dp`).join('\n')}
+${Object.entries(t.space)
+  .map(([k, v]) => `    val ${k} = ${v}.dp`)
+  .join('\n')}
 }
 
 object Radius {
-${Object.entries(t.radius).map(([k, v]) => `    val ${k} = ${v}.dp`).join('\n')}
+${Object.entries(t.radius)
+  .map(([k, v]) => `    val ${k} = ${v}.dp`)
+  .join('\n')}
 }
 
 object Size {
-${Object.entries(t.size).map(([k, v]) => `    val ${k} = ${v}.dp`).join('\n')}
+${Object.entries(t.size)
+  .map(([k, v]) => `    val ${k} = ${v}.dp`)
+  .join('\n')}
 }
 
 const val DRAW_MS = ${t.motion.draw}
@@ -74,14 +98,19 @@ const val DRAW_MS = ${t.motion.draw}
 class TypeToken(val size: Int, val line: Int, val weight: Int)
 
 object TypeTokens {
-${Object.entries(t.type).map(([k, v]) => `    val ${k} = TypeToken(${v.size}, ${v.line}, ${v.weight})`).join('\n')}
+${Object.entries(t.type)
+  .map(([k, v]) => `    val ${k} = TypeToken(${v.size}, ${v.line}, ${v.weight})`)
+  .join('\n')}
 }
 
 enum class Glyph(val path: String, val filled: Boolean) {
-${Object.entries(glyphs).map(([k, v]) => `    ${k}("${v.fill ?? v.stroke}", ${!!v.fill}),`).join('\n')}
+${Object.entries(glyphs)
+  .map(([k, v]) => `    ${k}("${v.fill ?? v.stroke}", ${!!v.fill}),`)
+  .join('\n')}
 }
 `
-const icon = (bg, fg, dot) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><rect width="108" height="108" fill="${bg}"/>${[30, 46, 62, 78].flatMap((x) => [30, 46, 62, 78].map((y) => (x === 46 && y === 46 ? '' : `<circle cx="${x}" cy="${y}" r="2.4" fill="${dot}"/>`))).join('')}<circle cx="46" cy="46" r="11" fill="${fg}"/></svg>\n`
+const icon = (bg, fg, dot) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><rect width="108" height="108" fill="${bg}"/>${[30, 46, 62, 78].flatMap((x) => [30, 46, 62, 78].map((y) => (x === 46 && y === 46 ? '' : `<circle cx="${x}" cy="${y}" r="2.4" fill="${dot}"/>`))).join('')}<circle cx="46" cy="46" r="11" fill="${fg}"/></svg>\n`
 const pen = t.color.pen.light
 const files = {
   'web/src/tokens.css': css,
@@ -92,9 +121,16 @@ const files = {
 let stale = 0
 for (const [name, body] of Object.entries(files)) {
   let old = ''
-  try { old = readFileSync(root + name, 'utf8') } catch {}
+  try {
+    old = readFileSync(root + name, 'utf8')
+  } catch {}
   if (old === body) continue
-  if (process.argv.includes('--check')) { console.error('stale: ' + name); stale = 1 }
-  else { writeFileSync(root + name, body); console.log('wrote ' + name) }
+  if (process.argv.includes('--check')) {
+    console.error('stale: ' + name)
+    stale = 1
+  } else {
+    writeFileSync(root + name, body)
+    console.log('wrote ' + name)
+  }
 }
 process.exit(stale)

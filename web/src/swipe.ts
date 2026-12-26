@@ -10,18 +10,40 @@ export function useSwipe(onTurn: (by: 1 | -1) => void) {
   const letGo = async (page: HTMLElement, by: number) => {
     const from = page.style.transform
     page.style.transform = ''
-    if (still()) { if (by) onTurn(by > 0 ? 1 : -1); return }
-    if (!by) { page.animate([{ transform: from }, { transform: 'none' }], { duration: 160, easing: 'ease-out' }); return }
-    try { await page.animate([{ transform: from }, { transform: `translateX(${-100 * by}%)` }], { duration: 120, easing: 'ease-in', fill: 'forwards' }).finished } catch { return }
+    if (still()) {
+      if (by) onTurn(by > 0 ? 1 : -1)
+      return
+    }
+    if (!by) {
+      page.animate([{ transform: from }, { transform: 'none' }], { duration: 160, easing: 'ease-out' })
+      return
+    }
+    try {
+      await page.animate([{ transform: from }, { transform: `translateX(${-100 * by}%)` }], {
+        duration: 120,
+        easing: 'ease-in',
+        fill: 'forwards',
+      }).finished
+    } catch {
+      return
+    }
     if (!page.isConnected) return // another page was opened meanwhile
     onTurn(by > 0 ? 1 : -1)
     for (const a of page.getAnimations()) a.cancel()
-    page.animate([{ transform: `translateX(${40 * by}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 160, easing: 'ease-out' })
+    page.animate(
+      [
+        { transform: `translateX(${40 * by}%)`, opacity: 0 },
+        { transform: 'none', opacity: 1 },
+      ],
+      { duration: 160, easing: 'ease-out' },
+    )
   }
   return {
     onPointerDown: (e: PointerEvent) => {
-      start.current = e.pointerType === 'touch' && e.isPrimary && e.clientX > EDGE && e.clientX < innerWidth - EDGE
-        ? { x: e.clientX, y: e.clientY, at: e.timeStamp, pulling: false } : null
+      start.current =
+        e.pointerType === 'touch' && e.isPrimary && e.clientX > EDGE && e.clientX < innerWidth - EDGE
+          ? { x: e.clientX, y: e.clientY, at: e.timeStamp, pulling: false }
+          : null
     },
     onPointerMove: (e: PointerEvent) => {
       const s = start.current
@@ -35,7 +57,8 @@ export function useSwipe(onTurn: (by: 1 | -1) => void) {
       const page = e.currentTarget as HTMLElement
       const [x, speed] = [pull(e), Math.abs(pull(e)) / (e.timeStamp - s.at)] // pixels, and pixels in a millisecond
       start.current = null
-      if (s.pulling) void letGo(page, Math.abs(x) > page.offsetWidth / 4 || (Math.abs(x) > 40 && speed > 0.4) ? -Math.sign(x) : 0)
+      if (s.pulling)
+        void letGo(page, Math.abs(x) > page.offsetWidth / 4 || (Math.abs(x) > 40 && speed > 0.4) ? -Math.sign(x) : 0)
     },
     onPointerCancel: (e: PointerEvent) => {
       if (start.current?.pulling) void letGo(e.currentTarget as HTMLElement, 0)

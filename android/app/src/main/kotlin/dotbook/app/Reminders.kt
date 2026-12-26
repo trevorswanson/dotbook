@@ -19,11 +19,16 @@ import java.util.concurrent.TimeUnit
 
 /** When reminders for reviews come: on the last evening of the week or month, or the morning after. */
 enum class Remind(val hour: Int) {
-    off(0), evening(19), morning(9);
+    off(0),
+    evening(19),
+    morning(9);
 
-    fun next(now: LocalDateTime): LocalDateTime = now.toLocalDate().atTime(hour, 0).let { if (it > now) it else it.plusDays(1) }
+    fun next(now: LocalDateTime): LocalDateTime =
+        now.toLocalDate().atTime(hour, 0).let { if (it > now) it else it.plusDays(1) }
+
     /** False when the check runs early, as after a flight to another time zone. */
     fun isTime(now: LocalDateTime) = this != off && now.hour >= hour
+
     /** The day to look from. On the last evening, that is already tomorrow. */
     fun dayFor(now: LocalDateTime): String = now.toLocalDate().plusDays(if (this == evening) 1 else 0).toString()
 }
@@ -38,44 +43,90 @@ object Reminders {
     private const val ID = 1
 
     private fun manager(context: Context) = context.getSystemService(NotificationManager::class.java)
-    fun allowed(context: Context) = manager(context).let {
-        it.areNotificationsEnabled() && it.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
-    }
-    fun openSettings(context: Context) = context.startActivity(
-        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-    )
 
-    /** Checks once a day at the chosen hour. Each check plans the next, so that the hour stays right when the clocks change. */
+    fun allowed(context: Context) =
+        manager(context).let {
+            it.areNotificationsEnabled() &&
+                it.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+        }
+
+    fun openSettings(context: Context) =
+        context.startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+
+    /**
+     * Checks once a day at the chosen hour. Each check plans the next, so that the hour stays right when the clocks
+     * change.
+     */
     fun plan(context: Context, choice: Remind) {
         val work = WorkManager.getInstance(context)
-        if (choice == Remind.off) { work.cancelUniqueWork(WORK); return }
+        if (choice == Remind.off) {
+            work.cancelUniqueWork(WORK)
+            return
+        }
         val at = choice.next(LocalDateTime.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         // UPDATE leaves a check that is running alone, and this may be called from one.
-        work.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, PeriodicWorkRequest.Builder(ReminderWork::class.java, 1, TimeUnit.DAYS).setNextScheduleTimeOverride(at).build())
+        work.enqueueUniquePeriodicWork(
+            WORK,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequest.Builder(ReminderWork::class.java, 1, TimeUnit.DAYS)
+                .setNextScheduleTimeOverride(at)
+                .build(),
+        )
     }
 
     fun show(context: Context, review: String) {
-        manager(context).createNotificationChannel(NotificationChannel(CHANNEL, "Review reminders", NotificationManager.IMPORTANCE_DEFAULT))
-        val open = Intent(context, MainActivity::class.java).setAction("review $review").putExtra(REVIEW, review).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        manager(context).notify(
-            review, ID,
-            Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_tile).setColor(context.getColor(R.color.pen))
-                .setContentTitle(if (review[0] == 'w') "Your week is ready to look back on" else reviewReady(review)).setContentText(reviewName(review))
-                .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-                .setAutoCancel(true).build(),
-        )
+        manager(context)
+            .createNotificationChannel(
+                NotificationChannel(CHANNEL, "Review reminders", NotificationManager.IMPORTANCE_DEFAULT)
+            )
+        val open =
+            Intent(context, MainActivity::class.java)
+                .setAction("review $review")
+                .putExtra(REVIEW, review)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        manager(context)
+            .notify(
+                review,
+                ID,
+                Notification.Builder(context, CHANNEL)
+                    .setSmallIcon(R.drawable.ic_tile)
+                    .setColor(context.getColor(R.color.pen))
+                    .setContentTitle(
+                        if (review[0] == 'w') "Your week is ready to look back on" else reviewReady(review)
+                    )
+                    .setContentText(reviewName(review))
+                    .setContentIntent(
+                        PendingIntent.getActivity(
+                            context,
+                            0,
+                            open,
+                            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                        )
+                    )
+                    .setAutoCancel(true)
+                    .build(),
+            )
     }
+
     fun clear(context: Context, done: (String) -> Boolean) {
-        for (n in manager(context).activeNotifications) n.tag?.let { if (isReview(it) && done(it)) manager(context).cancel(it, n.id) }
+        for (n in manager(context).activeNotifications) n.tag?.let {
+            if (isReview(it) && done(it)) manager(context).cancel(it, n.id)
+        }
     }
 
     /** Any app can start the main screen, so this may be anything. */
     fun reviewIn(intent: Intent): String? = intent.getStringExtra(REVIEW)?.takeIf(::isReview)
-    private fun isReview(id: String) = when {
-        id.length == 12 && id.startsWith("w:") -> runCatching { date(id.drop(2)) }.isSuccess
-        id.length == 9 && id.startsWith("m:") -> runCatching { date(id.drop(2) + "-01") }.isSuccess
-        else -> false
-    }
+
+    private fun isReview(id: String) =
+        when {
+            id.length == 12 && id.startsWith("w:") -> runCatching { date(id.drop(2)) }.isSuccess
+            id.length == 9 && id.startsWith("m:") -> runCatching { date(id.drop(2) + "-01") }.isSuccess
+            else -> false
+        }
 }
 
 class ReminderWork(context: Context, params: WorkerParameters) : Worker(context, params) {
