@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -15,6 +16,7 @@ import (
 
 	"dotbook/accounts"
 	"dotbook/api"
+	"dotbook/mail"
 	"dotbook/vault"
 	"dotbook/web"
 )
@@ -28,19 +30,42 @@ func env(name, fallback string) string {
 	return fallback
 }
 
-func password() (string, error) {
-	p := os.Getenv("DOTBOOK_PASSWORD")
-	if file := os.Getenv("DOTBOOK_PASSWORD_FILE"); file != "" {
+// secret reads a variable, or the file that the variable with _FILE behind its name points to.
+func secret(name string) (string, error) {
+	if file := os.Getenv(name + "_FILE"); file != "" {
 		b, err := os.ReadFile(file)
-		if err != nil {
-			return "", err
-		}
-		p = strings.TrimRight(string(b), "\r\n")
+		return strings.TrimRight(string(b), "\r\n"), err
+	}
+	return os.Getenv(name), nil
+}
+
+func password() (string, error) {
+	p, err := secret("DOTBOOK_PASSWORD")
+	if err != nil {
+		return "", err
 	}
 	if len(p) < 10 {
 		return "", errors.New("set DOTBOOK_PASSWORD or DOTBOOK_PASSWORD_FILE to a password of at least 10 characters")
 	}
 	return p, nil
+}
+
+// mailer returns nil when there is no mail server. Links in mails need to know the server's address: what a request says
+// about it can be made up.
+func mailer() (api.Mailer, string, error) {
+	server, err := secret("DOTBOOK_SMTP_URL")
+	if err != nil || server == "" {
+		return nil, "", err
+	}
+	address := strings.TrimRight(os.Getenv("DOTBOOK_URL"), "/")
+	if u, err := url.Parse(address); err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http" {
+		return nil, "", errors.New("mail needs DOTBOOK_URL, the address where you open Dotbook, such as https://journal.example.com")
+	}
+	m, err := mail.New(server, os.Getenv("DOTBOOK_MAIL_FROM"))
+	if err != nil {
+		return nil, "", err
+	}
+	return m, address, nil
 }
 
 func main() {
@@ -91,6 +116,11 @@ func run() error {
 		}
 	}
 
+	post, address, err := mailer()
+	if err != nil {
+		return err
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -109,7 +139,7 @@ func run() error {
 
 	srv := &http.Server{
 		Addr:              env("DOTBOOK_ADDR", ":8080"),
-		Handler:           api.New(api.Config{Accounts: acc, Journals: journals, Password: pass, Version: version, Web: web.FS(), Changed: changed}),
+		Handler:           api.New(api.Config{Accounts: acc, Journals: journals, Password: pass, Version: version, Web: web.FS(), Changed: changed, Mail: post, URL: address}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      90 * time.Second,
@@ -131,12 +161,17 @@ func run() error {
 	return nil
 }
 
+const keepDeleted = 30 * 24 * time.Hour // so that a deletion can be undone, also from a device that was away
+
 // tidy saves a daily copy of every database, and closes journals that nobody uses.
 func tidy(ctx context.Context, acc *accounts.Accounts, journals *accounts.Journals) {
 	const often = 5 * time.Minute
 	for n := 0; ; n++ {
 		if n%12 == 0 {
 			backups(ctx, acc, journals)
+			if err := acc.Tidy(); err != nil {
+				slog.Error("could not remove old links", "error", err)
+			}
 		}
 		journals.CloseIdle(time.Now())
 		select {
@@ -170,6 +205,12 @@ func backups(ctx context.Context, acc *accounts.Accounts, journals *accounts.Jou
 			slog.Error("could not open a journal", "journal", id, "error", err)
 			continue
 		}
+		// Before the copy, so that the copy doesn't have them either.
+		if n, err := st.Erase(time.Now().Add(-keepDeleted)); err != nil {
+			slog.Error("could not erase what was deleted", "journal", id, "error", err)
+		} else if n > 0 {
+			slog.Info("erased what was deleted a month ago", "journal", id, "entries", n)
+		}
 		name, err := st.Backup()
 		done()
 		saved("journal "+id, name, err)
@@ -186,7 +227,7 @@ func reset(args []string) error {
 		return err
 	}
 	defer acc.Close()
-	code, err := acc.ResetCode(args[0])
+	code, err := acc.ResetCode(args[0], accounts.CodeLasts)
 	if errors.Is(err, accounts.ErrNone) {
 		return fmt.Errorf("there is no account named %q", args[0])
 	}

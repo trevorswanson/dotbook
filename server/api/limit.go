@@ -70,6 +70,32 @@ func (l *limiter) try(from, account string, now time.Time, check func() bool) (o
 	return false, 0
 }
 
+// atOnce is how many requests to its journal one account can have open. Each open app holds one to wait for news.
+const atOnce = 40
+
+type busy struct {
+	mu   sync.Mutex
+	open map[string]int
+}
+
+func (b *busy) enter(account string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.open[account] >= atOnce {
+		return false
+	}
+	b.open[account]++
+	return true
+}
+
+func (b *busy) leave(account string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.open[account]--; b.open[account] <= 0 {
+		delete(b.open, account)
+	}
+}
+
 // client is the address a request came from. Behind a reverse proxy, that is what the proxy wrote last in
 // X-Forwarded-For. The header is ignored on requests from the internet, where anyone can write it.
 func client(r *http.Request) string {

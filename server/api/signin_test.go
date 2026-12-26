@@ -83,7 +83,7 @@ func TestChangeAndResetThePassword(t *testing.T) {
 	if code, out, _ := call(t, "POST", srv.URL+"/api/password", phone, with("2", map[string]any{"current": strings.Repeat("1", 64)})); code != 200 {
 		t.Fatal(code, out)
 	}
-	reset, err := acc.ResetCode("trevor")
+	reset, err := acc.ResetCode("trevor", accounts.CodeLasts)
 	if err != nil {
 		t.Fatal(err)
 	}

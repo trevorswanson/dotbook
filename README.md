@@ -38,6 +38,9 @@ docker compose pull && docker compose up -d
 | `DOTBOOK_PASSWORD` or `DOTBOOK_PASSWORD_FILE` | Required until the first account has a username and password of its own. Changing it doesn't sign out devices; do that in Settings. |
 | `DOTBOOK_VAULT` | A folder to keep the journal in as Markdown. Give it a folder of its own inside your vault. It is one way: edits made in Obsidian are set aside, not read back. |
 | `TZ` | Your time zone, such as `Europe/Amsterdam`, so that the Markdown copy knows which day it is. Defaults to UTC. |
+| `DOTBOOK_URL` | The address where you open Dotbook, such as `https://journal.example.com`. Needed for mail. |
+| `DOTBOOK_SMTP_URL` or `DOTBOOK_SMTP_URL_FILE` | Your mail server, such as `smtp://user:password@mail.example.com:587`, or `smtps://` for port 465. Write `@` in the user name as `%40`. |
+| `DOTBOOK_MAIL_FROM` | The sender, such as `Dotbook <dotbook@example.com>`. |
 | `DOTBOOK_DATA`, `DOTBOOK_ADDR` | Default to `/data` and `:8080`. |
 
 **Use HTTPS.** Browsers only allow offline use over HTTPS, so put it behind your reverse proxy. The proxy should set
@@ -50,13 +53,23 @@ background and can't follow a login page. Dotbook has its own sign-in, with a to
 **Updates** are safe to automate. Before changing the database, the server saves a copy to `backups/`, and if the change
 fails it stops with the old data untouched. It also saves a copy every day and keeps 14.
 
-**If you forget your password,** make a link to choose a new one, and open it within an hour:
+**Other people** can have an account with a journal of their own. The first account is the admin's. Under Settings, People,
+the admin makes invite links, resets passwords, and turns off or deletes accounts. The admin can't open other journals in
+the app, but whoever runs the server can read its files.
+
+**Mail** is optional. With it, people can reset a forgotten password themselves, after adding their address under Settings,
+Account, and the admin can let anyone register. Set the three mail variables, then add your own address to try it.
+
+**If you forget your password** and have no mail, make a link to choose a new one, and open it within an hour:
 
 ```sh
 docker exec dotbook /dotbook reset yourname
 ```
 
 This signs out your devices, which keep what they haven't sent until you sign in on them again.
+
+**Deleted entries** are erased from the server and your devices after 30 days. The daily copies keep them for two weeks
+more. Copies named `before-v…` are never removed, so delete those yourself once you no longer need them.
 
 **To restore a backup,** stop the container, delete `dotbook.db`, `dotbook.db-wal` and `dotbook.db-shm`, copy a file
 from `backups/` to `dotbook.db`, and start it. Devices then send back anything the backup lacked, and those you signed out

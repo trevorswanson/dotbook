@@ -12,6 +12,7 @@ const STATES = {
   offline: 'The server is out of reach. Changes are saved here and will be sent.',
   signin: 'This device needs to sign in again. Changes are saved here.',
   refused: 'The server refused a change. Update the server, then try again.',
+  full: 'Your journal has used up its room on the server. Changes are saved here. Ask whoever runs the server for more.',
 }
 interface Device {
   id: string
@@ -20,7 +21,7 @@ interface Device {
   seen: number
 }
 
-const Group = ({ title, note, children }: { title: string; note?: string; children: ComponentChildren }) => (
+export const Group = ({ title, note, children }: { title: string; note?: string; children: ComponentChildren }) => (
   <>
     <h2>{title}</h2>
     <div class="panel">{children}</div>

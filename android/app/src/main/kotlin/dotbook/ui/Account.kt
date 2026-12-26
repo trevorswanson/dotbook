@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
@@ -35,6 +36,7 @@ private const val BLOCKED =
     "Android is keeping Dotbook off your home network. In Android's settings for Dotbook, open Permissions and allow Nearby devices."
 private val REFUSED =
     mapOf(
+        "disabled" to "This account is turned off. Ask whoever runs this server.",
         "claimed" to "This server already has its first account. Go back to the address to sign in.",
         "bad_login" to
             "Use letters, digits, dots, dashes or underscores for the username, and start with a letter or digit.",
@@ -201,16 +203,14 @@ fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
     var password by remember { mutableStateOf("") }
     var device by rememberSaveable { mutableStateOf(Session.phoneName) }
     var step by rememberSaveable { mutableStateOf(Step.address) }
+    var open by rememberSaveable { mutableStateOf(false) }
+    val browse = rememberBrowser(session)
     val t = rememberTrying()
     fun reach() {
         if (address.isNotBlank())
-            t.go(address, work = { Http(address).claimed() }) {
-                step =
-                    when (it) {
-                        null -> Step.password
-                        true -> Step.account
-                        false -> Step.claim
-                    }
+            t.go(address, work = { Http(address).about() }) {
+                open = it?.open == true
+                step = if (it == null) Step.password else if (it.claimed) Step.account else Step.claim
             }
     }
     LaunchedEffect(Unit) { if (again && step == Step.address) reach() }
@@ -296,6 +296,25 @@ fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
             enabled = !t.busy,
             onClick = ::go,
         )
+        // Links in mails open in the browser, so these start there too.
+        if (step == Step.account)
+            Chips {
+                Btn("Forgot your password?", quiet = true) { browse(Http.cleanAddress(address) + "/forgot") }
+                if (open && !again)
+                    Btn("Create an account", quiet = true) { browse(Http.cleanAddress(address) + "/register") }
+            }
+    }
+}
+
+@Composable
+private fun rememberBrowser(session: Session): (String) -> Unit {
+    val uris = LocalUriHandler.current
+    return { url ->
+        try {
+            uris.openUri(url)
+        } catch (_: IllegalArgumentException) {
+            session.say("No browser was found on this phone.")
+        }
     }
 }
 
@@ -374,6 +393,18 @@ fun AccountLine(session: Session, onChange: () -> Unit) {
             style = Type.body,
         )
         Btn(if (me.username.isEmpty()) "Set up" else "Change password") { open = true }
+    }
+    if (me.admin && me.username.isNotEmpty()) {
+        val browse = rememberBrowser(session)
+        Hairline()
+        Row(Modifier.padding(vertical = Space.m), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
+            Text(
+                "Invite people, and manage who has an account. Opens in the browser.",
+                Modifier.weight(1f),
+                style = Type.body,
+            )
+            Btn("People") { browse(session.address + "/people") }
+        }
     }
     // Kept while the sheet is open, because the account gets its name before the sheet has closed.
     val claiming = remember(open) { me.username.isEmpty() }

@@ -127,7 +127,7 @@ func TestARestoredBackupSignsEveryoneOut(t *testing.T) {
 	a, _ := open(t, dir)
 	acc := must[Account](t)(a.Claim("trevor", login("1")))
 	_, token, _ := a.AddDevice(acc.ID, "Phone")
-	code := must[string](t)(a.ResetCode("trevor"))
+	code := must[string](t)(a.ResetCode("trevor", CodeLasts))
 	fresh := t.TempDir()
 	os.WriteFile(filepath.Join(fresh, "accounts.db"), must[[]byte](t)(copyOf(t, dir)), 0o600)
 	b, _ := open(t, fresh)
@@ -231,15 +231,15 @@ func TestPasswordsAndCodes(t *testing.T) {
 	if err := a.SetLogin(acc.ID, login("3"), phone.ID, false); err != nil || !in(phoneToken) || in(laptopToken) {
 		t.Fatal("only this device should stay:", err)
 	}
-	if _, err := a.ResetCode("nobody"); !errors.Is(err, ErrNone) {
+	if _, err := a.ResetCode("nobody", CodeLasts); !errors.Is(err, ErrNone) {
 		t.Fatal(err)
 	}
-	late := must[string](t)(a.ResetCode("trevor"))
-	a.now = func() time.Time { return start.Add(2 * codeLasts) }
+	late := must[string](t)(a.ResetCode("trevor", CodeLasts))
+	a.now = func() time.Time { return start.Add(2 * CodeLasts) }
 	if _, err := a.Reset(late, login("4")); !errors.Is(err, ErrNone) {
 		t.Fatal("an old code works:", err)
 	}
-	code := must[string](t)(a.ResetCode("trevor"))
+	code := must[string](t)(a.ResetCode("trevor", CodeLasts))
 	if _, err := a.Reset(code, login("4")); err != nil || in(phoneToken) {
 		t.Fatal("a reset signs everything out:", err)
 	}

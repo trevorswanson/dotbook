@@ -364,6 +364,8 @@ private val SYNC_TEXT =
         SyncState.offline to "The server is out of reach. Changes are saved here and will be sent.",
         SyncState.signin to "This device needs to sign in again. Changes are saved here.",
         SyncState.refused to "The server refused a change. Update the server, then try again.",
+        SyncState.full to
+            "Your journal has used up its room on the server. Changes are saved here. Ask whoever runs the server for more.",
         SyncState.blocked to
             "Android is keeping Dotbook off your home network, where your server is. Changes are saved here.",
     )

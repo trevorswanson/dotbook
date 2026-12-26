@@ -112,6 +112,11 @@ export const signIn = async (username: string, password: string, device: string)
 /** Names the first account. serverPassword shows that this is its owner. */
 export const claim = async (serverPassword: string, username: string, password: string, device: string) =>
   enter('/api/claim', { password: serverPassword, username, ...(await newLogin(password)) }, device)
+/** Uses an invite to make an account. Only for a browser without a journal, which would otherwise go to the new account. */
+export const join = async (code: string, username: string, password: string, device: string) =>
+  enter('/api/join', { code, username, ...(await newLogin(password)) }, device)
+export const setEmail = async (username: string, current: string, email: string) =>
+  http.call('POST', '/api/email', { email, current: await secretFor(username, current) })
 export async function resetPassword(code: string, username: string, password: string, device: string) {
   const mine = account.value
   if (deviceId() && mine?.username && mine.username !== username) throw new OtherAccount(mine.username)

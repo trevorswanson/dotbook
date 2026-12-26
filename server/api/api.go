@@ -34,6 +34,12 @@ type Config struct {
 	Version  string
 	Web      fs.FS
 	Changed  func(journal string)
+	Mail     Mailer // nil without a mail server
+	URL      string // where people open the web app, for links in mails. Set when Mail is
+}
+
+type Mailer interface {
+	Send(ctx context.Context, to, subject, body string) error
 }
 
 type Server struct {
@@ -42,10 +48,12 @@ type Server struct {
 	password []byte // hashed, and only kept in memory
 	mux      *http.ServeMux
 	limit    limiter
+	mails    quota
+	busy     busy
 }
 
 func New(c Config) *Server {
-	s := &Server{Config: c, salt: make([]byte, 16), mux: http.NewServeMux(), limit: newLimiter()}
+	s := &Server{Config: c, salt: make([]byte, 16), mux: http.NewServeMux(), limit: newLimiter(), busy: busy{open: map[string]int{}}}
 	rand.Read(s.salt)
 	if c.Password != "" {
 		s.password = s.hash(c.Password)
@@ -57,6 +65,20 @@ func New(c Config) *Server {
 	s.mux.HandleFunc("POST /api/claim", s.claim)
 	s.mux.HandleFunc("POST /api/reset/check", s.resetCheck)
 	s.mux.HandleFunc("POST /api/reset", s.reset)
+	s.mux.HandleFunc("POST /api/forgot", s.forgot)
+	s.mux.HandleFunc("POST /api/register", s.register)
+	s.mux.HandleFunc("POST /api/join/check", s.joinCheck)
+	s.mux.HandleFunc("POST /api/join", s.join)
+	s.mux.HandleFunc("POST /api/email/confirm", s.confirmEmail)
+	s.mux.HandleFunc("POST /api/email", s.auth(s.setEmail))
+	s.mux.HandleFunc("GET /api/admin", s.admin(s.overview))
+	s.mux.HandleFunc("POST /api/admin/registration", s.admin(s.setOpen))
+	s.mux.HandleFunc("POST /api/admin/invites", s.admin(s.invite))
+	s.mux.HandleFunc("DELETE /api/admin/invites/{id}", s.admin(s.removeInvite))
+	s.mux.HandleFunc("POST /api/admin/accounts/{id}/reset", s.other(s.resetOther))
+	s.mux.HandleFunc("POST /api/admin/accounts/{id}/disabled", s.other(s.disable))
+	s.mux.HandleFunc("POST /api/admin/accounts/{id}/room", s.other(s.setRoom))
+	s.mux.HandleFunc("DELETE /api/admin/accounts/{id}", s.other(s.removeAccount))
 	s.mux.HandleFunc("POST /api/password", s.auth(s.changePassword))
 	s.mux.HandleFunc("POST /api/logout", s.auth(s.logout))
 	s.mux.HandleFunc("GET /api/me", s.auth(s.me))
@@ -144,6 +166,17 @@ func (s *Server) sync(w http.ResponseWriter, r *http.Request) {
 		out.Reset = true // a restored or replaced database: the device starts again and sends everything
 		reply(w, 200, out)
 		return
+	}
+	if room := account(r).Room; room > 0 && len(in.Changes) > 0 {
+		size, err := journal.Size()
+		if err != nil {
+			s.oops(w, err)
+			return
+		}
+		if size > room {
+			fail(w, 413, "full")
+			return
+		}
 	}
 	if err := journal.Push(in.Changes); err != nil {
 		var bad store.BadChange

@@ -1,0 +1,136 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, type Page, test } from '@playwright/test'
+import { desktop, log, open, PASSWORD, phone, row, synced } from './helpers'
+
+const look = async (page: Page, name: string) => {
+  await page.screenshot({ path: `shots/${name}.png` })
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze()
+  expect.soft(violations.map((v) => `${name}: ${v.id} ${v.nodes[0].html}`)).toEqual([])
+}
+const toast = (page: Page, text: string) => expect(page.getByText(text)).toBeVisible()
+
+test('invite someone, turn their account off and on, and delete it', async ({ browser }) => {
+  const admin = await open(browser, desktop, 'Laptop')
+  await admin.page.goto('/settings')
+  await admin.page.getByRole('button', { name: 'People' }).click()
+  await admin.page.getByRole('button', { name: 'Invite', exact: true }).click()
+  await admin.page.getByLabel('Who is it for?').fill('For Dana')
+  await admin.page.getByRole('button', { name: 'Make a link' }).click()
+  const invite = await admin.page.getByLabel('Link').inputValue()
+  await look(admin.page, 'desktop-invite')
+  await admin.page.keyboard.press('Escape')
+  await expect(admin.page.getByRole('button', { name: 'Withdraw For Dana' })).toBeVisible()
+
+  // A browser that has a journal doesn't use an invite.
+  await admin.page.goto(invite)
+  await expect(admin.page.getByRole('alert')).toContainText('This browser has the journal of robin')
+
+  const dana = await open(browser, phone, '', false)
+  await dana.page.goto(invite)
+  await expect(dana.page.getByRole('heading', { name: 'Create your account' })).toBeVisible()
+  await look(dana.page, 'phone-join')
+  const join = async (username: string) => {
+    await dana.page.getByLabel('Username').fill(username)
+    await dana.page.getByLabel('New password', { exact: true }).fill('the password of dana')
+    await dana.page.getByLabel('New password again').fill('the password of dana')
+    await dana.page.getByRole('button', { name: 'Create the account' }).click()
+  }
+  await join('robin')
+  await expect(dana.page.getByRole('alert')).toContainText('already in use')
+  await join('dana')
+  await synced(dana.page)
+  await expect(row(dana.page, 'Call the plumber')).toHaveCount(0) // a journal of their own
+  await log(dana.page, 'Only for Dana', 'Note')
+  await synced(dana.page)
+  await dana.page.goto('/settings')
+  await expect(dana.page.getByText('Signed in as dana.')).toBeVisible()
+  await expect(dana.page.getByRole('button', { name: 'People' })).toHaveCount(0)
+  await dana.page.goto('/people')
+  await expect(dana.page.getByText('Only the admin of this server')).toBeVisible()
+
+  await admin.page.goto('/people')
+  await expect(admin.page.getByRole('button', { name: 'Withdraw For Dana' })).toHaveCount(0)
+  await look(admin.page, 'desktop-people')
+  await admin.page.getByRole('button', { name: 'Manage dana' }).click()
+  await look(admin.page, 'desktop-person')
+  await admin.page.getByRole('button', { name: 'Turn off' }).click()
+  await toast(admin.page, 'was turned off')
+  await dana.page.goto('/')
+  await dana.page.getByRole('button', { name: 'Sign in again', exact: true }).click()
+  const again = dana.page.getByRole('dialog')
+  await again.getByLabel('Password').fill('the password of dana')
+  await again.getByRole('button', { name: 'Sign in' }).click()
+  await expect(again.getByRole('alert')).toContainText('This account is turned off')
+
+  await admin.page.getByRole('button', { name: 'Manage dana' }).click()
+  await admin.page.getByRole('button', { name: 'Turn on' }).click()
+  await toast(admin.page, 'was turned on')
+  await dana.page.reload()
+  await synced(dana.page)
+  await expect(row(dana.page, 'Only for Dana')).toBeVisible()
+
+  await admin.page.getByRole('button', { name: 'Manage dana' }).click()
+  await admin.page.getByRole('button', { name: 'Make a link' }).click()
+  const reset = await admin.page.getByLabel('Link').inputValue()
+  await admin.page.keyboard.press('Escape')
+  const other = await open(browser, phone, '', false)
+  await other.page.goto(reset)
+  await expect(other.page.getByLabel('Username')).toHaveValue('dana')
+  await other.context.close()
+
+  await admin.page.getByRole('button', { name: 'Manage dana' }).click()
+  await admin.page.getByRole('button', { name: 'Delete' }).click()
+  await admin.page.getByRole('button', { name: 'Delete' }).click()
+  await toast(admin.page, 'was deleted')
+  await expect(admin.page.getByRole('button', { name: 'Manage dana' })).toHaveCount(0)
+  await admin.context.close()
+  await dana.context.close()
+})
+
+test('a forgotten password on a server that has no mail', async ({ browser }) => {
+  const { page, context } = await open(browser, phone, '', false)
+  await page.getByRole('link', { name: 'Forgot your password?' }).click()
+  await expect(page.getByText('docker exec dotbook')).toBeVisible()
+  await look(page, 'phone-forgot-nomail')
+  await context.close()
+})
+
+// The test server can't send mail, so here the browser is told that it can. The Go tests read the mails themselves.
+test('the pages for mail', async ({ browser }) => {
+  const { page, context } = await open(browser, phone, '', false)
+  await page.route('/api/server', (r) => r.fulfill({ json: { claimed: true, open: true, mail: true } }))
+  const sent: unknown[] = []
+  for (const path of ['/api/forgot', '/api/register', '/api/email'])
+    await page.route(path, (r) => {
+      sent.push(r.request().postDataJSON())
+      return r.fulfill({ json: { ok: true } })
+    })
+  await page.reload()
+  await page.getByRole('link', { name: 'Forgot your password?' }).click()
+  await page.getByLabel('Username or email').fill('robin')
+  await look(page, 'phone-forgot')
+  await page.getByRole('button', { name: 'Send a link' }).click()
+  await expect(page.getByRole('heading', { name: 'Look in your mail' })).toBeVisible()
+  await page.getByRole('link', { name: 'Open Dotbook' }).click()
+  await look(page, 'phone-signin-open')
+  await page.getByRole('link', { name: 'Create an account' }).click()
+  await page.getByLabel('Email address').fill('dana@example.com')
+  await look(page, 'phone-register')
+  await page.getByRole('button', { name: 'Send a link' }).click()
+  await expect(page.getByText('on its way to dana@example.com')).toBeVisible()
+
+  await page.getByRole('link', { name: 'Open Dotbook' }).click()
+  await page.getByLabel('Username').fill('robin')
+  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await synced(page)
+  await page.goto('/settings')
+  await page.getByRole('button', { name: 'Add email' }).click()
+  await page.getByLabel('Email address').fill('robin@example.com')
+  await page.getByLabel('Current password').fill(PASSWORD)
+  await look(page, 'phone-email')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await toast(page, 'Open the link that was sent to robin@example.com')
+  expect(sent).toMatchObject([{ name: 'robin' }, { email: 'dana@example.com' }, { email: 'robin@example.com' }])
+  await context.close()
+})

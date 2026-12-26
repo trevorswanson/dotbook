@@ -76,6 +76,9 @@ data class Account(val id: String, val username: String, val admin: Boolean) {
         }
 }
 
+/** [claimed]: the first account has a username and password. [open]: anyone may make an account. */
+class About(val claimed: Boolean, val open: Boolean)
+
 class SignedIn(val device: String, val token: String, val account: Account?)
 
 class Http(address: String, private val token: String = "") : Link {
@@ -116,7 +119,7 @@ class Http(address: String, private val token: String = "") : Link {
                 code == 404 -> throw NotFound()
                 reason == "clock" -> throw ClockRefused(out["now"]!!.jsonPrimitive.long)
                 code == 429 -> throw TooManyTries()
-                code in listOf(400, 409, 413, 422) -> throw Refused(reason)
+                code in listOf(400, 403, 409, 413, 422) -> throw Refused(reason)
                 else -> throw IOException("The server answered $code")
             }
         } finally {
@@ -157,10 +160,11 @@ class Http(address: String, private val token: String = "") : Link {
 
     // ---- accounts ----
 
-    /** Whether the server's first account has a username and password yet. null for a server from before accounts. */
-    fun claimed(): Boolean? =
+    /** null for a server from before accounts. */
+    fun about(): About? =
         try {
-            call("GET", "/api/server")["claimed"]!!.jsonPrimitive.boolean
+            val o = call("GET", "/api/server")
+            About(o["claimed"]!!.jsonPrimitive.boolean, o["open"]?.jsonPrimitive?.boolean == true)
         } catch (_: NotFound) {
             null
         }

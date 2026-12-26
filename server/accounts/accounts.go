@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -28,11 +29,21 @@ var migrations = []string{
 	 CREATE INDEX devices_account ON devices(account);
 	 CREATE TABLE codes (code TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES accounts(id), expires INTEGER NOT NULL);
 	 CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);`,
+	// An invite with an address came from open registration, and shows that whoever has it can read mail there.
+	`ALTER TABLE accounts ADD COLUMN email TEXT;
+	 ALTER TABLE accounts ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0;
+	 ALTER TABLE accounts ADD COLUMN room INTEGER;
+	 CREATE UNIQUE INDEX accounts_email ON accounts(email);
+	 CREATE TABLE invites (id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, note TEXT NOT NULL, email TEXT, created INTEGER NOT NULL, expires INTEGER NOT NULL);
+	 CREATE TABLE addresses (code TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES accounts(id), email TEXT NOT NULL, expires INTEGER NOT NULL);`,
 }
 
 const (
 	unusedFor = 90 * 24 * time.Hour // a sign-in that isn't used for this long ends
-	codeLasts = time.Hour
+	// CodeLasts is for a link that was mailed or printed, AdminCodeLasts for one that an admin passes on by hand.
+	CodeLasts      = time.Hour
+	AdminCodeLasts = 24 * time.Hour
+	inviteLasts    = 7 * 24 * time.Hour
 	// FirstJournal is the journal of the first account. It is where the only journal was before there were accounts.
 	FirstJournal = ""
 )
@@ -73,6 +84,9 @@ type Account struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
 	Admin    bool   `json:"admin"`
+	Email    string `json:"email,omitempty"` // confirmed
+	Disabled bool   `json:"disabled,omitempty"`
+	Room     int64  `json:"-"` // how large the journal may get, in bytes. 0 is no limit
 	Journal  string `json:"-"`
 }
 
@@ -95,9 +109,9 @@ func Open(dir string) (*Accounts, error) {
 	return a, nil
 }
 
-// A copy holds no sign-ins, so restoring one can't bring back a device that was signed out since.
+// A copy holds no sign-ins and no links, so restoring one can't bring back what was ended since.
 func signOutAll(c *sql.DB) error {
-	_, err := c.Exec(`DELETE FROM devices; DELETE FROM codes;`)
+	_, err := c.Exec(`DELETE FROM devices; DELETE FROM codes; DELETE FROM invites; DELETE FROM addresses;`)
 	return err
 }
 
@@ -131,9 +145,16 @@ func hash(s string) string {
 
 // ---- accounts ----
 
-const accountColumns = `a.id, COALESCE(a.username,''), a.admin, a.journal`
+// A year of writing takes a few megabytes.
+const defaultRoom = 100 << 20
 
-func (a *Account) fields() []any { return []any{&a.ID, &a.Username, &a.Admin, &a.Journal} }
+var roomColumn = fmt.Sprintf(`COALESCE(room, CASE admin WHEN 1 THEN 0 ELSE %d END)`, defaultRoom)
+
+var accountColumns = `a.id, COALESCE(a.username,''), a.admin, COALESCE(a.email,''), a.disabled, ` + roomColumn + `, a.journal`
+
+func (a *Account) fields() []any {
+	return []any{&a.ID, &a.Username, &a.Admin, &a.Email, &a.Disabled, &a.Room, &a.Journal}
+}
 
 // Begin makes the first account, which owns the journal that is there. Devices that signed in before there were
 // accounts stay signed in to it.
@@ -153,7 +174,7 @@ func (a *Accounts) Begin(first *store.Store) error {
 	}
 	if n == 0 {
 		id := randomID(8)
-		if _, err := tx.Exec(`INSERT INTO accounts VALUES(?,NULL,1,?,'','',?)`, id, FirstJournal, a.now().UnixMilli()); err != nil {
+		if _, err := tx.Exec(`INSERT INTO accounts(id,username,admin,journal,kdf,secret,created) VALUES(?,NULL,1,?,'','',?)`, id, FirstJournal, a.now().UnixMilli()); err != nil {
 			return err
 		}
 		for _, d := range old {
@@ -189,7 +210,7 @@ func (a *Accounts) Claim(username string, l Login) (Account, error) {
 	kdf, _ := json.Marshal(l.KDF)
 	var acc Account
 	err := a.db.QueryRow(`UPDATE accounts AS a SET username=?, kdf=?, secret=? WHERE username IS NULL
-		RETURNING id, username, admin, journal`, username, string(kdf), hash(l.Secret)).Scan(acc.fields()...)
+		RETURNING id, username, admin, COALESCE(email,''), disabled, `+roomColumn+`, journal`, username, string(kdf), hash(l.Secret)).Scan(acc.fields()...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return acc, ErrTaken
 	}
@@ -198,13 +219,21 @@ func (a *Accounts) Claim(username string, l Login) (Account, error) {
 
 // Add makes an account with an empty journal.
 func (a *Accounts) Add(username string, l Login) (Account, error) {
-	acc := Account{ID: randomID(8), Username: CleanUsername(username), Journal: randomID(8)}
+	return a.add(a.db, username, "", l)
+}
+
+type execer interface {
+	Exec(string, ...any) (sql.Result, error)
+}
+
+func (a *Accounts) add(to execer, username, email string, l Login) (Account, error) {
+	acc := Account{ID: randomID(8), Username: CleanUsername(username), Email: email, Room: defaultRoom, Journal: randomID(8)}
 	if !usernameRe.MatchString(acc.Username) || !l.valid() {
 		return Account{}, ErrInvalid
 	}
 	kdf, _ := json.Marshal(l.KDF)
-	res, err := a.db.Exec(`INSERT INTO accounts VALUES(?,?,0,?,?,?,?) ON CONFLICT(username) DO NOTHING`,
-		acc.ID, acc.Username, acc.Journal, string(kdf), hash(l.Secret), a.now().UnixMilli())
+	res, err := to.Exec(`INSERT INTO accounts(id,username,admin,journal,kdf,secret,created,email) VALUES(?,?,0,?,?,?,?,NULLIF(?,''))
+		ON CONFLICT(username) DO NOTHING`, acc.ID, acc.Username, acc.Journal, string(kdf), hash(l.Secret), a.now().UnixMilli(), email)
 	if err != nil {
 		return Account{}, err
 	}
@@ -291,11 +320,11 @@ func setLogin(tx *sql.Tx, account string, l Login) error {
 	return err
 }
 
-// ResetCode makes a code that sets a new password for an account. It works once, for an hour.
-func (a *Accounts) ResetCode(username string) (string, error) {
+// ResetCode makes a code that sets a new password for an account. It works once.
+func (a *Accounts) ResetCode(username string, lasts time.Duration) (string, error) {
 	code := randomID(16)
 	res, err := a.db.Exec(`INSERT INTO codes SELECT ?, id, ? FROM accounts WHERE username=?`,
-		hash(code), a.now().Add(codeLasts).UnixMilli(), CleanUsername(username))
+		hash(code), a.now().Add(lasts).UnixMilli(), CleanUsername(username))
 	if err != nil {
 		return "", err
 	}
@@ -311,7 +340,7 @@ type queryer interface {
 
 func (a *Accounts) byCode(q queryer, code string) (Account, error) {
 	var acc Account
-	err := q.QueryRow(`SELECT `+accountColumns+` FROM codes c JOIN accounts a ON a.id=c.account WHERE c.code=? AND c.expires>?`,
+	err := q.QueryRow(`SELECT `+accountColumns+` FROM codes c JOIN accounts a ON a.id=c.account WHERE c.code=? AND c.expires>? AND a.disabled=0`,
 		hash(code), a.now().UnixMilli()).Scan(acc.fields()...)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNone
@@ -372,7 +401,7 @@ func (a *Accounts) ByToken(token string) (Account, Device, bool) {
 	var acc Account
 	var d Device
 	err := a.db.QueryRow(`SELECT `+accountColumns+`, d.id, d.name, d.created, d.seen FROM devices d JOIN accounts a ON a.id=d.account
-		WHERE d.token=?`, hash(token)).Scan(append(acc.fields(), &d.ID, &d.Name, &d.Created, &d.Seen)...)
+		WHERE d.token=? AND a.disabled=0`, hash(token)).Scan(append(acc.fields(), &d.ID, &d.Name, &d.Created, &d.Seen)...)
 	if err != nil {
 		return acc, d, false
 	}

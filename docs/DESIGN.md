@@ -26,7 +26,8 @@ Everything is a **record**: an id, a type, and a set of fields. Each field carri
 | `settings` | `settings` | `weekStart` (0 is Sunday), `hours24` |
 | `conflict` | hash | `item`, `field`, `value`, `at`, `resolved` (made by the server only) |
 
-Any record can have `deleted`.
+Any record can have `deleted`. Its words stay for 30 days, for undo and for devices that were away. Then the server
+empties them everywhere, as an edit of its own. Conflicts that were settled lose their wording in the same way.
 
 `log` is the page a bullet lives on:
 
@@ -219,6 +220,16 @@ A name without an account gets a made-up salt, always the same one, so that aski
 **The first account** starts without a username. Until it is claimed, `DOTBOOK_PASSWORD` signs in to it, as it always did,
 so devices and apps from before accounts keep working. `POST /api/claim` takes that password once, with a username and a
 new password. After that `DOTBOOK_PASSWORD` does nothing.
+
+**Limits.** An account can have 40 requests to its journal open at once, and a journal of 100 MB, which the admin can
+change. The admin's own journal has no size limit. A full journal can still be read; what a device writes stays on it.
+
+**Joining takes a link.** An invite from the admin and the mail after open registration are the same thing: a code that
+makes one account. Codes are 128 random bits, kept as a SHA-256, and stand behind the `#` in the link, which browsers don't
+send, so they don't end up in a proxy's log. Asking for a reset or an account gives the same answer whether or not the
+account exists, and the mail goes out in the background so that the time it takes doesn't tell either. Links use
+`DOTBOOK_URL`, because the address in a request can be made up. A mailed link works for an hour, the admin's reset link for a
+day and an invite for a week.
 
 **A device with a journal only signs in to that journal's account.** A device that meets an unknown journal sends it
 everything it has, which is how a server that lost its data gets it back. Without this rule, signing in as someone else
