@@ -52,11 +52,13 @@ class ScreensTest(private val mode: String) {
     @Test fun backFromReview() {
         show()
         rule.onNode(hasText("Review") and hasClickAction()).performClick()
+        rule.onNodeWithText("Daily migration").assertIsDisplayed()
         rule.runOnUiThread {
             val back = rule.activity.onBackPressedDispatcher
             back.dispatchOnBackStarted(BackEventCompat(0f, 900f, 0f, BackEventCompat.EDGE_LEFT))
             back.dispatchOnBackProgressed(BackEventCompat(500f, 900f, .7f, BackEventCompat.EDGE_LEFT))
         }
+        rule.onNodeWithText("Call the plumber about the sink").assertExists()
         shot("back")
     }
 
