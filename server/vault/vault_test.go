@@ -121,3 +121,27 @@ func TestWriteLeavesOtherFilesAlone(t *testing.T) {
 		t.Error("touched someone else's file")
 	}
 }
+
+func TestNothingIsWrittenOutsideTheFolder(t *testing.T) {
+	above := t.TempDir()
+	dir := filepath.Join(above, "vault")
+	recs := []store.Record{
+		rec("h", "habit", map[string]any{"name": "Walk"}),
+		rec("t", "tick", map[string]any{"habit": "h", "date": "../../a-01", "on": true}),
+	}
+	v := New(dir, func() ([]store.Record, error) { return recs, nil })
+	if err := v.Write(); err != nil {
+		t.Fatal(err)
+	}
+	// The list of files sits in a folder that other programs write to.
+	theirs := filepath.Join(above, "theirs.db")
+	os.WriteFile(theirs, []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(dir, manifestName), []byte(`{"../theirs.db":"0"}`), 0o644)
+	if err := v.Write(); err != nil {
+		t.Error(err)
+	}
+	left, _ := filepath.Glob(filepath.Join(above, "*"))
+	if len(left) != 2 {
+		t.Errorf("left %v", left)
+	}
+}
