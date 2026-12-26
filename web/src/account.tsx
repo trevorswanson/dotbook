@@ -61,6 +61,10 @@ export const PROBLEMS: Record<string, string> = {
   provider_failed: 'The sign-in service did not answer. Try again later, or sign in with your password.',
   provider_no_account:
     'Nobody here is linked to that sign-in. If you have an account, sign in with your password and link it in Settings. If not, ask whoever runs this server.',
+  mistyped: 'A recovery code has 28 letters and digits. Look for one that is missing or wrong.',
+  wrong_lock: 'The server sent a key that does not open with that. Tell whoever runs it.',
+  behind: 'The journal kept changing meanwhile. Try again in a moment.',
+  moved: 'Another device did the same at this moment. Reload the page.',
   unsafe_kdf: 'The server asked for a weak kind of sign-in, so nothing was sent.',
 }
 export class Say extends Error {}
@@ -155,10 +159,12 @@ export const Password = ({
   name = 'password',
   label = 'Password',
   fresh,
+  least = SHORTEST,
 }: {
   name?: string
   label?: string
   fresh?: boolean
+  least?: number
 }) => (
   <label class="field">
     {label}
@@ -166,18 +172,16 @@ export const Password = ({
       type="password"
       name={name}
       autocomplete={fresh ? 'new-password' : 'current-password'}
-      minLength={fresh ? SHORTEST : undefined}
+      minLength={fresh ? least : undefined}
       required
     />
   </label>
 )
-export const NewPassword = () => (
+export const NewPassword = ({ least = SHORTEST }: { least?: number }) => (
   <>
-    <Password name="fresh" label="New password" fresh />
-    <p class="quiet note">
-      At least {SHORTEST} characters. The server never sees it, so nobody can look it up for you.
-    </p>
-    <Password name="again" label="New password again" fresh />
+    <Password name="fresh" label="New password" fresh least={least} />
+    <p class="quiet note">At least {least} characters. The server never sees it, so nobody can look it up for you.</p>
+    <Password name="again" label="New password again" fresh least={least} />
   </>
 )
 export const newPassword = (value: (name: string) => string) => {
@@ -350,10 +354,14 @@ export const Alone = ({ problem, children }: { problem?: string; children?: Comp
 export function ResetPage() {
   const [code] = useState(() => location.hash.slice(1))
   const [username, setUsername] = useState<string | null>(null)
+  const [sealed, setSealed] = useState(false)
   const [problem, setProblem] = useState('')
   useEffect(() => {
-    http.call<{ username: string }>('POST', '/api/reset/check', { code }).then(
-      (r) => setUsername(r.username),
+    http.call<{ username: string; sealed: boolean }>('POST', '/api/reset/check', { code }).then(
+      (r) => {
+        setUsername(r.username)
+        setSealed(r.sealed)
+      },
       (e) => setProblem(problemOf(e, PROBLEMS.wrong_code)),
     )
   }, [code])
@@ -371,6 +379,12 @@ export function ResetPage() {
       <Logo />
       <h2>Choose a new password</h2>
       <p>This signs out all your devices. What they haven't sent yet stays on them until you sign in there again.</p>
+      {sealed && (
+        <p>
+          <strong>Your journal is encrypted, and a new password alone does not open it.</strong> You also need the
+          password from before or your recovery code. <Link to="/recover">With the code</Link> you don't need this link.
+        </p>
+      )}
       <Username value={username} fixed />
       <NewPassword />
       <DeviceName />

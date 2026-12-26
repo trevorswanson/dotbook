@@ -41,6 +41,8 @@ private val REFUSED =
         "provider_failed" to "The sign-in service did not answer. Try again later, or sign in with your password.",
         "provider_no_account" to
             "Nobody here is linked to that sign-in. If you have an account, sign in with your password, and link it in the browser under Settings. If not, ask whoever runs this server.",
+        "behind" to "The journal kept changing meanwhile. Try again in a moment.",
+        "moved" to "Another device did the same at this moment. Try again.",
         "claimed" to "This server already has its first account. Go back to the address to sign in.",
         "bad_login" to
             "Use letters, digits, dots, dashes or underscores for the username, and start with a letter or digit.",
@@ -53,6 +55,8 @@ private fun problemOf(e: Exception, wrong: String): String =
         is OtherAccount ->
             "This phone has the journal of ${e.username.ifEmpty { "another account" }}. Sign out in Settings before you use another account here."
         is TooManyTries -> "Too many tries. Wait half a minute, then try again."
+        is Mistyped -> "A recovery code has 28 letters and digits. Look for one that is missing or wrong."
+        is WrongLock -> "The server sent a key that does not open with that. Tell whoever runs it."
         is UnsafeKdf -> "The server asked for a weak kind of sign-in, so nothing was sent."
         is Refused -> REFUSED[e.reason] ?: "The server did not accept that."
         is java.net.UnknownHostException -> "No server was found at that address."
@@ -63,13 +67,21 @@ private fun problemOf(e: Exception, wrong: String): String =
     }
 
 private val answered =
-    listOf(SignInNeeded::class, OtherAccount::class, TooManyTries::class, UnsafeKdf::class, Refused::class)
+    listOf(
+        SignInNeeded::class,
+        OtherAccount::class,
+        TooManyTries::class,
+        UnsafeKdf::class,
+        Refused::class,
+        Mistyped::class,
+        WrongLock::class,
+    )
 
 /**
  * One request at a time to a server, what went wrong with it, and Android's question about the home network when that
  * is what it takes.
  */
-private class Trying(private val context: Context, private val scope: CoroutineScope) {
+internal class Trying(private val context: Context, private val scope: CoroutineScope) {
     var busy by mutableStateOf(false)
         private set
 
@@ -110,7 +122,7 @@ private class Trying(private val context: Context, private val scope: CoroutineS
 }
 
 @Composable
-private fun rememberTrying(): Trying {
+internal fun rememberTrying(): Trying {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val t = remember { Trying(context, scope) }
@@ -120,7 +132,7 @@ private fun rememberTrying(): Trying {
 }
 
 @Composable
-private fun Trouble(t: Trying) {
+internal fun Trouble(t: Trying) {
     val context = LocalContext.current
     if (t.problem.isNotEmpty())
         Text(
@@ -133,7 +145,7 @@ private fun Trouble(t: Trying) {
 }
 
 @Composable
-private fun Labeled(
+internal fun Labeled(
     label: String,
     value: String,
     onChange: (String) -> Unit,
@@ -164,14 +176,14 @@ private fun Labeled(
 }
 
 /** A new password, typed twice. */
-private class Fresh {
+internal class Fresh {
     var first by mutableStateOf("")
     var again by mutableStateOf("")
 
     /** Empty when it can be used. */
-    fun problem(server: String? = null) =
+    fun problem(server: String? = null, least: Int = SHORTEST) =
         when {
-            first.length < SHORTEST -> "Use at least $SHORTEST characters for the new password."
+            first.length < least -> "Use at least $least characters for the new password."
             first != again -> "The two new passwords are not the same."
             first == server -> "Choose another password than the server's."
             else -> ""
@@ -179,12 +191,12 @@ private class Fresh {
 }
 
 @Composable
-private fun FreshFields(f: Fresh, go: (() -> Unit)? = null) {
+internal fun FreshFields(f: Fresh, least: Int = SHORTEST, go: (() -> Unit)? = null) {
     Labeled(
         "New password",
         f.first,
         { f.first = it },
-        "At least $SHORTEST characters. The server never sees it, so nobody can look it up for you.",
+        "At least $least characters. The server never sees it, so nobody can look it up for you.",
         ContentType.NewPassword,
         secret = true,
     )
@@ -388,7 +400,7 @@ fun FromProvider(session: Session) {
 }
 
 @Composable
-private fun rememberBrowser(session: Session): (String) -> Unit {
+internal fun rememberBrowser(session: Session): (String) -> Unit {
     val uris = LocalUriHandler.current
     return { url ->
         try {
@@ -441,7 +453,7 @@ private fun Claim(session: Session, address: String, t: Trying, onDone: () -> Un
             secret = true,
         )
         Labeled("Username", username, { username = it }, content = ContentType.NewUsername, type = KeyboardType.Email)
-        FreshFields(fresh, if (session.signedIn) ::go else null)
+        FreshFields(fresh, go = if (session.signedIn) ::go else null)
         if (!session.signedIn) Labeled("Name this device", device, { device = it.take(60) })
         Trouble(t)
         Btn(
@@ -517,7 +529,7 @@ private fun ChangePassword(session: Session, username: String, onDone: () -> Uni
             t.go(
                 session.address,
                 "Your current password is not right.",
-                { session.http.changePassword(username, current, fresh.first, keep) },
+                { session.changePassword(username, current, fresh.first, keep) },
             ) {
                 session.say(
                     if (keep) "Your password was changed"
@@ -529,7 +541,7 @@ private fun ChangePassword(session: Session, username: String, onDone: () -> Uni
     Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
         Text("Change password", Modifier.semantics { heading() }, style = Type.title)
         Labeled("Current password", current, { current = it }, content = ContentType.Password, secret = true)
-        FreshFields(fresh, ::go)
+        FreshFields(fresh, go = ::go)
         Row(
             Modifier.fillMaxWidth().heightIn(min = Size.row).toggleable(keep, role = Role.Checkbox) { keep = it },
             Arrangement.spacedBy(Space.s),

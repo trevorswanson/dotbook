@@ -21,6 +21,13 @@ const back = (
   </p>
 )
 
+/** For someone who encrypted their journal. */
+const withCode = (
+  <p>
+    Did you encrypt your journal? Then <Link to="/recover">use your recovery code</Link>.
+  </p>
+)
+
 /** Mails a link to someone who can't sign in. */
 export function ForgotPage() {
   const [mail, setMail] = useState<boolean | null>(null)
@@ -40,6 +47,7 @@ export function ForgotPage() {
         <p>Ask whoever runs this server for a link to choose a new one. They can make it under Settings, People.</p>
         <p>If that is you, run this where the server runs, with your own username:</p>
         <pre>docker exec dotbook /dotbook reset username</pre>
+        {withCode}
       </Alone>
     )
   if (sent)
@@ -65,6 +73,7 @@ export function ForgotPage() {
       <Logo />
       <h2>Forgot your password?</h2>
       <p>You get a link to choose a new one, if your account has an email address.</p>
+      {withCode}
       <label class="field">
         Username or email address
         <input

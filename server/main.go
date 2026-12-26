@@ -18,6 +18,7 @@ import (
 	"dotbook/api"
 	"dotbook/mail"
 	"dotbook/sso"
+	"dotbook/store"
 	"dotbook/vault"
 	"dotbook/web"
 )
@@ -161,9 +162,9 @@ func run() error {
 
 	changed := func(string) {}
 	if dir := os.Getenv("DOTBOOK_VAULT"); dir != "" {
-		v := vault.New(dir, first.All)
+		v := vault.New(dir, adminRecords(acc, journals))
 		changed = func(journal string) {
-			if journal == accounts.FirstJournal {
+			if admins, err := acc.AdminJournal(); err == nil && journal == admins {
 				v.Changed()
 			}
 		}
@@ -197,6 +198,25 @@ func run() error {
 	return nil
 }
 
+// adminRecords reads the journal that is written as Markdown. An encrypted one has nothing that could be.
+func adminRecords(acc *accounts.Accounts, journals *accounts.Journals) func() ([]store.Record, error) {
+	return func() ([]store.Record, error) {
+		id, err := acc.AdminJournal()
+		if err != nil {
+			return nil, err
+		}
+		st, done, err := journals.Use(id)
+		if err != nil {
+			return nil, err
+		}
+		defer done()
+		if st.State().Sealed {
+			return nil, nil
+		}
+		return st.All()
+	}
+}
+
 const keepDeleted = 30 * 24 * time.Hour // so that a deletion can be undone, also from a device that was away
 
 // tidy saves a daily copy of every database, and closes journals that nobody uses.
@@ -207,6 +227,9 @@ func tidy(ctx context.Context, acc *accounts.Accounts, journals *accounts.Journa
 			backups(ctx, acc, journals)
 			if err := acc.Tidy(); err != nil {
 				slog.Error("could not remove old links", "error", err)
+			}
+			if err := acc.Sweep(journals); err != nil {
+				slog.Error("could not delete a replaced journal", "error", err)
 			}
 		}
 		journals.CloseIdle(time.Now())

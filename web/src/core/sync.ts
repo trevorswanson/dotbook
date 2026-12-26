@@ -1,7 +1,7 @@
 // Keeps the local copy and the server in step. Everything it does can be repeated safely.
-import type { Pending, Rec, Store } from './store'
+import type { Meta, Pending, Rec, Store } from './store'
 
-export type SyncState = 'synced' | 'syncing' | 'offline' | 'signin' | 'refused' | 'full'
+export type SyncState = 'synced' | 'syncing' | 'offline' | 'signin' | 'refused' | 'full' | 'locked' | 'opened'
 export class SignInNeeded extends Error {}
 export class ClockRefused extends Error {
   constructor(public now: number) {
@@ -23,8 +23,11 @@ export interface Link {
     body: { protocol: number; epoch: string; cursor: number; changes: Pending[]; sealed?: boolean },
     signal: AbortSignal,
   ): Promise<SyncReply>
-  wait(cursor: number, signal: AbortSignal): Promise<number>
+  wait(meta: Meta, signal: AbortSignal): Promise<number>
 }
+
+/** locked: the journal is encrypted, and this device has no key. opened: this device has one, but the journal isn't encrypted. */
+const REFUSALS: Record<string, SyncState> = { full: 'full', sealed: 'locked', not_sealed: 'opened' }
 
 const PROTOCOL = 1
 const BATCH = 500
@@ -119,7 +122,7 @@ export class Syncer {
     } catch (e) {
       if (signal.aborted) return
       if (e instanceof SignInNeeded) this.set('signin')
-      else if (e instanceof Refused) this.set(e.message === 'full' ? 'full' : 'refused')
+      else if (e instanceof Refused) this.set(REFUSALS[e.message] ?? 'refused')
       else this.set('offline')
       this.soon(Math.min(60000, 2000 * 2 ** this.fails++))
     } finally {
@@ -152,7 +155,7 @@ export class Syncer {
         continue
       }
       try {
-        const cursor = await this.link.wait(this.store.meta.cursor, signal)
+        const cursor = await this.link.wait(this.store.meta, signal)
         if (cursor !== this.store.meta.cursor && !signal.aborted) {
           this.soon(0)
           await pause(300)

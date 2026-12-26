@@ -36,9 +36,11 @@ var (
 	ErrClock = errors.New("a change is stamped in the future")
 	// ErrNotSealed is for a device that expects an encrypted journal and meets one that isn't.
 	ErrNotSealed = errors.New("the journal is not encrypted")
-	idRe         = regexp.MustCompile(`^[A-Za-z0-9:_-]{1,80}$`)
-	sealedRe     = regexp.MustCompile(`^"1[A-Za-z0-9_-]{40,}"$`)
-	nameRe       = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,31}$`)
+	// ErrMoved is for a journal that has just been replaced by an encrypted copy, or the other way round.
+	ErrMoved = errors.New("the journal has moved")
+	idRe     = regexp.MustCompile(`^[A-Za-z0-9:_-]{1,80}$`)
+	sealedRe = regexp.MustCompile(`^"1[A-Za-z0-9_-]{40,}"$`)
+	nameRe   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,31}$`)
 )
 
 type BadChange struct{ Reason string }
@@ -52,6 +54,8 @@ type Store struct {
 	mu     sync.Mutex
 	epoch  string
 	sealed bool
+	moved  bool
+	closed bool
 	seq    int64
 	change chan struct{}
 }
@@ -111,7 +115,34 @@ func (s *Store) Seal() error {
 	return nil
 }
 
-func (s *Store) Close() error { return s.db.Close() }
+// Freeze refuses every change from now on, if the journal is still as the caller knows it.
+func (s *Store) Freeze(epoch string, cursor int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.moved || epoch != s.epoch || cursor != s.seq {
+		return false
+	}
+	s.moved = true
+	return true
+}
+
+// Thaw takes that back.
+func (s *Store) Thaw() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.moved = false
+}
+
+// Close sends whoever waits for news away. Asking again tells them what happened to the journal.
+func (s *Store) Close() error {
+	s.mu.Lock()
+	if !s.closed {
+		s.closed = true
+		close(s.change)
+	}
+	s.mu.Unlock()
+	return s.db.Close()
+}
 
 func randomID(n int) string {
 	b := make([]byte, n)
@@ -135,9 +166,9 @@ func (s *Store) State() State {
 func (s *Store) Wait(ctx context.Context, cursor int64) int64 {
 	for {
 		s.mu.Lock()
-		seq, ch := s.seq, s.change
+		seq, ch, closed := s.seq, s.change, s.closed
 		s.mu.Unlock()
-		if seq != cursor {
+		if seq != cursor || closed {
 			return seq
 		}
 		select {
@@ -153,11 +184,11 @@ const SealedType = "x"
 
 const maxValue = 256 << 10
 
-func check(ch Change, limit int64, sealed bool) error {
+func check(ch Change, limit int64, sealed, filling bool) error {
 	if !idRe.MatchString(ch.ID) || !nameRe.MatchString(ch.Type) {
 		return BadChange{"bad record id or type"}
 	}
-	if ch.Type == "conflict" {
+	if ch.Type == "conflict" && (sealed || !filling) {
 		for f := range ch.Fields {
 			if f != "resolved" {
 				return BadChange{"only the server writes conflicts"}
@@ -189,12 +220,17 @@ func check(ch Change, limit int64, sealed bool) error {
 }
 
 // Push merges a device's changes in one transaction. It either keeps all of them or none.
-func (s *Store) Push(changes []Change) error {
+func (s *Store) Push(changes []Change) error { return s.push(changes, false) }
+
+// Fill is Push for a new journal that takes the place of another. It gets the other's conflicts too.
+func (s *Store) Fill(changes []Change) error { return s.push(changes, true) }
+
+func (s *Store) push(changes []Change, filling bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	limit := s.now().Add(maxAhead).UnixMilli()
 	for _, ch := range changes {
-		if err := check(ch, limit, s.sealed); err != nil {
+		if err := check(ch, limit, s.sealed, filling); err != nil {
 			return err
 		}
 	}
@@ -202,6 +238,9 @@ func (s *Store) Push(changes []Change) error {
 }
 
 func (s *Store) write(changes []Change) error {
+	if s.moved || s.closed {
+		return ErrMoved
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err

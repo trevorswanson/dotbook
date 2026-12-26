@@ -5,9 +5,23 @@ import { type Day, dayOf, timeLabel } from './core/dates'
 import { IdbDisk } from './core/disk'
 import { Http } from './core/http'
 import { Journal, type Undo } from './core/journal'
-import { type Kdf, newKdf, signInSecret } from './core/secret'
+import {
+  fromCode,
+  getKey,
+  type Held,
+  hold,
+  keyInfo,
+  keysToKeep,
+  move,
+  newLock,
+  newRecovery,
+  openLock,
+  prove,
+} from './core/lock'
+import { newJournalKey, SealedLink } from './core/seal'
+import { fromPassword, type Kdf, newKdf, signInSecret } from './core/secret'
 import { Store } from './core/store'
-import { Syncer, type SyncState } from './core/sync'
+import { type Link, Refused, SignInNeeded, Syncer, type SyncState } from './core/sync'
 
 export const http = new Http()
 export const version = signal(0)
@@ -43,6 +57,148 @@ export async function whoAmI() {
   }
 }
 
+// ---- an encrypted journal ----
+
+let held: Held | null = null
+/** Whether this browser has the key of an encrypted journal. */
+export const hasKey = signal(false)
+async function keep(keys: Held | null) {
+  await disk.saveKeys(keys)
+  held = keys
+  hasKey.value = !!keys
+}
+
+let wrong = '' // a proof that the server didn't take, so that it isn't sent again
+/** Another tab may have opened, encrypted or decrypted the journal, or this device signed in again. */
+async function catchUp(refusal: string): Promise<boolean> {
+  const before = held?.proof
+  held = await disk.keys()
+  hasKey.value = !!held
+  if (refusal === 'not_sealed') return !held && !!before
+  if (!held || held.proof === wrong) return false
+  try {
+    await prove(http, held)
+    return true
+  } catch (e) {
+    if (e instanceof SignInNeeded && e.message === 'wrong_password') wrong = held.proof
+    return false
+  }
+}
+
+/** Encrypts for as long as this browser has a key, whatever the server says about the journal. */
+const link: Link = {
+  async sync(body, signal) {
+    const send = () => (held ? new SealedLink(http, held) : http).sync(body, signal)
+    try {
+      return await send()
+    } catch (e) {
+      if (e instanceof Refused && /^(not_)?sealed$/.test(e.message) && (await catchUp(e.message))) return send()
+      throw e
+    }
+  },
+  wait: (meta, signal) => http.wait(meta, signal),
+}
+
+/** Which password opens the journal, and whether the account has another one to lock it with from now on. */
+export async function howToUnlock() {
+  const { own } = await keyInfo(http)
+  return { own, password: account.value?.password !== false }
+}
+
+/**
+ * Opens the journal with its password or the recovery code. next is a password to lock it with from now on: the account's,
+ * where it has one.
+ */
+export async function unlock(by: { password: string } | { code: string }, next?: string) {
+  const { key, secret } = await getKey(http, by)
+  if (next !== undefined) {
+    const username = account.value?.username ?? ''
+    const kdf = account.value?.password === false ? newKdf() : await kdfOf(username)
+    const current = 'code' in by ? { recovery: secret } : { current: secret }
+    await http.call('POST', '/api/key/lock', { ...current, new: await newLock(next, key, kdf) })
+  }
+  const keys = await hold(key)
+  await prove(http, keys)
+  await keep(keys)
+  syncer?.nudge()
+}
+
+/** Goes on without encryption, after it was turned off on another device. */
+export async function dropKey() {
+  await keep(null)
+  syncer.nudge()
+}
+
+/** Runs something that replaces the journal on the server, with the usual sync out of the way. */
+async function replace(work: () => Promise<void>) {
+  syncer.stop()
+  try {
+    await work()
+  } finally {
+    syncer.start()
+    void whoAmI()
+  }
+}
+
+/** password is the account's, or for an account without one a new password for the journal. */
+export async function encrypt(password: string, code: string) {
+  const key = newJournalKey()
+  const mine = await hold(key)
+  const username = account.value?.username ?? ''
+  const kdf = account.value?.password === false ? newKdf() : await kdfOf(username)
+  const keys = await keysToKeep(mine, key, password, code, kdf)
+  await replace(async () => {
+    await move(journal.store, link, http, keys.secret, { held: mine, keys }, new AbortController().signal)
+    await keep(mine)
+  })
+}
+export async function decrypt(password: string) {
+  const { secret } = await getKey(http, { password })
+  await replace(async () => {
+    await move(journal.store, link, http, secret, null, new AbortController().signal)
+    await keep(null)
+  })
+}
+/** Checks a password before the person is shown a code to write down. */
+export async function checkPassword(password: string) {
+  if (account.value?.sealed) await getKey(http, { password })
+  else if (account.value?.password !== false) {
+    const username = account.value?.username ?? ''
+    await http.call('POST', '/api/password/check', { current: await secretFor(username, password) })
+  }
+}
+export async function changeRecovery(password: string, code: string) {
+  const { key, secret } = await getKey(http, { password })
+  await http.call('POST', '/api/key/recovery', { current: secret, ...(await newRecovery(code, key)) })
+}
+export async function changeJournalPassword(current: string, password: string) {
+  const { key, secret } = await getKey(http, { password: current })
+  await http.call('POST', '/api/key/lock', { current: secret, new: await newLock(password, key) })
+}
+
+/** For someone who forgot their password but has the recovery code. */
+export async function recover(username: string, code: string, password: string, device: string) {
+  const mine = account.value
+  if (deviceId() && mine?.username && mine.username !== username.trim().toLowerCase())
+    throw new OtherAccount(mine.username)
+  const s = await fromCode(code)
+  const who = { username, recovery: s.secret }
+  const out = await http.call<{ lock: string }>('POST', '/api/recover', who)
+  const key = await openLock(s.unlock, 'recovery', out.lock)
+  await enter('/api/recover/finish', { ...who, new: await newLock(password, key) }, device, await hold(key))
+}
+
+const MONTH = 30 * 86400_000
+let erased = false
+/** The server can't tell what was deleted from an encrypted journal, so the devices empty it. */
+function eraseOld() {
+  if (!held || erased) return
+  erased = true
+  journal.erase(Date.now() - MONTH)
+}
+
+// ---- the journal ----
+
 export async function openJournal() {
   // Two tabs share a device but need their own clocks, so each adds two letters.
   const store = new Store(new Clock((deviceId() ?? 'new') + randomId(2)), disk)
@@ -50,13 +206,16 @@ export async function openJournal() {
     say('This browser could not save. Free up space, and keep the page open until it has synced.')
   disk.onOtherTab = (recs, pending) => store.absorb(recs, pending)
   await store.load()
+  held = await disk.keys()
+  hasKey.value = !!held
   journal = new Journal(store)
   journal.onRead = () => void version.value
   store.subscribe(() => {
     version.value++
   })
-  syncer = new Syncer(store, http, (s) => {
+  syncer = new Syncer(store, link, (s) => {
     syncState.value = s
+    if (s === 'synced') eraseOld()
   })
   syncer.start()
   ready.value = 'open'
@@ -85,10 +244,13 @@ interface Entered {
   account: Account
   device: { id: string }
 }
-const enter = async (path: string, body: object, device: string) =>
-  settle(await http.call<Entered>('POST', path, { ...body, device, cookie: true }))
+const enter = async (path: string, body: object, device: string, key?: Unlocks) =>
+  settle(await http.call<Entered>('POST', path, { ...body, device, cookie: true }), key)
 
-async function settle(out: Entered) {
+/** What this sign-in can open an encrypted journal with: a password that was just typed, or the key itself. */
+type Unlocks = { password: string } | Held
+
+async function settle(out: Entered, key?: Unlocks) {
   const mine = account.value
   if (deviceId() && !mayTakeOver(mine, out.account)) {
     await http.call('POST', '/api/logout', {})
@@ -96,6 +258,16 @@ async function settle(out: Entered) {
   }
   remember(out.account)
   localStorage.setItem(DEVICE, out.device.id)
+  if (out.account.sealed && key) {
+    try {
+      if ('proof' in key) {
+        await prove(http, key)
+        await keep(key)
+      } else if (!(await keyInfo(http)).own) await unlock(key)
+    } catch (e) {
+      console.warn(e) // the app asks for the password again
+    }
+  }
   if (ready.value === 'open') syncer.nudge()
   else await openJournal()
 }
@@ -104,13 +276,11 @@ const newLogin = async (password: string) => {
   const kdf = newKdf()
   return { kdf, secret: await signInSecret(password, kdf) }
 }
-async function secretFor(username: string, password: string) {
-  const { kdf } = await http.call<{ kdf: Kdf }>('POST', '/api/kdf', { username })
-  return signInSecret(password, kdf)
-}
+const kdfOf = async (username: string) => (await http.call<{ kdf: Kdf }>('POST', '/api/kdf', { username })).kdf
+const secretFor = async (username: string, password: string) => signInSecret(password, await kdfOf(username))
 
 export const signIn = async (username: string, password: string, device: string) =>
-  enter('/api/login', { username, secret: await secretFor(username, password) }, device)
+  enter('/api/login', { username, secret: await secretFor(username, password) }, device, { password })
 /** Names the first account. serverPassword shows that this is its owner. */
 export const claim = async (serverPassword: string, username: string, password: string, device: string) =>
   enter('/api/claim', { password: serverPassword, username, ...(await newLogin(password)) }, device)
@@ -148,12 +318,15 @@ export async function unlinkProvider() {
   await http.call('DELETE', '/api/provider/link')
   await whoAmI()
 }
-export const changePassword = async (username: string, current: string, password: string, keep: boolean) =>
-  http.call('POST', '/api/password', {
-    current: await secretFor(username, current),
-    ...(await newLogin(password)),
-    keep,
-  })
+export async function changePassword(username: string, current: string, password: string, keep: boolean) {
+  const old = await fromPassword(current, await kdfOf(username))
+  const body = { current: old.secret, keep }
+  // The same password opens the journal, unless it was reset since.
+  if (!account.value?.sealed || (await keyInfo(http)).own)
+    return http.call('POST', '/api/password', { ...body, ...(await newLogin(password)) })
+  const { key } = await getKey(http, { password: current })
+  return http.call('POST', '/api/password', { ...body, ...(await newLock(password, key)) })
+}
 
 export async function signOut() {
   syncer.stop()

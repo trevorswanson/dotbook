@@ -657,6 +657,32 @@ class Journal(val store: Store, private val now: () -> Long = System::currentTim
 
     fun setFirstWeekday(day: Int) = put("settings", "settings", "weekStart" to day)
 
+    /**
+     * Empties the words of what was deleted before a time, and of conflicts that were settled before it. The server
+     * does this for a journal that it can read. Returns how many entries it changed.
+     */
+    fun erase(before: Long): Int {
+        val edits = store.read { recs ->
+            fun long(r: Rec, field: String) = r.f[field]?.let { it.v.truthy && Clock.stampMs(it.ts) < before } == true
+            val gone = recs.values.filter { long(it, "deleted") }.mapTo(HashSet()) { it.id }
+            recs.values.mapNotNull { r ->
+                val lost = r.type == "conflict" && r.f["item"]?.v.string in gone
+                if (r.id !in gone && !lost && !(r.type == "conflict" && long(r, "resolved"))) return@mapNotNull null
+                val f = LinkedHashMap<String, Value>()
+                if (lost && r.f["resolved"]?.v?.truthy != true) f["resolved"] = v(true)
+                // Words from a device that was offline may be newer than the deletion. The server empties its own
+                // conflicts, some time after they were settled.
+                if (!isServers(r.id))
+                    for (k in WORDS[r.type].orEmpty()) r.f[k]?.let {
+                        if (it.v.string.isNotEmpty() && Clock.stampMs(it.ts) < before) f[k] = v("")
+                    }
+                if (f.isEmpty()) null else Edit(r.id, r.type, f)
+            }
+        }
+        if (edits.isNotEmpty()) store.edit(edits)
+        return edits.size
+    }
+
     fun settle(c: Conflict, useOther: Boolean): Undo {
         val type = store.type(c.item)
         val edits = ArrayList<Edit>()
@@ -665,3 +691,12 @@ class Journal(val store: Store, private val now: () -> Long = System::currentTim
         return store.edit(edits)
     }
 }
+
+/** The fields with a person's words. */
+private val WORDS =
+    mapOf(
+        "item" to listOf("text", "body"),
+        "collection" to listOf("title"),
+        "habit" to listOf("name"),
+        "conflict" to listOf("value"),
+    )

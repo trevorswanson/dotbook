@@ -67,8 +67,8 @@ nav {
 .sync[aria-current] { visibility: hidden; } /* on the settings page itself */
 .sync span { display: none; }
 .sync i { display: none; position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ink2); background: var(--page); }
-.sync:is(.offline, .signin, .refused, .full) i { display: block; }
-.sync:is(.signin, .refused, .full) i { border-color: var(--red); background: var(--red); }
+.sync:is(.offline, .signin, .refused, .full, .locked, .opened) i { display: block; }
+.sync:is(.signin, .refused, .full, .locked, .opened) i { border-color: var(--red); background: var(--red); }
 .trouble { width: 100%; border: 0; border-radius: 0; background: none; color: var(--red); font: var(--type-small); }
 main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-x: clip; }
 .turns { touch-action: pan-y pinch-zoom; } /* sideways is for src/swipe.ts */
@@ -186,6 +186,11 @@ button.bullet[aria-pressed='true'] { background: none; }
 .ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--space-xl); margin-top: var(--space-m); }
 .ways a { display: inline-flex; align-items: center; min-height: 44px; }
 .signin pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.code { font-family: ui-monospace, monospace; }
+pre.code { padding: var(--space-m); border: 1px solid var(--line); border-radius: var(--radius-control); text-align: center; user-select: all; }
+.signin pre.code { box-sizing: content-box; width: 20ch; margin-inline: auto; } /* four groups on the first line */
+.points { margin: var(--space-m) 0; padding-left: 1.2em; }
+.points li { margin-top: var(--space-xs); list-style: disc; }
 .signin p + p { margin-top: var(--space-m); }
 .tickbox { display: flex; align-items: center; gap: var(--space-s); min-height: 44px; margin: var(--space-s) 0; }
 .field input, .field textarea { margin-top: var(--space-xs); }
@@ -282,7 +287,7 @@ kbd { display: none; font: var(--type-small); color: var(--ink2); margin-left: a
   .sync small { display: block; }
   .sync i { position: static; margin-left: auto; }
   .sync[aria-current] { visibility: visible; color: var(--pen); }
-  .sync:is(.signin, .refused, .full) small { color: var(--red); }
+  .sync:is(.signin, .refused, .full, .locked, .opened) small { color: var(--red); }
   .page { padding-top: var(--space-xxl); }
   header { padding-right: 0; }
   .nav-collections { display: block; margin-top: var(--space-l); padding-top: var(--space-m); border-top: 1px solid var(--line); }

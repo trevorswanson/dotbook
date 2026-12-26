@@ -82,9 +82,9 @@ func (j *Journals) Size(id string) (bytes int64) {
 	return bytes
 }
 
-// Remove deletes a journal and its copies for good. Its account has to be gone, so that nobody opens it again.
+// Remove deletes a journal and its copies for good. Nobody may own it any more, so that nobody opens it again.
 func (j *Journals) Remove(id string) error {
-	if id == FirstJournal || !journalRe.MatchString(id) {
+	if id != FirstJournal && !journalRe.MatchString(id) {
 		return errors.New("not a journal that can be deleted")
 	}
 	j.mu.Lock()
@@ -93,12 +93,29 @@ func (j *Journals) Remove(id string) error {
 	j.mu.Unlock()
 	if e != nil {
 		e.opening.Lock()
-		defer e.opening.Unlock()
 		if e.store != nil {
 			e.store.Close() // whoever still waits for news gets an error
 		}
+		e.opening.Unlock()
 	}
-	return os.RemoveAll(j.folder(id))
+	if id != FirstJournal {
+		return os.RemoveAll(j.folder(id))
+	}
+	// Its folder has everything else in it too.
+	for _, pattern := range []string{"dotbook.db*", "backups/*.db*"} {
+		files, _ := filepath.Glob(filepath.Join(j.dir, pattern))
+		for _, f := range files {
+			if err := os.Remove(f); err != nil {
+				return err
+			}
+		}
+	}
+	// An empty one stays, so that a server from before accounts refuses it instead of starting a journal.
+	_, done, err := j.Use(FirstJournal)
+	if err == nil {
+		done()
+	}
+	return err
 }
 
 // CloseIdle closes the journals that nobody has used for a while.

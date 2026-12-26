@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"math/rand"
@@ -353,5 +354,21 @@ func TestOnlyAnEmptyJournalIsSealed(t *testing.T) {
 	push(t, s, set("a", "text", "Hi", at(1, "node1"), ""))
 	if err := s.Seal(); !errors.Is(err, ErrNotSealed) || s.State().Sealed {
 		t.Fatal(err)
+	}
+}
+
+func TestCloseEndsWaiting(t *testing.T) {
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan int64)
+	go func() { done <- st.Wait(context.Background(), st.State().Cursor) }()
+	time.Sleep(20 * time.Millisecond)
+	st.Close()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("still waiting")
 	}
 }

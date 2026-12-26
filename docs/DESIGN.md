@@ -213,7 +213,7 @@ backups work on one journal as before, that one can be restored or deleted by it
 show one person another's entries. A journal is opened when it is needed and closed after ten idle minutes.
 
 **The server never sees a password.** The device runs it through Argon2id with a salt from `POST /api/kdf` and sends a
-secret made from the result. The other half of the result is kept on the device, for encrypting the journal later. The
+secret made from the result. The other half of the result is kept on the device, to open an encrypted journal with. The
 server keeps a SHA-256 of the secret, which is enough because the slow part is done: a guess still costs an Argon2id run.
 A name without an account gets a made-up salt, always the same one, so that asking doesn't tell who has an account.
 
@@ -252,8 +252,7 @@ not sit in front of `/api`.
 
 ## Encryption
 
-A journal can be encrypted on the devices, so that the server holds nothing it can read. The apps can do this already, but
-nothing turns it on yet: that needs the screens for the key and the recovery code.
+A journal can be encrypted on the devices, so that the server holds nothing it can read. Each account chooses for itself.
 
 It sits between the sync engine and the network. The local copy, undo and the page rules don't know about it, and the
 server merges encrypted values as it merges any other, by their stamps.
@@ -273,6 +272,31 @@ server merges encrypted values as it merges any other, by their stamps.
 The key for values and the key for codes are both made from one random journal key. `spec/seal.json` was written by a third
 implementation, and both apps have to agree with it. The server still sees when something is edited, on which device, and
 roughly how much.
+
+**The journal key is random, and the server keeps it locked** in two copies: one opens with the password, one with the
+recovery code. The password's Argon2id result gives two values that don't tell anything about each other: the secret to
+sign in with, and the key of the lock. The code is 140 random bits, so it needs no slow hash, and gives its two values the
+same way. The server hands out a copy only for the right secret, so a stolen device token isn't enough to start guessing.
+`spec/lock.json` has the cases, also written by a third implementation.
+
+**A device proves that it has the key** once, before it may sync an encrypted journal. Without that, a signed-in device
+without the key could fill the journal with values that no other device can read.
+
+**Turning it on or off writes a new journal.** The device sends all of it, in the new form, to a new file next to the old
+one. Then the server switches the account over, but only if nothing was written to the old journal since; otherwise the
+device sends the rest and tries again. The other devices notice the new epoch and start over with it, without losing
+what they hadn't sent. The server then deletes the old file with its backups. A move that isn't finished changes nothing.
+
+**A device never goes back to plain text by itself.** The server could claim that encryption was turned off, so a device
+that has a key stops and asks the person first.
+
+**After a password reset** the server can't open the old lock, and must not be able to. The journal keeps the password from
+before, until a device opens it with that or with the code and locks it with the new one.
+
+**Erasing deleted words** after 30 days is up to the devices, because the server can't tell which values are words.
+
+**On the devices** the key is kept in the browser's database in a form that scripts can use but not read out. Android wraps it
+with a key from the Android Keystore. The local copy itself isn't encrypted; that is left to the device's own lock.
 
 ## Database upgrades
 

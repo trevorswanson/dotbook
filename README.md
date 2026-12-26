@@ -103,6 +103,26 @@ older version. It refuses the newer file.
 **If you lose a phone,** sign it out under Devices in Settings on another device. It can't sync from then on, but it keeps
 the copy of the journal that it already has, so rely on the phone's own lock, or erase it with Google's Find Hub.
 
+## Encrypt your journal
+
+Without this, whoever runs the server can read every journal on it. Turn it on under Settings, Encryption, in the browser
+or the app. Your devices then encrypt everything before they send it. Each account chooses for itself.
+
+- **Nobody can get it back for you.** You write down a recovery code, which opens the journal if you forget your password.
+  If you lose the password, the code and every device that is unlocked, the journal is gone for good.
+- Your password needs at least 14 characters, because someone with a copy of the server's files can guess for as long as
+  they like. If you only use single sign-on, you choose a password for the journal alone.
+- Update the app on all your devices first. Each asks for the password once, and then stays unlocked.
+- In the browser it needs HTTPS.
+- The server deletes its readable copies, including its own backups. It can't delete copies that you made elsewhere, such
+  as a backup of the data folder. The Markdown files for Obsidian are removed and not written any more.
+- After a password reset, the journal still opens only with the password from before or the recovery code. Dotbook then
+  asks for it, and moves the journal to the new password.
+- The server still sees how much you write, when, and from which device. In the browser it also delivers the app itself, so
+  a server that was taken over could send one that gives your password away. The Android app doesn't have that weakness.
+
+No outside expert has reviewed the encryption yet.
+
 ## Install the Android app
 
 On a phone with [Obtainium](https://github.com/ImranR98/Obtainium), open

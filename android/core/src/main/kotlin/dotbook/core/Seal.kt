@@ -23,8 +23,13 @@ private const val FORMAT = '1'
 private const val STEP = 128
 private const val NONCE = 12
 
-private fun hmac(key: ByteArray, text: String): ByteArray =
+internal fun hmac(key: ByteArray, text: String): ByteArray =
     Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, "HmacSHA256")) }.doFinal(text.toByteArray())
+
+/** The server writes conflicts in an encrypted journal under such an id, around a value that it can't read. */
+internal fun isServers(id: String) = SERVERS.matches(id)
+
+private val SERVERS = Regex("c[0-9a-f]{20}")
 
 /** Encrypts and decrypts with a journal's key. Safe to use from any thread. */
 class Seal(journalKey: ByteArray) {
@@ -94,7 +99,7 @@ class Seal(journalKey: ByteArray) {
     }
 
     fun seal(p: Pending): Pending {
-        if (p.type == "conflict" && SERVERS.matches(p.id)) return p // only that it was settled
+        if (p.type == "conflict" && isServers(p.id)) return p // only that it was settled
         val id = recordCode(p.id)
         return Pending(
             id,
@@ -107,7 +112,7 @@ class Seal(journalKey: ByteArray) {
     }
 
     fun open(r: Rec): Rec {
-        if (r.type == "conflict" && SERVERS.matches(r.id)) return openConflict(r)
+        if (r.type == "conflict" && isServers(r.id)) return openConflict(r)
         if (r.type != "x") throw Unreadable("${r.id} is not encrypted")
         var whose: Opened? = null
         val f = LinkedHashMap<String, Cell>()
@@ -141,8 +146,6 @@ class Seal(journalKey: ByteArray) {
     }
 
     private companion object {
-        /** The server writes conflicts in an encrypted journal under such an id, around a value that it can't read. */
-        val SERVERS = Regex("c[0-9a-f]{20}")
         val ANSWER = Regex("a[1-4]")
 
         /** The fields with a person's words. Only these are worth offering back after a conflict. */
@@ -162,5 +165,5 @@ class SealedLink(private val link: Link, private val seal: Seal) : Link {
         return SyncReply(r.epoch, r.now, r.cursor, r.more, r.reset, r.records.map(seal::open))
     }
 
-    override fun wait(cursor: Long) = link.wait(cursor)
+    override fun wait(meta: Meta) = link.wait(meta)
 }
