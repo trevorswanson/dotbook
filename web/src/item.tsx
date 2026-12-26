@@ -1,7 +1,7 @@
 import { useRef, useState } from 'preact/hooks'
 import { KINDS, pageName } from './capture'
 import { addDays, type Day, dayLabel, monthOf } from './core/dates'
-import type { Item, Line, When } from './core/journal'
+import type { Item, Line, Undo, When } from './core/journal'
 import type { GlyphName } from './glyphs'
 import { CollectionSheet, LaterSheet } from './later'
 import { clock, journal, opened, say, today } from './state'
@@ -120,6 +120,24 @@ export function ItemSheet() {
   return <Editor key={i.id} i={i} />
 }
 
+/** Makes a change and says what it did, with a way to undo it. */
+export type Act = (what: string, run: () => Undo) => void
+
+export function ScheduleSheet({ id, act, onClose }: { id: string; act: Act; onClose: () => void }) {
+  const now = today.value
+  return (
+    <LaterSheet
+      title="Schedule"
+      onClose={onClose}
+      onPick={({ date, month }) =>
+        act(`Moved to ${pageName(date ? 'd/' + date : 'f/' + month, now)}`, () =>
+          date ? journal.schedule(id, date, now) : journal.scheduleMonth(id, month!, now),
+        )
+      }
+    />
+  )
+}
+
 function Editor({ i }: { i: Item }) {
   const now = today.value
   const [asking, setAsking] = useState<'later' | 'collection' | null>(null)
@@ -148,7 +166,7 @@ function Editor({ i }: { i: Item }) {
     save(true)
     opened.value = null
   }
-  const act = (what: string, run: () => () => void) => {
+  const act: Act = (what, run) => {
     save()
     const undo = run()
     opened.value = null
@@ -355,17 +373,7 @@ function Editor({ i }: { i: Item }) {
           Close
         </button>
       </div>
-      {asking === 'later' && (
-        <LaterSheet
-          title="Schedule"
-          onClose={() => setAsking(null)}
-          onPick={(p) =>
-            act(`Moved to ${p.date ? dayLabel(p.date, now) : pageName('f/' + p.month, now)}`, () =>
-              p.date ? journal.schedule(i.id, p.date, now) : journal.scheduleMonth(i.id, p.month!, now),
-            )
-          }
-        />
-      )}
+      {asking === 'later' && <ScheduleSheet id={i.id} act={act} onClose={() => setAsking(null)} />}
       {asking === 'collection' && <CollectionSheet onClose={() => setAsking(null)} onPick={(c) => moveTo('c/' + c)} />}
     </Sheet>
   )

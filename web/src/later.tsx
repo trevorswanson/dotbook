@@ -73,26 +73,24 @@ export function CollectionSheet({ onPick, onClose }: { onPick: (id: string) => v
           </button>
         ))}
       </div>
-      <form
-        class="inline"
-        onSubmit={(e) => {
-          e.preventDefault()
-          const title = new FormData(e.currentTarget).get('title')!.toString().trim()
-          if (title) onPick(journal.addCollection(title))
-        }}
-      >
-        <input
-          name="title"
-          placeholder="New collection"
-          aria-label="New collection"
-          maxLength={120}
-          autocomplete="off"
-        />
-        <button type="submit">Add</button>
-      </form>
+      <NewCollection onAdd={onPick} />
       <button type="button" class="wide" onClick={onClose}>
         Cancel
       </button>
     </Sheet>
   )
 }
+
+export const NewCollection = ({ onAdd }: { onAdd: (id: string) => void }) => (
+  <form
+    class="inline"
+    onSubmit={(e) => {
+      e.preventDefault()
+      const title = new FormData(e.currentTarget).get('title')!.toString().trim()
+      if (title) onAdd(journal.addCollection(title))
+    }}
+  >
+    <input name="title" placeholder="New collection" aria-label="New collection" maxLength={120} autocomplete="off" />
+    <button type="submit">Add</button>
+  </form>
+)

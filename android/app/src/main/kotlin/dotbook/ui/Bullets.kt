@@ -271,12 +271,7 @@ fun ItemSheet(session: Session, journal: Journal, id: String, onClose: () -> Uni
         }
     }
     when (ask) {
-        Ask.later ->
-            LaterSheet("Schedule", today, onClose = { ask = null }) { d, m ->
-                act("Moved to ${if (d != null) dayLabel(d, today) else journal.pageName("f/$m", today)}") {
-                    if (d != null) journal.schedule(id, d, today) else journal.scheduleMonth(id, m!!, today)
-                }
-            }
+        Ask.later -> ScheduleSheet(journal, id, today, { ask = null }, ::act)
         Ask.collection -> CollectionSheet(journal, { ask = null }) { moveTo("c/$it") }
         Ask.date -> DayDialog(i.date ?: today, { ask = null }) { date(When(it, i.time, i.by)) }
         Ask.time -> {
@@ -299,3 +294,11 @@ fun ItemSheet(session: Session, journal: Journal, id: String, onClose: () -> Uni
         null -> {}
     }
 }
+
+@Composable
+fun ScheduleSheet(journal: Journal, id: String, today: String, onClose: () -> Unit, act: (String, () -> Undo) -> Unit) =
+    LaterSheet("Schedule", today, onClose = onClose) { d, m ->
+        act("Moved to ${journal.pageName(if (d != null) "d/$d" else "f/$m", today)}") {
+            if (d != null) journal.schedule(id, d, today) else journal.scheduleMonth(id, m!!, today)
+        }
+    }
