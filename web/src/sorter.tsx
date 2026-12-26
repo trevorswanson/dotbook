@@ -38,7 +38,7 @@ export function Sorter({ find, month, done }: { find: () => Item[]; month?: Mont
   // Always the choices for the bullet on screen, even for keys pressed in quick succession.
   const latest = useRef({ back, choices })
   latest.current = { back, choices }
-  useLayoutEffect(() => { // before the card shows, so that no key is lost
+  useLayoutEffect(() => { // with the first card, or a key pressed at once would be lost
     const key = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || typing() || opened.value) return
       const { back, choices } = latest.current

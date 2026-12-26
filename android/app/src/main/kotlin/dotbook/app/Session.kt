@@ -18,7 +18,11 @@ import java.time.ZoneId
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
-enum class SyncState(val label: String) { synced("Synced"), syncing("Syncing"), offline("Offline"), signin("Sign in again"), refused("Sync problem"), blocked("No network access") }
+enum class SyncState(val label: String) { synced("Synced"), syncing("Syncing"), offline("Offline"), signin("Sign in again"), refused("Sync problem"), blocked("No network access");
+
+    /** Nothing syncs until the person does something about it. */
+    val trouble get() = this == signin || this == refused || this == blocked
+}
 class Notice(val text: String, val undo: Undo?)
 
 class App : Application() {

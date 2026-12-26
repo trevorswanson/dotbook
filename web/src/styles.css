@@ -58,16 +58,21 @@ nav {
 .tab { flex: 1; min-width: 0; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; font: var(--type-small); color: var(--ink2); text-decoration: none; }
 .tab[aria-current] { color: var(--pen); font-weight: 650; }
 .nav-collections { display: none; }
-.sync { position: absolute; z-index: 2; top: var(--space-s); right: var(--space-m); min-height: 32px; padding: 0 var(--space-s); border: 0; background: none; font: var(--type-small); color: var(--ink2); }
-.sync i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--ink2); }
-.sync.synced i { background: var(--ink2); }
-.sync.signin, .sync.refused { color: var(--red); }
-.sync.signin i, .sync.refused i { border-color: var(--red); }
+/* Settings, beside the title of every page. A dot says when the server is out of reach or needs something. */
+.corner { width: 100%; position: relative; max-width: var(--size-column); margin: 0 auto; }
+.sync { position: absolute; z-index: 2; top: var(--space-l); margin-top: -6px; right: var(--space-s); width: var(--size-row); padding: 0; border: 0; background: none; color: var(--ink2); }
+.sync span { display: none; }
+.sync i { display: none; position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ink2); background: var(--page); }
+.sync:is(.offline, .signin, .refused) i { display: block; }
+.sync:is(.signin, .refused) i { border-color: var(--red); background: var(--red); }
+.trouble { width: 100%; border: 0; border-radius: 0; background: none; color: var(--red); font: var(--type-small); }
 main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.page { width: 100%; max-width: var(--size-column); margin: 0 auto; padding: var(--space-xxl) var(--space-l) var(--space-l); display: flex; flex-direction: column; min-width: 0; }
+.page { width: 100%; max-width: var(--size-column); margin: 0 auto; padding: var(--space-s) var(--space-l) var(--space-l); display: flex; flex-direction: column; min-width: 0; }
 .facing { display: none; }
-header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-m); margin: var(--space-s) 0 var(--space-m); }
-.turn { display: flex; margin-right: calc(-1 * var(--space-s)); }
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-xs); margin: var(--space-s) 0 var(--space-m); padding-right: 36px; }
+.turn { display: flex; margin: -6px 0; }
+.turn .icon { width: 36px; }
+header:has(.turn) h1 { font-size: clamp(1.4rem, 6.2vw, 1.75rem); } /* "Wednesday, Mar 30" on one line */
 
 /* ---- bullets ---- */
 .rows { margin-left: calc(-1 * var(--space-s)); }
@@ -197,9 +202,18 @@ kbd { display: none; font: var(--type-small); color: var(--ink2); margin-left: a
 
 @media (min-width: 720px) {
   .shell { padding: 0 0 0 200px; }
-  nav { inset: 0 auto 0 0; width: 200px; flex-direction: column; border-top: 0; border-right: 1px solid var(--line); padding: var(--space-l) var(--space-s); overflow-y: auto; }
+  nav { inset: 0 auto 0 0; width: 200px; flex-direction: column; border-top: 0; border-right: 1px solid var(--line); padding: var(--space-l) var(--space-s) 72px; overflow-y: auto; }
   .tab { flex: none; height: 44px; flex-direction: row; justify-content: flex-start; gap: var(--space-m); padding: 0 var(--space-m); font: var(--type-body); border-radius: var(--radius-control); }
   .tab[aria-current] { background: var(--pen-soft); }
+  .corner { position: static; }
+  .sync { position: fixed; z-index: 4; margin: 0; inset: auto auto 0 0; width: 199px; height: 64px; justify-content: flex-start; gap: var(--space-m); padding: 0 var(--space-xl); border-top: 1px solid var(--line); border-radius: 0; background: var(--sheet); }
+  .sync span { display: block; text-align: left; }
+  .sync small { display: block; }
+  .sync i { position: static; margin-left: auto; }
+  .sync[aria-current] { color: var(--pen); }
+  .sync:is(.signin, .refused) small { color: var(--red); }
+  .page { padding-top: var(--space-xxl); }
+  header { padding-right: 0; gap: var(--space-m); }
   .nav-collections { display: block; margin-top: var(--space-l); padding-top: var(--space-m); border-top: 1px solid var(--line); }
   .nav-collections a { display: block; padding: 6px var(--space-m); font: var(--type-small); color: var(--ink2); text-decoration: none; border-radius: var(--radius-control); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .nav-collections a[aria-current], .nav-collections a:hover { background: var(--pen-soft); color: var(--ink); }

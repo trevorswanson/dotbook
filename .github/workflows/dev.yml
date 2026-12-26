@@ -1,0 +1,61 @@
+# Every push to main: run the tests, then replace the dev image and the dev release. See docs/RELEASING.md.
+name: Dev
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One at a time, so that an older build never replaces a newer one. While one runs, only the newest push waits.
+concurrency: dev
+
+jobs:
+  test:
+    permissions:
+      contents: write # for the screenshots branches
+    uses: ./.github/workflows/ci.yml
+
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: version
+        run: echo "version=0.0.0-dev$(git rev-list --count HEAD)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: [test, version]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build.yml
+    secrets: inherit
+    with:
+      version: ${{ needs.version.outputs.version }}
+      tags: ghcr.io/${{ github.repository }}:dev
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 20
+      - uses: actions/download-artifact@v5
+        with:
+          name: apk
+      # Obtainium reads the version from the title, because the tag is always dev. Keep the title the same as the
+      # app's version name.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          git log -15 --no-merges --format='- %s' > notes.md
+          if gh release view dev > /dev/null 2>&1; then gh release delete dev --cleanup-tag --yes; fi
+          gh release create dev dotbook-*.apk --prerelease --target "$GITHUB_SHA" --title "$VERSION" --notes-file notes.md

@@ -64,6 +64,7 @@ object Icons {
     const val month = "M5 6h14v13H5zM5 10h14M9 4v3M15 4v3"
     const val future = "M5 12h13M13 7l5 5l-5 5"
     const val collections = "M5 7h14M5 12h14M5 17h9"
+    const val settings = "M5 8h7M16 8h3M12 8a2 2 0 1 0 4 0a2 2 0 1 0-4 0M5 16h3M12 16h7M8 16a2 2 0 1 0 4 0a2 2 0 1 0-4 0"
     const val review = "M19 12a7 7 0 1 1-2.2-5.1M19 4.5v3.5h-3.5"
 }
 

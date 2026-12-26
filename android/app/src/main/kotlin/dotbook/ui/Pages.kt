@@ -4,6 +4,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -18,6 +19,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dotbook.app.Session
 import dotbook.core.*
 
@@ -35,14 +37,19 @@ fun PageFrame(session: Session, journal: Journal, content: @Composable ColumnSco
     }
 }
 
+/** What every title ends with: the way to the settings. */
+val LocalPageEnd = staticCompositionLocalOf<@Composable () -> Unit> { {} }
+
 @Composable
-fun Title(text: String, under: String = "", onUnder: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
+fun Title(text: String, under: String = "", onUnder: (() -> Unit)? = null, oneLine: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.padding(top = Space.s, bottom = Space.m).fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            Text(text, Modifier.semantics { heading() }, style = Type.display)
+            if (oneLine) Text(text, Modifier.semantics { heading() }, maxLines = 1, autoSize = TextAutoSize.StepBased(18.sp, Type.display.fontSize, 1.sp), style = Type.display)
+            else Text(text, Modifier.semantics { heading() }, style = Type.display)
             if (under.isNotEmpty()) Text(under, if (onUnder != null) Modifier.clickable(role = Role.Button, onClick = onUnder).padding(vertical = Space.xs) else Modifier, color = if (onUnder != null) palette.pen else palette.ink2, style = Type.small)
         }
         actions()
+        LocalPageEnd.current()
     }
 }
 
@@ -51,10 +58,10 @@ fun DayPage(session: Session, journal: Journal, day: String, nav: Nav) {
     val today = session.today
     val isToday = day == today
     PageFrame(session, journal) {
-        Title(dayTitle(day), if (isToday) "Today" else "Back to today", if (isToday) null else ({ nav.go(Route.Day(null)) })) {
+        Title(dayTitle(day), if (isToday) "Today" else "Back to today", if (isToday) null else ({ nav.go(Route.Day(null)) }), oneLine = true) {
             fun to(d: String) = nav.go(Route.Day(d.takeIf { it != today }))
-            IconBtn(Icons.back, "Previous day") { to(addDays(day, -1)) }
-            IconBtn(Icons.next, "Next day") { to(addDays(day, 1)) }
+            IconBtn(Icons.back, "Previous day", width = 40.dp) { to(addDays(day, -1)) }
+            IconBtn(Icons.next, "Next day", width = 40.dp) { to(addDays(day, 1)) }
         }
         if (isToday) NudgeBanner(session, journal, nav)
         val (also, lines) = journal.dayPage(day, today)
@@ -119,9 +126,9 @@ fun MonthPage(session: Session, journal: Journal, month: String, nav: Nav) {
     val p = palette
     val today = session.today
     PageFrame(session, journal) {
-        Title(monthName(month)) {
-            IconBtn(Icons.back, "Previous month") { nav.go(Route.Month(addMonths(month, -1))) }
-            IconBtn(Icons.next, "Next month") { nav.go(Route.Month(addMonths(month, 1))) }
+        Title(monthName(month), oneLine = true) {
+            IconBtn(Icons.back, "Previous month", width = 40.dp) { nav.go(Route.Month(addMonths(month, -1))) }
+            IconBtn(Icons.next, "Next month", width = 40.dp) { nav.go(Route.Month(addMonths(month, 1))) }
         }
         val (days, list) = journal.monthPage(month)
         for ((day, items) in days) {

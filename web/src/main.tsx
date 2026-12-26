@@ -64,6 +64,7 @@ function SharePage() {
   return <section class="page"><header><h1>Quick log</h1></header><Capture from={'d/' + today.value} start={text} focus inline onDone={() => go('/', true)} /></section>
 }
 
+const SETTINGS = 'M5 8h7M16 8h3M12 8a2 2 0 1 0 4 0a2 2 0 1 0-4 0M5 16h3M12 16h7M8 16a2 2 0 1 0 4 0a2 2 0 1 0-4 0'
 const DOTS = { synced: 'Synced', syncing: 'Syncing', offline: 'Offline', signin: 'Sign in again', refused: 'Sync problem' }
 
 function Shell() {
@@ -72,6 +73,7 @@ function Shell() {
   const state = syncState.value
   const to = target()
   const onDay = at === '/' && !!to
+  const onSync = () => (state === 'signin' ? setAsking(true) : go('/settings'))
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || typing() || path.value.startsWith('/migrate') || path.value.startsWith('/review/')) return
@@ -96,7 +98,12 @@ function Shell() {
         ))}
         <div class="nav-collections">{journal.collections().map((c) => <Link key={c.id} to={'/c/' + c.id} aria-current={path.value === '/c/' + c.id ? 'page' : undefined}>{c.title}</Link>)}</div>
       </nav>
-      <button type="button" class={'sync ' + state} onClick={() => (state === 'signin' ? setAsking(true) : go('/settings'))} aria-label={`${DOTS[state]}. Settings`}><i /><span>{DOTS[state]}</span></button>
+      {(state === 'signin' || state === 'refused') && <button type="button" class="trouble" onClick={onSync}>{DOTS[state]}</button>}
+      <div class="corner">
+        <button type="button" class={'sync ' + state} onClick={onSync} aria-label={`Settings. ${DOTS[state]}`} aria-current={at === '/settings' ? 'page' : undefined}>
+          <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d={SETTINGS} /></svg><span>Settings<small>{DOTS[state]}</small></span><i />
+        </button>
+      </div>
       <main><Page /></main>
       <div class={`foot ${onDay ? 'on-left' : at === '/month' ? 'on-right' : ''}`}>
         <Toast />
