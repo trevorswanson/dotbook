@@ -4,9 +4,7 @@ plugins {
     id("io.github.takahirom.roborazzi")
 }
 
-// A release build gets its version from the tag, v1.2.3, and its key from the environment. See docs/RELEASING.md.
-val versionText = (System.getenv("DOTBOOK_VERSION") ?: "0.0.1").removePrefix("v")
-val (major, minor, patch) = versionText.substringBefore('-').split('.').map { it.toInt() }
+// A build to install gets its version and its key from the environment. See docs/RELEASING.md.
 val keyFile: String? = System.getenv("DOTBOOK_KEYSTORE")
 
 android {
@@ -16,8 +14,8 @@ android {
         applicationId = "io.github.trevorswanson.dotbook"
         minSdk = 26
         targetSdk = 37
-        versionCode = major * 1_000_000 + minor * 1_000 + patch
-        versionName = versionText
+        versionCode = System.getenv("DOTBOOK_VERSION_CODE")?.toInt() ?: 1
+        versionName = System.getenv("DOTBOOK_VERSION") ?: "0.0.1"
     }
     signingConfigs {
         if (keyFile != null) create("release") {

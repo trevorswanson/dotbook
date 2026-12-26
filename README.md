@@ -27,6 +27,12 @@ Then open port 8420 and sign in with that password. The data folder must belong 
 mkdir -p /mnt/user/appdata/dotbook && chown 99:100 /mnt/user/appdata/dotbook
 ```
 
+There are no numbered releases yet. The `dev` image is the newest `main` that passed its tests. To update:
+
+```sh
+docker compose pull && docker compose up -d
+```
+
 | Variable | |
 |---|---|
 | `DOTBOOK_PASSWORD` or `DOTBOOK_PASSWORD_FILE` | Required. Changing it doesn't sign out devices; do that in Settings. |
@@ -47,11 +53,16 @@ from `backups/` to `dotbook.db`, and start it. Devices then send back anything t
 
 ## Install the Android app
 
-Add this repository's address in [Obtainium](https://github.com/ImranR98/Obtainium), or download the APK from Releases.
-Android 8 or later. From Android 17, allow
-"nearby devices" when it asks: that is how an app may reach a server on your home network. To log without opening the app, long-press its icon, or add the "Log a bullet" quick settings tile or
-widget. You can also share text to it from other apps. The Review page offers a notification when a week or month is ready to
-review; change when it comes in Settings.
+On a phone with [Obtainium](https://github.com/ImranR98/Obtainium), open
+[this link](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.github.trevorswanson.dotbook%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Ftrevorswanson%2Fdotbook%22%2C%22author%22%3A%22trevorswanson%22%2C%22name%22%3A%22Dotbook%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%2C%5C%22versionSource%5C%22%3A%5C%22releaseTitle%5C%22%2C%5C%22releaseTitleAsVersion%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22-dev%5C%22%7D%22%2C%22overrideSource%22%3Anull%7D)
+to follow the dev builds. Or add this repository's address there yourself, with "Include prereleases" on and "Version
+source" set to "Version from release title". You can also download the APK from
+[the dev release](https://github.com/trevorswanson/dotbook/releases/tag/dev). Android 8 or later.
+
+From Android 17, allow "nearby devices" when it asks: that is how an app may reach a server on your home network. To log
+without opening the app, long-press its icon, or add the "Log a bullet" quick settings tile or widget. You can also share
+text to it from other apps. The Review page offers a notification when a week or month is ready to review; change when it
+comes in Settings.
 
 ## Keys in the browser
 

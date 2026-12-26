@@ -1,0 +1,75 @@
+# The signed APK and the server image, for dev.yml and release.yml.
+name: Build
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      tags:
+        description: Names to push the image under, one per line
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: The signing key must be there
+        env:
+          KEY: ${{ secrets.ANDROID_KEYSTORE }}
+        run: '[ -n "$KEY" ] || { echo "::error::No signing key yet. Run scripts/make-signing-key.sh once."; exit 1; }'
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the version code counts commits
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build and sign
+        env:
+          DOTBOOK_VERSION: ${{ inputs.version }}
+          DOTBOOK_KEYSTORE: ${{ runner.temp }}/dotbook.keystore
+          DOTBOOK_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          printf %s "$KEY" | base64 -d > "$DOTBOOK_KEYSTORE"
+          export DOTBOOK_VERSION_CODE=$(git rev-list --count HEAD)
+          cd android && ./gradlew :app:assembleRelease --console=plain
+          apk=app/build/outputs/apk/release/app-release.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs "$apk"
+          mv "$apk" "$RUNNER_TEMP/dotbook-$DOTBOOK_VERSION.apk"
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/dotbook.keystore"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: apk
+          path: ${{ runner.temp }}/dotbook-*.apk
+
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ inputs.version }}
+          tags: ${{ inputs.tags }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ inputs.version }}
