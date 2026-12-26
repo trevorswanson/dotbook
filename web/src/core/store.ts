@@ -1,5 +1,5 @@
 // The local copy of the journal, and the list of changes the server hasn't confirmed.
-import { type Clock, stampMs, stampNode } from './clock'
+import { type Clock, stampMs } from './clock'
 
 export type Value = string | number | boolean | null
 export type Fields = Record<string, [Value, string]>
@@ -203,9 +203,5 @@ export class Store {
       this.pending.set(p.id, mine)
     }
     if (recs.length || pending.length) this.tell(false)
-  }
-
-  isMine(ts: string) {
-    return stampNode(ts) === this.clock.node
   }
 }

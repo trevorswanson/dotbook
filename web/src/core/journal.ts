@@ -65,8 +65,9 @@ export const isFuture = (log: string) => log.startsWith('f/')
 const dayOfLog = (log: string): Day | null => (log.startsWith('d/') ? log.slice(2) : null)
 /** The day a bullet stands on: the one it is dated, or the daily page an undated one was written on. */
 export const dayOn = (i: Item): Day | null => (i.date && !i.by ? i.date : dayOfLog(i.log))
+/** By date and time, and what has no date after what has one. */
 const byDate = (a: Item, b: Item) =>
-  ((a.date ?? '') + (a.time ?? '')).localeCompare((b.date ?? '') + (b.time ?? '')) || byOrder(a, b)
+  ((a.date ?? 'z') + (a.time ?? '')).localeCompare((b.date ?? 'z') + (b.time ?? '')) || byOrder(a, b)
 
 /** The same lines with every bullet once: none that the page shows elsewhere, and no mark next to the bullet itself. */
 function once(lines: Line[], elsewhere: Set<string>): Line[] {
@@ -236,16 +237,9 @@ export class Journal {
   }
 
   /** Open tasks left on earlier days, oldest first: what a daily migration goes through. */
-  leftOpen(before: Day, from: Day = ''): Item[] {
+  leftOpen(before: Day): Item[] {
     return this.items()
-      .filter(
-        (i) =>
-          this.isOpen(i) &&
-          i.log.startsWith('d/') &&
-          i.log.slice(2) < before &&
-          i.log.slice(2) >= from &&
-          !this.parentMovesToo(i),
-      )
+      .filter((i) => this.isOpen(i) && i.log.startsWith('d/') && i.log.slice(2) < before && !this.parentMovesToo(i))
       .sort((a, b) => a.log.localeCompare(b.log) || byOrder(a, b))
   }
   /** A nested task goes with its open parent, so it isn't asked about by itself. */
@@ -271,7 +265,7 @@ export class Journal {
           !i.dropped &&
           !this.parentMovesToo(i),
       )
-      .sort((a, b) => (a.date ?? 'z').localeCompare(b.date ?? 'z') || byOrder(a, b))
+      .sort(byDate)
   }
   /** The calendar: everything with a date, and the events of each daily page. */
   calendar(month: Month): Map<Day, Item[]> {
@@ -302,7 +296,7 @@ export class Journal {
   comingUp(from: Day, to: Day): Item[] {
     return this.items()
       .filter((i) => i.date && i.date >= from && i.date <= to && !i.dropped && !i.done)
-      .sort((a, b) => (a.date! + (a.time ?? '')).localeCompare(b.date! + (b.time ?? '')))
+      .sort(byDate)
   }
   finished(from: Day, to: Day, dayOf: (ms: number) => Day): Item[] {
     return this.items()

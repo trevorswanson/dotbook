@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { pageName } from './capture'
-import { addMonths, dayLabel, type Month, monthName, monthOf } from './core/dates'
+import { dayLabel, type Month, monthName, monthOf } from './core/dates'
 import type { Item, Undo } from './core/journal'
 import { whenLabel } from './item'
 import { CollectionSheet, LaterSheet } from './later'
@@ -169,5 +169,3 @@ export function Sorter({ find, month, done }: { find: () => Item[]; month?: Mont
     </section>
   )
 }
-
-export const nextMonth = (m: Month) => addMonths(m, 1)
