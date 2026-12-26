@@ -18,21 +18,32 @@ import java.time.ZoneId
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
-enum class SyncState(val label: String) { synced("Synced"), syncing("Syncing"), offline("Offline"), signin("Sign in again"), refused("Sync problem"), blocked("No network access");
+enum class SyncState(val label: String) {
+    synced("Synced"),
+    syncing("Syncing"),
+    offline("Offline"),
+    signin("Sign in again"),
+    refused("Sync problem"),
+    blocked("No network access");
 
     /** Nothing syncs until the person does something about it. */
-    val trouble get() = this == signin || this == refused || this == blocked
+    val trouble
+        get() = this == signin || this == refused || this == blocked
 }
+
 class Notice(val text: String, val undo: Undo?)
 
 class App : Application() {
     val session by lazy { Session(this) }
+
     override fun onCreate() {
         super.onCreate()
         session.open()
     }
 }
-val Context.session get() = (applicationContext as App).session
+
+val Context.session
+    get() = (applicationContext as App).session
 
 /** Who is signed in, their journal, and what the screens watch. */
 class Session(private val context: Context, private val file: String = SqlDisk.FILE) {
@@ -43,21 +54,37 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
     private var syncer: Syncer? = null
 
     /** null until the local copy has been read. */
-    var journal by mutableStateOf<Journal?>(null); private set
-    var signedIn by mutableStateOf(prefs.contains(TOKEN)); private set
+    var journal by mutableStateOf<Journal?>(null)
+        private set
+
+    var signedIn by mutableStateOf(prefs.contains(TOKEN))
+        private set
+
     var today by mutableStateOf(LocalDate.now().toString())
-    var state by mutableStateOf(SyncState.syncing); private set
+    var state by mutableStateOf(SyncState.syncing)
+        private set
+
     var notice by mutableStateOf<Notice?>(null)
     /** When to remind about reviews. null until the person has chosen. Each phone has its own. */
-    var remind by mutableStateOf(prefs.getString(REMIND, null)?.let { r -> Remind.entries.find { it.name == r } }); private set
+    var remind by mutableStateOf(prefs.getString(REMIND, null)?.let { r -> Remind.entries.find { it.name == r } })
+        private set
+
     /** Whether Android lets the reminders through. */
-    var canNotify by mutableStateOf(Reminders.allowed(context)); private set
+    var canNotify by mutableStateOf(Reminders.allowed(context))
+        private set
+
     /** A review that a reminder was tapped for, until the screens have opened it. */
     var goTo by mutableStateOf<String?>(null)
-    val address: String get() = prefs.getString(ADDRESS, "").orEmpty()
-    val http get() = Http(address, prefs.getString(TOKEN, "").orEmpty())
+    val address: String
+        get() = prefs.getString(ADDRESS, "").orEmpty()
 
-    fun say(text: String, undo: Undo? = null) { notice = Notice(text, undo) }
+    val http
+        get() = Http(address, prefs.getString(TOKEN, "").orEmpty())
+
+    fun say(text: String, undo: Undo? = null) {
+        notice = Notice(text, undo)
+    }
+
     fun dayOf(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().toString()
 
     fun remindAt(choice: Remind) {
@@ -66,7 +93,11 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
         Reminders.plan(context, choice)
         checkNotify()
     }
-    fun checkNotify() { canNotify = Reminders.allowed(context) }
+
+    fun checkNotify() {
+        canNotify = Reminders.allowed(context)
+    }
+
     /** Shows the reminders that are due, each only once. Runs in the background. */
     fun remindOnce(now: LocalDateTime) {
         val choice = remind ?: return
@@ -76,23 +107,37 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
         due.filter { it !in told }.forEach { Reminders.show(context, it) }
         prefs.edit { putStringSet(REMINDED, due.toSet()) }
     }
+
     /** Takes back reminders for reviews that were done since, here or on another device. */
-    fun tidyReminders() { if (signedIn) (journal ?: loaded)?.let { j -> Reminders.clear(context) { j.review(it).done != null } } }
+    fun tidyReminders() {
+        if (signedIn) (journal ?: loaded)?.let { j -> Reminders.clear(context) { j.review(it).done != null } }
+    }
 
     private var opening: Thread? = null
+
     fun open() {
         if (!signedIn || journal != null || opening != null) return
-        opening = thread(name = "open") {
-            val j = load()
-            main.post { opening = null; use(j) }
-        }
+        opening =
+            thread(name = "open") {
+                val j = load()
+                main.post {
+                    opening = null
+                    use(j)
+                }
+            }
     }
+
     /** The screens and the background work share one store, whichever asks first. */
     @Volatile private var loaded: Journal? = null
-    @Synchronized private fun load(): Journal = loaded ?: run {
-        val d = SqlDisk(context, file).also { disk = it }
-        Journal(Store(Clock(prefs.getString(DEVICE, "new")!!), d)).also { loaded = it }
-    }
+
+    @Synchronized
+    private fun load(): Journal =
+        loaded
+            ?: run {
+                val d = SqlDisk(context, file).also { disk = it }
+                Journal(Store(Clock(prefs.getString(DEVICE, "new")!!), d)).also { loaded = it }
+            }
+
     private fun use(j: Journal) {
         if (journal != null || !signedIn) return
         // Reading this number while drawing makes the drawing depend on it.
@@ -104,18 +149,26 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
         journal = j
         if (visible) startSync()
     }
+
     /** For tests and previews. */
-    fun useForTest(j: Journal, today: String, state: SyncState = SyncState.synced) { signedIn = true; this.today = today; this.state = state; use(j) }
+    fun useForTest(j: Journal, today: String, state: SyncState = SyncState.synced) {
+        signedIn = true
+        this.today = today
+        this.state = state
+        use(j)
+    }
 
     // ---- sync ----
 
     private var visible = false
+
     fun shown() {
         visible = true
         today = LocalDate.now().toString()
         checkNotify()
         startSync()
     }
+
     fun hidden() {
         visible = false
         syncer?.stop()
@@ -123,21 +176,35 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
         tidyReminders()
         SyncWork.soon(context, onlyIf = (journal?.store?.waiting ?: 0) > 0)
     }
+
     private fun startSync() {
         val j = journal ?: return
         if (syncer != null || address.isEmpty()) return
-        syncer = Syncer(j.store, http) { s ->
-            val now = if (s == SyncState.offline && HomeNetwork.blocks(context, address)) SyncState.blocked else s
-            main.post { state = now }
-        }.also { it.start() }
+        syncer =
+            Syncer(j.store, http) { s ->
+                    val now =
+                        if (s == SyncState.offline && HomeNetwork.blocks(context, address)) SyncState.blocked else s
+                    main.post { state = now }
+                }
+                .also { it.start() }
     }
-    fun syncNow() { syncer?.nudge() }
+
+    fun syncNow() {
+        syncer?.nudge()
+    }
 
     /** One exchange from the background. Returns false when it should be tried again. */
     fun syncOnce(): Boolean {
         if (!signedIn) return true
         val store = (journal ?: load()).store
-        return try { exchange(store, http); true } catch (_: SignInNeeded) { true } catch (_: Exception) { false }
+        return try {
+            exchange(store, http)
+            true
+        } catch (_: SignInNeeded) {
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     // ---- signing in and out ----
@@ -146,7 +213,11 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
     fun signIn(address: String, password: String, device: String) {
         val link = Http(address)
         val s = link.signIn(password, device)
-        prefs.edit(commit = true) { putString(ADDRESS, link.base); putString(TOKEN, s.token); putString(DEVICE, s.device) }
+        prefs.edit(commit = true) {
+            putString(ADDRESS, link.base)
+            putString(TOKEN, s.token)
+            putString(DEVICE, s.device)
+        }
         main.post {
             signedIn = true
             state = SyncState.syncing
@@ -157,6 +228,7 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
             remind?.let { Reminders.plan(context, it) }
         }
     }
+
     fun signOut() {
         val link = http
         thread { runCatching { link.call("POST", "/api/logout", kotlinx.serialization.json.JsonObject(emptyMap())) } }
@@ -166,7 +238,11 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
         Reminders.plan(context, Remind.off)
         Reminders.clear(context) { true }
         goTo = null
-        prefs.edit(commit = true) { remove(TOKEN); remove(DEVICE); remove(REMINDED) }
+        prefs.edit(commit = true) {
+            remove(TOKEN)
+            remove(DEVICE)
+            remove(REMINDED)
+        }
         disk?.close()
         context.deleteDatabase(file)
         journal = null
@@ -180,7 +256,8 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
         private const val DEVICE = "device"
         private const val REMIND = "remind"
         private const val REMINDED = "reminded"
-        val phoneName: String get() = Build.MODEL ?: "Android phone"
+        val phoneName: String
+            get() = Build.MODEL ?: "Android phone"
     }
 }
 
@@ -194,21 +271,34 @@ class Syncer(private val store: Store, private val link: Http, private val chang
 
     fun start() {
         pushes.execute(::run)
-        listener = thread(name = "listen") {
-            while (!stopped) try {
-                if (!ok) { Thread.sleep(1000); continue }
-                val before = store.meta.cursor
-                if (link.wait(before) != before && !stopped) pushes.submit(::run).get()
-            } catch (_: InterruptedException) {
-                return@thread
-            } catch (_: Exception) {
-                ok = false
-                if (!stopped) nudge()
+        listener =
+            thread(name = "listen") {
+                while (!stopped) try {
+                    if (!ok) {
+                        Thread.sleep(1000)
+                        continue
+                    }
+                    val before = store.meta.cursor
+                    if (link.wait(before) != before && !stopped) pushes.submit(::run).get()
+                } catch (_: InterruptedException) {
+                    return@thread
+                } catch (_: Exception) {
+                    ok = false
+                    if (!stopped) nudge()
+                }
             }
-        }
     }
-    fun nudge() { if (!stopped) runCatching { pushes.schedule(::run, 200, java.util.concurrent.TimeUnit.MILLISECONDS) } }
-    fun stop() { stopped = true; listener.interrupt(); thread { link.letGo() }; pushes.shutdown() }
+
+    fun nudge() {
+        if (!stopped) runCatching { pushes.schedule(::run, 200, java.util.concurrent.TimeUnit.MILLISECONDS) }
+    }
+
+    fun stop() {
+        stopped = true
+        listener.interrupt()
+        thread { link.letGo() }
+        pushes.shutdown()
+    }
 
     private fun run() {
         if (stopped) return
@@ -221,7 +311,13 @@ class Syncer(private val store: Store, private val link: Http, private val chang
         } catch (e: Exception) {
             ok = false
             if (stopped) return
-            changed(when (e) { is SignInNeeded -> SyncState.signin; is Refused -> SyncState.refused; else -> SyncState.offline })
+            changed(
+                when (e) {
+                    is SignInNeeded -> SyncState.signin
+                    is Refused -> SyncState.refused
+                    else -> SyncState.offline
+                }
+            )
             val wait = minOf(60, 2 shl minOf(fails++, 5)).toLong()
             runCatching { pushes.schedule(::run, wait, java.util.concurrent.TimeUnit.SECONDS) }
         }

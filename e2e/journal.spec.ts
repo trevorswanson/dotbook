@@ -20,7 +20,9 @@ test('log a task, an event and a note, and send a date to the future log', async
   await row(page, 'Order the paint').getByRole('button', { name: /Done/ }).click()
   await expect(row(page, 'Order the paint')).toHaveClass(/done/)
   await page.getByRole('link', { name: 'Future' }).click()
-  await expect(page.locator('section', { has: page.getByRole('heading', { name: 'May 2027' }) }).last()).toContainText('Passport photo')
+  await expect(page.locator('section', { has: page.getByRole('heading', { name: 'May 2027' }) }).last()).toContainText(
+    'Passport photo',
+  )
   await context.close()
 })
 
@@ -70,11 +72,13 @@ test('two browsers go offline, change the same task, and agree afterwards', asyn
 test('migrate earlier days with the keyboard', async ({ browser }) => {
   const { context, page } = await open(browser, desktop, 'Laptop')
   // A key pressed the moment the first card is drawn must count.
-  await page.evaluate(() => new MutationObserver((_, seen) => {
-    if (!document.querySelector('.card')) return
-    seen.disconnect()
-    dispatchEvent(new KeyboardEvent('keydown', { key: 's', cancelable: true }))
-  }).observe(document.body, { childList: true, subtree: true }))
+  await page.evaluate(() =>
+    new MutationObserver((_, seen) => {
+      if (!document.querySelector('.card')) return
+      seen.disconnect()
+      dispatchEvent(new KeyboardEvent('keydown', { key: 's', cancelable: true }))
+    }).observe(document.body, { childList: true, subtree: true }),
+  )
   await page.getByRole('link', { name: /open tasks from earlier days/ }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
@@ -104,7 +108,10 @@ test('migrate earlier days with the keyboard', async ({ browser }) => {
 test('pictures and accessibility', async ({ browser }) => {
   test.setTimeout(120000)
   for (const [name, options] of Object.entries({
-    'phone': phone, 'phone-dark': { ...phone, colorScheme: 'dark' }, 'desktop': desktop, 'desktop-dark': { ...desktop, colorScheme: 'dark' },
+    phone: phone,
+    'phone-dark': { ...phone, colorScheme: 'dark' },
+    desktop: desktop,
+    'desktop-dark': { ...desktop, colorScheme: 'dark' },
   })) {
     const first = await open(browser, options, name, false)
     await first.page.screenshot({ path: `shots/${name}-signin.png` })
@@ -113,10 +120,18 @@ test('pictures and accessibility', async ({ browser }) => {
     const shot = async (what: string, full = false) => {
       await page.evaluate(() => document.fonts.ready)
       await page.screenshot({ path: `shots/${name}-${what}.png`, fullPage: full })
-      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
-        .disableRules(['target-size']).analyze() // it counts what the pinned capture bar happens to cover
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+        .disableRules(['target-size'])
+        .analyze() // it counts what the pinned capture bar happens to cover
       expect.soft(violations.map((v) => `${name} ${what}: ${v.id} ${v.nodes[0].html}`)).toEqual([])
-      if (!what.endsWith('grid')) expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${name} ${what} scrolls sideways`).toBeLessThanOrEqual(0)
+      if (!what.endsWith('grid'))
+        expect
+          .soft(
+            await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+            `${name} ${what} scrolls sideways`,
+          )
+          .toBeLessThanOrEqual(0)
     }
     await shot('today')
     await page.getByLabel('New bullet').fill('Dentist April 14 3pm')
@@ -132,7 +147,18 @@ test('pictures and accessibility', async ({ browser }) => {
     await page.getByRole('button', { name: 'All months' }).click()
     await shot('months')
     await page.keyboard.press('Escape')
-    for (const [what, url] of Object.entries({ month: '/month', future: '/future', collections: '/collections', collection: '/c/kitchen', review: '/review', week: '/review/w/2027-03-01', reviewed: '/review/w/2027-02-22', monthsetup: '/review/m/2027-02', settings: '/settings', migrate: '/migrate/month' })) {
+    for (const [what, url] of Object.entries({
+      month: '/month',
+      future: '/future',
+      collections: '/collections',
+      collection: '/c/kitchen',
+      review: '/review',
+      week: '/review/w/2027-03-01',
+      reviewed: '/review/w/2027-02-22',
+      monthsetup: '/review/m/2027-02',
+      settings: '/settings',
+      migrate: '/migrate/month',
+    })) {
       await page.goto(url)
       await synced(page)
       await shot(what, true)

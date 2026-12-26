@@ -23,13 +23,23 @@ import androidx.compose.ui.unit.sp
 import dotbook.app.R
 
 val LocalPalette = staticCompositionLocalOf { LightPalette }
-val palette @Composable get() = LocalPalette.current
+val palette
+    @Composable get() = LocalPalette.current
 
 @OptIn(ExperimentalTextApi::class)
-private val family = FontFamily(listOf(400, 600, 650, 700).map {
-    Font(R.font.atkinson_hyperlegible_next, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it)))
-})
-private fun TypeToken.style() = TextStyle(fontFamily = family, fontSize = size.sp, lineHeight = line.sp, fontWeight = FontWeight(weight))
+private val family =
+    FontFamily(
+        listOf(400, 600, 650, 700).map {
+            Font(
+                R.font.atkinson_hyperlegible_next,
+                FontWeight(it),
+                variationSettings = FontVariation.Settings(FontVariation.weight(it)),
+            )
+        }
+    )
+
+private fun TypeToken.style() =
+    TextStyle(fontFamily = family, fontSize = size.sp, lineHeight = line.sp, fontWeight = FontWeight(weight))
 
 object Type {
     val display = TypeTokens.display.style()
@@ -43,16 +53,44 @@ object Type {
 fun DotbookTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val p = if (dark) DarkPalette else LightPalette
     // Material is only used for sheets and pickers. This gives them the same colors and type.
-    val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
-        primary = p.pen, onPrimary = p.onPen, primaryContainer = p.penSoft, onPrimaryContainer = p.ink, secondaryContainer = p.penSoft, onSecondaryContainer = p.ink,
-        tertiaryContainer = p.penSoft, onTertiaryContainer = p.ink, background = p.page, onBackground = p.ink, surface = p.sheet, onSurface = p.ink,
-        surfaceVariant = p.page, onSurfaceVariant = p.ink2, surfaceContainerLow = p.sheet, surfaceContainer = p.sheet, surfaceContainerHigh = p.sheet, surfaceContainerHighest = p.page,
-        outline = p.line, outlineVariant = p.line, error = p.red,
-    )
-    val type = Typography(
-        headlineLarge = Type.display, headlineMedium = Type.display, titleLarge = Type.title, titleMedium = Type.title, titleSmall = Type.strong,
-        bodyLarge = Type.body, bodyMedium = Type.body, bodySmall = Type.small, labelLarge = Type.strong, labelMedium = Type.small, labelSmall = Type.small,
-    )
+    val scheme =
+        (if (dark) darkColorScheme() else lightColorScheme()).copy(
+            primary = p.pen,
+            onPrimary = p.onPen,
+            primaryContainer = p.penSoft,
+            onPrimaryContainer = p.ink,
+            secondaryContainer = p.penSoft,
+            onSecondaryContainer = p.ink,
+            tertiaryContainer = p.penSoft,
+            onTertiaryContainer = p.ink,
+            background = p.page,
+            onBackground = p.ink,
+            surface = p.sheet,
+            onSurface = p.ink,
+            surfaceVariant = p.page,
+            onSurfaceVariant = p.ink2,
+            surfaceContainerLow = p.sheet,
+            surfaceContainer = p.sheet,
+            surfaceContainerHigh = p.sheet,
+            surfaceContainerHighest = p.page,
+            outline = p.line,
+            outlineVariant = p.line,
+            error = p.red,
+        )
+    val type =
+        Typography(
+            headlineLarge = Type.display,
+            headlineMedium = Type.display,
+            titleLarge = Type.title,
+            titleMedium = Type.title,
+            titleSmall = Type.strong,
+            bodyLarge = Type.body,
+            bodyMedium = Type.body,
+            bodySmall = Type.small,
+            labelLarge = Type.strong,
+            labelMedium = Type.small,
+            labelSmall = Type.small,
+        )
     MaterialTheme(scheme, typography = type) {
         CompositionLocalProvider(LocalPalette provides p, LocalContentColor provides p.ink, content = content)
     }
@@ -69,7 +107,10 @@ fun Modifier.paper(): Modifier {
         var y = step / 2
         while (y < size.height) {
             var x = step / 2
-            while (x < size.width) { drawCircle(p.dot, r, Offset(x, y)); x += step }
+            while (x < size.width) {
+                drawCircle(p.dot, r, Offset(x, y))
+                x += step
+            }
             y += step
         }
     }

@@ -10,7 +10,10 @@ export class Clock {
   private counter = 0
   /** Server time minus device time. */
   offset = 0
-  constructor(public node: string, private wall: () => number = Date.now) {}
+  constructor(
+    public node: string,
+    private wall: () => number = Date.now,
+  ) {}
 
   next(): string {
     const now = this.wall() + this.offset

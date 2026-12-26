@@ -26,22 +26,32 @@ fun whenLabel(i: Item, today: String): String {
     val parts = listOfNotNull(i.date?.let { dayLabel(it, today) }, i.time?.let(::timeLabel)).joinToString(", ")
     return if (parts.isNotEmpty() && i.by) "Due $parts" else parts
 }
+
 fun plain(i: Item) = Line(i, 0.0)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Bullet(session: Session, journal: Journal, line: Line, nested: Boolean = false, loose: Boolean = false, hint: String? = null, onOpen: (String) -> Unit) {
+fun Bullet(
+    session: Session,
+    journal: Journal,
+    line: Line,
+    nested: Boolean = false,
+    loose: Boolean = false,
+    hint: String? = null,
+    onOpen: (String) -> Unit,
+) {
     val p = palette
     val i = line.item
     val today = session.today
     val finished = i.done != null && i.kind == Kind.task
     val gone = line.sign != null
-    val glyph = when {
-        finished -> Glyph.done
-        line.sign == Sign.migrated -> Glyph.migrated
-        line.sign == Sign.scheduled -> Glyph.scheduled
-        else -> i.kind.glyph
-    }
+    val glyph =
+        when {
+            finished -> Glyph.done
+            line.sign == Sign.migrated -> Glyph.migrated
+            line.sign == Sign.scheduled -> Glyph.scheduled
+            else -> i.kind.glyph
+        }
     var fresh by remember(i.id) { mutableStateOf(false) }
     val quiet = finished || gone || i.dropped
     Row(Modifier.fillMaxWidth().padding(start = if (nested) 32.dp else 0.dp)) {
@@ -51,29 +61,51 @@ fun Bullet(session: Session, journal: Journal, line: Line, nested: Boolean = fal
         }
         val toggles = i.kind == Kind.task && !i.dropped && (!gone || finished)
         Box(
-            Modifier.size(36.dp, Size.row).clip(RoundedCornerShape(Radius.control)).then(
-                if (toggles) Modifier.clickable(role = Role.Checkbox) {
-                    fresh = true
-                    val undo = journal.setDone(i.id, !finished)
-                    if (!finished) session.say("Done", undo)
-                }.semantics { contentDescription = "Done: ${i.text}"; toggleableState = androidx.compose.ui.state.ToggleableState(finished) } else Modifier
-            ), Alignment.Center,
-        ) { key(glyph) { GlyphIcon(glyph, color = if (gone) p.pen else if (quiet) p.ink2 else p.ink, draw = fresh) } }
+            Modifier.size(36.dp, Size.row)
+                .clip(RoundedCornerShape(Radius.control))
+                .then(
+                    if (toggles)
+                        Modifier.clickable(role = Role.Checkbox) {
+                                fresh = true
+                                val undo = journal.setDone(i.id, !finished)
+                                if (!finished) session.say("Done", undo)
+                            }
+                            .semantics {
+                                contentDescription = "Done: ${i.text}"
+                                toggleableState = androidx.compose.ui.state.ToggleableState(finished)
+                            }
+                    else Modifier
+                ),
+            Alignment.Center,
+        ) {
+            key(glyph) { GlyphIcon(glyph, color = if (gone) p.pen else if (quiet) p.ink2 else p.ink, draw = fresh) }
+        }
         Column(
-            Modifier.weight(1f).clip(RoundedCornerShape(Radius.control)).clickable(onClickLabel = "Open") { onOpen(i.id) }.heightIn(min = Size.row).padding(horizontal = Space.xs, vertical = 10.dp),
+            Modifier.weight(1f)
+                .clip(RoundedCornerShape(Radius.control))
+                .clickable(onClickLabel = "Open") { onOpen(i.id) }
+                .heightIn(min = Size.row)
+                .padding(horizontal = Space.xs, vertical = 10.dp),
             Arrangement.Center,
         ) {
-            Text(i.text.ifEmpty { "Empty" }, color = if (quiet) p.ink2 else p.ink, style = Type.body, textDecoration = if (i.dropped) TextDecoration.LineThrough else null)
+            Text(
+                i.text.ifEmpty { "Empty" },
+                color = if (quiet) p.ink2 else p.ink,
+                style = Type.body,
+                textDecoration = if (i.dropped) TextDecoration.LineThrough else null,
+            )
             val here = i.log == "d/${i.date}" && !i.by && !loose // the page already says which day
             val shown = if (here) i.time?.let(::timeLabel).orEmpty() else whenLabel(i, today)
             val clash = !gone && journal.conflicts(i.id).isNotEmpty()
-            if (shown.isNotEmpty() || gone || hint != null || clash || i.body.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                if (shown.isNotEmpty()) Quiet(shown, color = if (i.by && i.date.orEmpty() < today && i.isOpen) p.red else p.ink2)
-                if (gone) Quiet(journal.pageName(i.log, today))
-                hint?.let { Quiet(it) }
-                if (i.body.isNotEmpty() && !gone) Quiet("Has details")
-                if (clash) Quiet("Two versions", color = p.red)
-            }
+            if (shown.isNotEmpty() || gone || hint != null || clash || i.body.isNotEmpty())
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                    if (shown.isNotEmpty())
+                        Quiet(shown, color = if (i.by && i.date.orEmpty() < today && i.isOpen) p.red else p.ink2)
+                    if (gone) Quiet(journal.pageName(i.log, today))
+                    hint?.let { Quiet(it) }
+                    if (i.body.isNotEmpty() && !gone) Quiet("Has details")
+                    if (clash) Quiet("Two versions", color = p.red)
+                }
         }
     }
     for (c in line.children) Bullet(session, journal, c, nested = true, onOpen = onOpen)
@@ -83,27 +115,48 @@ fun Bullet(session: Session, journal: Journal, line: Line, nested: Boolean = fal
 fun Bullets(session: Session, journal: Journal, lines: List<Line>, empty: String? = null, onOpen: (String) -> Unit) {
     if (lines.isEmpty()) empty?.let { Quiet(it, Modifier.padding(vertical = Space.s)) }
     // Lets the margin signs stand to the left of the text above, as on paper.
-    Column(Modifier.offset(x = (-12).dp)) { for (l in lines) key(l.item.id, l.sign) { Bullet(session, journal, l, onOpen = onOpen) } }
+    Column(Modifier.offset(x = (-12).dp)) {
+        for (l in lines) key(l.item.id, l.sign) { Bullet(session, journal, l, onOpen = onOpen) }
+    }
 }
 
-private enum class Ask { later, collection, date, time }
+private enum class Ask {
+    later,
+    collection,
+    date,
+    time,
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ItemSheet(session: Session, journal: Journal, id: String, onClose: () -> Unit) {
     val i = journal.item(id)
-    if (i == null) { LaunchedEffect(id) { onClose() }; return }
+    if (i == null) {
+        LaunchedEffect(id) { onClose() }
+        return
+    }
     val today = session.today
     var text by remember(id) { mutableStateOf(i.text) }
     var body by remember(id) { mutableStateOf(i.body) }
     var ask by remember { mutableStateOf<Ask?>(null) }
     fun save() {
         val t = text.replace(Regex("\\s+"), " ").trim()
-        val f = buildList { if (t.isNotEmpty() && t != i.text) add("text" to t); if (body.trim() != i.body) add("body" to body.trim()) }
+        val f = buildList {
+            if (t.isNotEmpty() && t != i.text) add("text" to t)
+            if (body.trim() != i.body) add("body" to body.trim())
+        }
         if (f.isNotEmpty()) journal.change(id, *f.toTypedArray())
     }
-    fun close() { save(); onClose() }
-    fun act(what: String, run: () -> Undo) { save(); val undo = run(); onClose(); session.say(what, undo) }
+    fun close() {
+        save()
+        onClose()
+    }
+    fun act(what: String, run: () -> Undo) {
+        save()
+        val undo = run()
+        onClose()
+        session.say(what, undo)
+    }
     fun moveTo(log: String) = act("Moved to ${journal.pageName(log, today)}") { journal.move(id, log, today) }
 
     /** The bullet goes where a new one with this date would go. */
@@ -114,20 +167,41 @@ fun ItemSheet(session: Session, journal: Journal, id: String, onClose: () -> Uni
     }
 
     Sheet(::close) {
-        Field(text, { text = it }, "Text", style = Type.title, single = false, options = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Default))
-        for (c in journal.conflicts(id)) Column(Modifier.padding(top = Space.m).fillMaxWidth().border(1.dp, palette.red, RoundedCornerShape(Radius.control)).padding(Space.m), Arrangement.spacedBy(Space.s)) {
-            Text("This ${if (c.field == "body") "text in the details" else "wording"} was changed on two devices. The other version:", style = Type.body)
+        Field(
+            text,
+            { text = it },
+            "Text",
+            style = Type.title,
+            single = false,
+            options = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
+        )
+        for (c in journal.conflicts(id)) Column(
+            Modifier.padding(top = Space.m)
+                .fillMaxWidth()
+                .border(1.dp, palette.red, RoundedCornerShape(Radius.control))
+                .padding(Space.m),
+            Arrangement.spacedBy(Space.s),
+        ) {
+            Text(
+                "This ${if (c.field == "body") "text in the details" else "wording"} was changed on two devices. The other version:",
+                style = Type.body,
+            )
             Text(c.value, style = Type.strong)
             Chips {
                 Btn("Keep this one") { session.say("Kept this version", journal.settle(c, false)) }
-                Btn("Use the other") { journal.settle(c, true); if (c.field == "text") text = c.value else body = c.value; session.say("Switched to the other version") }
+                Btn("Use the other") {
+                    journal.settle(c, true)
+                    if (c.field == "text") text = c.value else body = c.value
+                    session.say("Switched to the other version")
+                }
             }
         }
         Choice(i.kind, Kind.entries.map { Triple(it, it.label, it.glyph) }) { journal.setKind(id, it, today) }
         Chips {
             Btn("Star", glyph = Glyph.star, on = i.star) { journal.change(id, "star" to !i.star) }
             Btn("Idea", glyph = Glyph.idea, on = i.idea) { journal.change(id, "idea" to !i.idea) }
-            if (i.kind == Kind.task && !i.dropped) Btn("Done", glyph = Glyph.done, on = i.done != null) { journal.setDone(id, i.done == null) }
+            if (i.kind == Kind.task && !i.dropped)
+                Btn("Done", glyph = Glyph.done, on = i.done != null) { journal.setDone(id, i.done == null) }
         }
         SubHeading("Move from ${journal.pageName(i.log, today)}")
         Chips {
@@ -136,8 +210,14 @@ fun ItemSheet(session: Session, journal: Journal, id: String, onClose: () -> Uni
             if (i.log != "d/$today") Btn("Today") { moveTo("d/$today") }
             if (i.log != "d/$tomorrow") Btn("Tomorrow") { moveTo("d/$tomorrow") }
             if (i.log != month) Btn("This month") { moveTo(month) }
-            Btn("Schedule…") { save(); ask = Ask.later }
-            Btn("Collection…") { save(); ask = Ask.collection }
+            Btn("Schedule…") {
+                save()
+                ask = Ask.later
+            }
+            Btn("Collection…") {
+                save()
+                ask = Ask.collection
+            }
         }
         SubHeading("Date")
         Chips {
@@ -145,38 +225,65 @@ fun ItemSheet(session: Session, journal: Journal, id: String, onClose: () -> Uni
             Btn(i.time?.let(::timeLabel) ?: "Add a time") { ask = Ask.time }
             if (i.date != null || i.time != null) Btn("Clear", quiet = true) { date(When(null, null)) }
         }
-        if (i.date != null && i.kind == Kind.task) Row(
-            Modifier.clickable(role = Role.Checkbox) { date(When(i.date, i.time, !i.by)) }.heightIn(min = Size.row).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically,
-        ) { Checkbox(i.by, null, Modifier.padding(end = Space.s)); Text("Deadline", style = Type.body) }
+        if (i.date != null && i.kind == Kind.task)
+            Row(
+                Modifier.clickable(role = Role.Checkbox) { date(When(i.date, i.time, !i.by)) }
+                    .heightIn(min = Size.row)
+                    .semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(i.by, null, Modifier.padding(end = Space.s))
+                Text("Deadline", style = Type.body)
+            }
         SubHeading("Details")
-        Field(body, { body = it }, "Details", hint = "Anything longer than a line", single = false, lines = 3, options = KeyboardOptions(KeyboardCapitalization.Sentences))
+        Field(
+            body,
+            { body = it },
+            "Details",
+            hint = "Anything longer than a line",
+            single = false,
+            lines = 3,
+            options = KeyboardOptions(KeyboardCapitalization.Sentences),
+        )
         SubHeading("On the page")
         Chips {
             Btn("Move up") { journal.shift(id, -1) }
             Btn("Move down") { journal.shift(id, 1) }
-            if (i.parent != null) Btn("Take out") { journal.nest(id, false) } else if (journal.canNest(i)) Btn("Nest under the one above") { journal.nest(id, true) }
+            if (i.parent != null) Btn("Take out") { journal.nest(id, false) }
+            else if (journal.canNest(i)) Btn("Nest under the one above") { journal.nest(id, true) }
         }
         Row(Modifier.padding(top = Space.xl).fillMaxWidth(), Arrangement.spacedBy(Space.s)) {
-            if (i.dropped) Btn("Pick up again") { act("Picked up again") { journal.setDropped(id, false) } } else Btn("Drop") { act("Dropped") { journal.setDropped(id, true) } }
+            if (i.dropped) Btn("Pick up again") { act("Picked up again") { journal.setDropped(id, false) } }
+            else Btn("Drop") { act("Dropped") { journal.setDropped(id, true) } }
             Btn("Delete", danger = true) { act("Deleted") { journal.remove(id) } }
             Spacer(Modifier.weight(1f))
             Btn("Close", primary = true, onClick = ::close)
         }
     }
     when (ask) {
-        Ask.later -> LaterSheet("Schedule", today, onClose = { ask = null }) { d, m ->
-            act("Moved to ${if (d != null) dayLabel(d, today) else journal.pageName("f/$m", today)}") { if (d != null) journal.schedule(id, d, today) else journal.scheduleMonth(id, m!!, today) }
-        }
+        Ask.later ->
+            LaterSheet("Schedule", today, onClose = { ask = null }) { d, m ->
+                act("Moved to ${if (d != null) dayLabel(d, today) else journal.pageName("f/$m", today)}") {
+                    if (d != null) journal.schedule(id, d, today) else journal.scheduleMonth(id, m!!, today)
+                }
+            }
         Ask.collection -> CollectionSheet(journal, { ask = null }) { moveTo("c/$it") }
         Ask.date -> DayDialog(i.date ?: today, { ask = null }) { date(When(it, i.time, i.by)) }
         Ask.time -> {
             val state = rememberTimePickerState(i.time?.take(2)?.toInt() ?: 9, i.time?.drop(3)?.toInt() ?: 0)
-            TimePickerDialog(onDismissRequest = { ask = null }, title = {}, confirmButton = {
-                Btn("Choose", primary = true) {
-                    date(When(i.date, "%02d:%02d".format(state.hour, state.minute), i.by))
-                    ask = null
-                }
-            }, dismissButton = { Btn("Cancel") { ask = null } }) { TimePicker(state) }
+            TimePickerDialog(
+                onDismissRequest = { ask = null },
+                title = {},
+                confirmButton = {
+                    Btn("Choose", primary = true) {
+                        date(When(i.date, "%02d:%02d".format(state.hour, state.minute), i.by))
+                        ask = null
+                    }
+                },
+                dismissButton = { Btn("Cancel") { ask = null } },
+            ) {
+                TimePicker(state)
+            }
         }
         null -> {}
     }

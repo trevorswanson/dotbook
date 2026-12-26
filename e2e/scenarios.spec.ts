@@ -5,12 +5,24 @@ import { log, open, phone, row, synced } from './helpers'
 
 test.describe.configure({ mode: 'default' })
 let page: Page
-test.beforeAll(async ({ browser }) => { page = (await open(browser, phone, 'Scenarios')).page })
-test.afterAll(async () => { await page.context().close() })
-test.beforeEach(async () => { await page.goto('/'); await synced(page) })
+test.beforeAll(async ({ browser }) => {
+  page = (await open(browser, phone, 'Scenarios')).page
+})
+test.afterAll(async () => {
+  await page.context().close()
+})
+test.beforeEach(async () => {
+  await page.goto('/')
+  await synced(page)
+})
 
-const tab = (name: string) => page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name, exact: true }).click()
-const inCalendar = (day: number, text: string) => page.locator('.calendar > li').nth(day - 1).getByRole('button', { name: text })
+const tab = (name: string) =>
+  page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name, exact: true }).click()
+const inCalendar = (day: number, text: string) =>
+  page
+    .locator('.calendar > li')
+    .nth(day - 1)
+    .getByRole('button', { name: text })
 const anywhereInCalendar = (text: string) => page.locator('.calendar').getByRole('button', { name: text })
 const inList = (text: string) => page.locator('section.page').nth(1).locator('.row', { hasText: text })
 const sheet = (name = 'Bullet') => page.getByRole('dialog', { name, exact: true })
@@ -18,7 +30,10 @@ const button = (name: string) => page.getByRole('button', { name, exact: true })
 const close = () => sheet().getByRole('button', { name: 'Close' }).click()
 const undo = () => page.locator('.toast').getByRole('button', { name: 'Undo' }).click()
 const section = (name: string) => page.locator('.future > section', { has: page.getByRole('heading', { name }) })
-async function goto(url: string) { await page.goto(url); await synced(page) }
+async function goto(url: string) {
+  await page.goto(url)
+  await synced(page)
+}
 
 for (const pen of ['Task', 'Event', 'Note'] as const) {
   test(`month page: a dated ${pen.toLowerCase()} is on its day and nowhere else`, async () => {
@@ -303,7 +318,10 @@ test('the logging box grows with the text, up to three lines', async () => {
   const box = page.getByLabel('New bullet')
   const height = async () => (await box.boundingBox())!.height
   const heights = [await height()]
-  for (const n of [1, 2, 3, 8]) { await box.fill('Several words that fill a line. '.repeat(n)); heights.push(await height()) }
+  for (const n of [1, 2, 3, 8]) {
+    await box.fill('Several words that fill a line. '.repeat(n))
+    heights.push(await height())
+  }
   const [empty, one, two, three, eight] = heights
   expect(one).toBeGreaterThanOrEqual(empty)
   expect(two).toBeGreaterThan(one)
@@ -317,7 +335,10 @@ test('the logging box grows with the text, up to three lines', async () => {
 })
 
 test('the toast sits right on the logging box', async () => {
-  const gap = async (below: string) => { const [t, b] = [await page.locator('.toast').boundingBox(), await page.locator(below).boundingBox()]; return b!.y - t!.y - t!.height }
+  const gap = async (below: string) => {
+    const [t, b] = [await page.locator('.toast').boundingBox(), await page.locator(below).boundingBox()]
+    return b!.y - t!.y - t!.height
+  }
   await goto('/review/w/2027-03-08')
   await button('Finish review').click()
   await expect(page.locator('.toast')).toContainText('Review done')

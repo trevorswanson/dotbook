@@ -21,21 +21,39 @@ class Server {
   proc?: ChildProcess
   dir = mkdtempSync(join(tmpdir(), 'dotbook-'))
   constructor(private port: number) {}
-  get url() { return `http://127.0.0.1:${this.port}` }
+  get url() {
+    return `http://127.0.0.1:${this.port}`
+  }
   async start() {
-    this.proc = spawn(bin, { env: { DOTBOOK_DATA: this.dir, DOTBOOK_PASSWORD: 'a long password', DOTBOOK_ADDR: `127.0.0.1:${this.port}` }, stdio: 'ignore' })
+    this.proc = spawn(bin, {
+      env: { DOTBOOK_DATA: this.dir, DOTBOOK_PASSWORD: 'a long password', DOTBOOK_ADDR: `127.0.0.1:${this.port}` },
+      stdio: 'ignore',
+    })
     for (let i = 0; i < 100; i++) {
-      try { if ((await fetch(this.url + '/healthz')).ok) return } catch { await new Promise((r) => setTimeout(r, 30)) }
+      try {
+        if ((await fetch(this.url + '/healthz')).ok) return
+      } catch {
+        await new Promise((r) => setTimeout(r, 30))
+      }
     }
     throw new Error('server did not start')
   }
-  async stop() { const p = this.proc!; const gone = new Promise((r) => p.once('exit', r)); p.kill(); await gone }
+  async stop() {
+    const p = this.proc!
+    const gone = new Promise((r) => p.once('exit', r))
+    p.kill()
+    await gone
+  }
 }
 
 class Device {
   disk = new MemoryDisk()
   journal!: Journal
-  constructor(private link: Http, private node: string, public wall = () => Date.now()) {}
+  constructor(
+    private link: Http,
+    private node: string,
+    public wall = () => Date.now(),
+  ) {}
   static async signIn(s: Server, name: string, wall?: () => number) {
     const out = await new Http(s.url).call<any>('POST', '/api/login', { password: 'a long password', device: name })
     const d = new Device(new Http(s.url, out.token), out.device.id, wall)
@@ -47,21 +65,44 @@ class Device {
     await store.load()
     this.journal = new Journal(store, this.wall)
   }
-  get store() { return this.journal.store }
-  sync() { return exchange(this.store, this.link, signal, this.wall) }
-  log(text: string, kind: 'task' | 'event' | 'note' = 'task') { return this.journal.add(this.journal.read(text, today), kind, page, today).id }
-  texts(log = page) { return this.journal.page(log).map((l) => (l.sign ? (l.sign === 'migrated' ? '> ' : '< ') : '') + l.item.text) }
+  get store() {
+    return this.journal.store
+  }
+  sync() {
+    return exchange(this.store, this.link, signal, this.wall)
+  }
+  log(text: string, kind: 'task' | 'event' | 'note' = 'task') {
+    return this.journal.add(this.journal.read(text, today), kind, page, today).id
+  }
+  texts(log = page) {
+    return this.journal.page(log).map((l) => (l.sign ? (l.sign === 'migrated' ? '> ' : '< ') : '') + l.item.text)
+  }
 }
-const everything = (d: Device) => Object.fromEntries([...d.store.recs].sort().map(([id, r]) => [id, Object.fromEntries(Object.entries(r.f).sort())]))
+const everything = (d: Device) =>
+  Object.fromEntries([...d.store.recs].sort().map(([id, r]) => [id, Object.fromEntries(Object.entries(r.f).sort())]))
 
 const server = new Server(18431)
-beforeAll(async () => { if (!existsSync(bin)) throw new Error('build the server first'); await server.start() })
-afterAll(async () => { await server.stop(); rmSync(server.dir, { recursive: true }) })
+beforeAll(async () => {
+  if (!existsSync(bin)) throw new Error('build the server first')
+  await server.start()
+})
+afterAll(async () => {
+  await server.stop()
+  rmSync(server.dir, { recursive: true })
+})
 
 async function pair() {
   const phone = await Device.signIn(server, 'Phone')
   const laptop = await Device.signIn(server, 'Laptop')
-  return { phone, laptop, both: async () => { await phone.sync(); await laptop.sync(); await phone.sync() } }
+  return {
+    phone,
+    laptop,
+    both: async () => {
+      await phone.sync()
+      await laptop.sync()
+      await phone.sync()
+    },
+  }
 }
 
 describe('two devices, both offline', () => {
@@ -70,7 +111,8 @@ describe('two devices, both offline', () => {
     phone.journal.addCollection('Fuzz')
     for (let round = 1; round <= 40; round++) {
       const d = dice(round)
-      for (const [n, dev] of [phone, laptop].entries()) for (let k = 0; k < 8; k++) randomEdit(dev.journal, today, d, round * 100 + n * 10 + k)
+      for (const [n, dev] of [phone, laptop].entries())
+        for (let k = 0; k < 8; k++) randomEdit(dev.journal, today, d, round * 100 + n * 10 + k)
       await both()
       expect(everything(phone), `round ${round}`).toEqual(everything(laptop))
       for (const dev of [phone, laptop]) expect(rules(dev.journal, today, true), `round ${round}`).toEqual([])
@@ -82,7 +124,8 @@ describe('two devices, both offline', () => {
     const a = phone.log('From the phone A')
     const b = laptop.log('From the laptop B')
     await both()
-    for (const d of [phone, laptop]) expect([d.journal.item(a)?.text, d.journal.item(b)?.text]).toEqual(['From the phone A', 'From the laptop B'])
+    for (const d of [phone, laptop])
+      expect([d.journal.item(a)?.text, d.journal.item(b)?.text]).toEqual(['From the phone A', 'From the laptop B'])
     expect(everything(phone)).toEqual(everything(laptop))
   })
 
@@ -162,7 +205,10 @@ describe('when things go wrong', () => {
     const { phone, laptop } = await pair()
     const id = phone.log('Sent but not confirmed')
     // The server gets the push, but the phone never hears back and is closed.
-    await new Http(server.url, (phone as any).link.token).sync({ protocol: 1, ...phone.store.meta, changes: phone.store.outgoing(500) }, signal)
+    await new Http(server.url, (phone as any).link.token).sync(
+      { protocol: 1, ...phone.store.meta, changes: phone.store.outgoing(500) },
+      signal,
+    )
     await phone.store.saved()
     await phone.open()
     expect(phone.store.pending.size).toBeGreaterThan(0)
