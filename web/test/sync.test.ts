@@ -1,6 +1,6 @@
 // Two devices against the real server. Build it first: (cd server && go build -o ../build/dotbook .)
 import { type ChildProcess, spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -8,7 +8,9 @@ import { Clock } from '../src/core/clock'
 import { MemoryDisk } from '../src/core/disk'
 import { Http } from '../src/core/http'
 import { Journal } from '../src/core/journal'
-import { type Keys, keysFrom, newJournalKey, SealedLink } from '../src/core/seal'
+import { getKey, type Held, hold, keyInfo, keysToKeep, move, newRecoveryCode, prove } from '../src/core/lock'
+import { newJournalKey, SealedLink } from '../src/core/seal'
+import { fromPassword, newKdf } from '../src/core/secret'
 import { Store } from '../src/core/store'
 import { exchange, type Link, Refused, SignInNeeded } from '../src/core/sync'
 import { dice, randomEdit, rules } from './rules'
@@ -16,6 +18,7 @@ import { dice, randomEdit, rules } from './rules'
 const bin = join(__dirname, '../../build/dotbook')
 const today = '2026-12-25'
 const page = 'd/' + today
+const PASSWORD = 'my own long password'
 const signal = new AbortController().signal
 
 class Server {
@@ -23,8 +26,15 @@ class Server {
   dir = mkdtempSync(join(tmpdir(), 'dotbook-'))
   constructor(
     private port: number,
-    public keys?: Keys,
+    private sealed = false,
   ) {}
+  held?: Held
+  code = newRecoveryCode()
+  secret = ''
+  /** Where the journal is. */
+  get folder() {
+    return this.sealed ? join(this.dir, 'journals', readdirSync(join(this.dir, 'journals'))[0]) : this.dir
+  }
   get url() {
     return `http://127.0.0.1:${this.port}`
   }
@@ -35,12 +45,29 @@ class Server {
     })
     for (let i = 0; i < 100; i++) {
       try {
-        if ((await fetch(this.url + '/healthz')).ok) return
+        if ((await fetch(this.url + '/healthz')).ok) break
       } catch {
+        if (i === 99) throw new Error('server did not start')
         await new Promise((r) => setTimeout(r, 30))
       }
     }
-    throw new Error('server did not start')
+    if (this.sealed && !this.held) await this.encrypt()
+  }
+  async claim() {
+    const kdf = newKdf()
+    this.secret = (await fromPassword(PASSWORD, kdf)).secret
+    const body = { password: 'a long password', username: 'robin', kdf, secret: this.secret, device: 'First' }
+    return new Http(this.url, (await new Http(this.url).call<any>('POST', '/api/claim', body)).token)
+  }
+  async encrypt() {
+    const http = await this.claim()
+    const store = new Store(new Clock('first'), new MemoryDisk())
+    const key = newJournalKey()
+    const held = await hold(key)
+    const { kdf } = await http.call<any>('POST', '/api/kdf', { username: 'robin' })
+    const keys = await keysToKeep(held, key, PASSWORD, this.code, kdf)
+    await move(store, http, http, this.secret, { held, keys }, signal)
+    this.held = held
   }
   async stop() {
     const p = this.proc!
@@ -60,9 +87,11 @@ class Device {
     public wall = () => Date.now(),
   ) {}
   static async signIn(s: Server, name: string, wall?: () => number) {
-    const out = await new Http(s.url).call<any>('POST', '/api/login', { password: 'a long password', device: name })
+    const who = s.secret ? { username: 'robin', secret: s.secret } : { password: 'a long password' }
+    const out = await new Http(s.url).call<any>('POST', '/api/login', { ...who, device: name })
     const http = new Http(s.url, out.token)
-    const d = new Device(http, s.keys ? new SealedLink(http, s.keys) : http, out.device.id, wall)
+    if (s.held) await prove(http, s.held)
+    const d = new Device(http, s.held ? new SealedLink(http, s.held) : http, out.device.id, wall)
     await d.open()
     return d
   }
@@ -87,8 +116,8 @@ class Device {
 const everything = (d: Device) =>
   Object.fromEntries([...d.store.recs].sort().map(([id, r]) => [id, Object.fromEntries(Object.entries(r.f).sort())]))
 
-describe.each([false, true])('encrypted: %s', async (sealed) => {
-  const server = new Server(sealed ? 18433 : 18431, sealed ? await keysFrom(newJournalKey()) : undefined)
+describe.each([false, true])('encrypted: %s', (sealed) => {
+  const server = new Server(sealed ? 18433 : 18431, sealed)
   beforeAll(async () => {
     if (!existsSync(bin)) throw new Error('build the server first')
     await server.start()
@@ -269,22 +298,22 @@ describe.each([false, true])('encrypted: %s', async (sealed) => {
     })
 
     it('an older backup is restored: devices bring back what it lacks', async () => {
-      const s = new Server(sealed ? 18434 : 18432, server.keys)
+      const s = new Server(sealed ? 18434 : 18432, sealed)
       await s.start()
       const phone = await Device.signIn(s, 'Phone')
       const before = phone.log('Before the backup')
       await phone.sync()
       await s.stop()
-      rmSync(join(s.dir, 'backups'), { recursive: true })
+      rmSync(join(s.folder, 'backups'), { recursive: true, force: true })
       await s.start() // writes today's backup at start
       await new Promise((r) => setTimeout(r, 300))
       const after = phone.log('After the backup')
       phone.journal.setDone(before, true)
       await phone.sync()
       await s.stop()
-      const copy = readdirSync(join(s.dir, 'backups')).find((f) => f.startsWith('daily-'))!
-      for (const f of readdirSync(s.dir)) if (f.startsWith('dotbook.db')) rmSync(join(s.dir, f))
-      cpSync(join(s.dir, 'backups', copy), join(s.dir, 'dotbook.db'))
+      const copy = readdirSync(join(s.folder, 'backups')).find((f) => f.startsWith('daily-'))!
+      for (const f of readdirSync(s.folder)) if (f.startsWith('dotbook.db')) rmSync(join(s.folder, f))
+      cpSync(join(s.folder, 'backups', copy), join(s.folder, 'dotbook.db'))
       await s.start()
       await phone.sync()
       const fresh = await Device.signIn(s, 'New laptop')
@@ -312,4 +341,133 @@ describe.each([false, true])('encrypted: %s', async (sealed) => {
       await expect(old.sync()).rejects.toThrow(new Refused('sealed'))
       expect(old.store.pending.size).toBe(1)
     })
+})
+
+describe('turning encryption on and off', () => {
+  const server = new Server(18435)
+  afterAll(async () => {
+    await server.stop()
+    rmSync(server.dir, { recursive: true })
+  })
+  /** The bytes of every file of the server, to look for words in. */
+  const onDisk = () =>
+    (readdirSync(server.dir, { recursive: true, withFileTypes: true }) as any[])
+      .filter((f) => f.isFile())
+      .map((f) => readFileSync(join(f.parentPath, f.name), 'latin1'))
+      .join('')
+
+  it('keeps everything, for every device, and leaves nothing to read on the server', async () => {
+    await server.start()
+    const first = await server.claim()
+    const phone = await Device.signIn(server, 'Phone')
+    const laptop = await Device.signIn(server, 'Laptop')
+    const both = async () => {
+      await phone.sync()
+      await laptop.sync()
+      await phone.sync()
+    }
+    const id = phone.log('Water the ficus')
+    const clash = phone.log('Call plumber')
+    const deleted = phone.log('Old idea')
+    phone.journal.addCollection('Secret plans')
+    await both()
+    phone.journal.remove(deleted)
+    phone.journal.change(clash, { text: 'Call plumber re boiler' })
+    await new Promise((r) => setTimeout(r, 80))
+    laptop.journal.change(clash, { text: 'Email plumber' })
+    await both()
+    expect(onDisk()).toContain('Water the ficus')
+
+    // While the phone encrypts, the laptop goes on: once in reach of the server, and once not.
+    const key = newJournalKey()
+    const held = await hold(key)
+    const { kdf } = await first.call<any>('POST', '/api/kdf', { username: 'robin' })
+    const keys = await keysToKeep(held, key, PASSWORD, server.code, kdf)
+    let late = ''
+    const filling = phone.http.filling.bind(phone.http)
+    phone.http.filling = (j) => {
+      const to = filling(j)
+      return {
+        ...to,
+        sync: async (body, s) => {
+          if (!late) {
+            late = laptop.log('Just in time')
+            await laptop.sync()
+          }
+          return to.sync(body, s)
+        },
+      }
+    }
+    await move(phone.store, phone.link, phone.http, server.secret, { held, keys }, signal)
+    const offline = laptop.log('Written offline')
+    laptop.journal.change(id, { text: 'Water both plants' })
+    await expect(laptop.sync()).rejects.toThrow(new Refused('sealed'))
+
+    const words = onDisk()
+    for (const w of ['ficus', 'plumber', 'Secret plans', 'Old idea', 'Just in time', id])
+      expect(words.includes(w), w).toBe(false)
+
+    phone.link = new SealedLink(phone.http, held)
+    await phone.sync()
+    // The laptop has only the password.
+    expect(await keyInfo(laptop.http)).toEqual({ kdf, own: false })
+    const got = await getKey(laptop.http, { password: PASSWORD })
+    expect(got.key).toEqual(key)
+    expect((await getKey(laptop.http, { code: server.code.toLowerCase() })).key).toEqual(key)
+    const its = await hold(got.key)
+    await prove(laptop.http, its)
+    laptop.link = new SealedLink(laptop.http, its)
+    await both()
+    for (const d of [phone, laptop]) {
+      expect(d.journal.item(id)?.text).toBe('Water both plants')
+      expect(d.journal.item(late)?.text).toBe('Just in time')
+      expect(d.journal.item(offline)?.text).toBe('Written offline')
+      expect(d.journal.item(deleted)).toBeNull()
+      expect(d.journal.conflicts().map((c) => c.value)).toEqual(['Call plumber re boiler'])
+    }
+    expect(everything(phone)).toEqual(everything(laptop))
+
+    // A conflict that the server wrote around encrypted words has to come along when encryption is turned off.
+    phone.journal.change(id, { text: 'Water the cactus' })
+    await new Promise((r) => setTimeout(r, 80))
+    laptop.journal.change(id, { text: 'Water nothing' })
+    await both()
+    const secret = (await getKey(phone.http, { password: PASSWORD })).secret
+    await move(phone.store, phone.link, phone.http, secret, null, signal)
+    await expect(laptop.sync()).rejects.toThrow(new Refused('not_sealed'))
+    const fresh = await Device.signIn(server, 'Fresh')
+    await fresh.sync()
+    expect(fresh.journal.item(id)?.text).toBe('Water nothing')
+    expect(
+      fresh.journal
+        .conflicts()
+        .map((c) => c.value)
+        .sort(),
+    ).toEqual(['Call plumber re boiler', 'Water the cactus'])
+    for (const d of [phone, laptop]) {
+      d.link = d.http
+      await d.sync()
+      expect(d.journal.conflicts()).toHaveLength(2)
+    }
+  }, 20000)
+})
+
+it('a device empties what was deleted a month ago, as the server does', async () => {
+  let now = Date.now()
+  const d = new Device(null!, null!, 'phone', () => now)
+  await d.open()
+  const [old, kept, back] = [d.log('Old secret'), d.log('Kept'), d.log('Brought back')]
+  d.journal.remove(old)
+  d.journal.remove(back)()
+  now += 31 * 86400_000
+  const recent = d.log('Deleted lately')
+  d.journal.remove(recent)
+  expect(d.journal.erase(now - 30 * 86400_000)).toBe(1)
+  expect([old, kept, back, recent].map((id) => d.store.get(id, 'text'))).toEqual([
+    '',
+    'Kept',
+    'Brought back',
+    'Deleted lately',
+  ])
+  expect(d.journal.erase(now - 30 * 86400_000)).toBe(0)
 })

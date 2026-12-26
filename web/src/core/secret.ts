@@ -1,4 +1,5 @@
-// Turns a password into the secret that signs in. The server only ever sees the secret. spec/secret.json has cases
+// Turns a password into the secret that signs in, and into the key that unlocks an encrypted journal. The server only
+// ever sees the first. spec/secret.json has cases
 // that the Android app must get the same answers for.
 
 /** How to do it, as the server keeps it for each account. */
@@ -33,7 +34,16 @@ const safe = (k: Kdf) =>
   k.p <= 4 &&
   /^([0-9a-f]{2}){16,64}$/.test(k.salt)
 
-export async function signInSecret(password: string, kdf: Kdf): Promise<string> {
+export interface Secrets {
+  /** Shows the server that this is the right password. */
+  secret: string
+  /** Opens the locked copy of the journal's key. It stays here, and can't be worked out from the secret. */
+  unlock: Uint8Array<ArrayBuffer>
+}
+
+export const signInSecret = async (password: string, kdf: Kdf) => (await fromPassword(password, kdf)).secret
+
+export async function fromPassword(password: string, kdf: Kdf): Promise<Secrets> {
   if (!safe(kdf)) throw new Error('unsafe_kdf')
   const { argon2id, createHMAC, createSHA256 } = await import('hash-wasm')
   const master = await argon2id({
@@ -45,7 +55,9 @@ export async function signInSecret(password: string, kdf: Kdf): Promise<string> 
     hashLength: 32,
     outputType: 'binary',
   })
-  // The master stays here. Encrypting the journal will take another secret from it, which can't be worked out from this one.
   const h = await createHMAC(createSHA256(), master)
-  return h.init().update('dotbook sign-in v1').digest('hex')
+  return {
+    secret: h.init().update('dotbook sign-in v1').digest('hex'),
+    unlock: new Uint8Array(h.init().update('dotbook unlock v1').digest('binary')),
+  }
 }

@@ -1,7 +1,8 @@
 // What the pages show and what the buttons do, on top of the store.
 import { type Captured, capture, type Kind, type Place, place } from './capture'
-import { randomId } from './clock'
+import { randomId, stampMs } from './clock'
 import { addDays, addMonths, type Day, daysIn, type Month, monthOf, weekday, weekStart } from './dates'
+import { isServers } from './seal'
 import type { Edit, Rec, Store, Value } from './store'
 
 export interface Item {
@@ -56,6 +57,13 @@ export interface When {
 }
 export type Undo = () => void
 
+/** The fields with a person's words. */
+const WORDS: Record<string, string[]> = {
+  item: ['text', 'body'],
+  collection: ['title'],
+  habit: ['name'],
+  conflict: ['value'],
+}
 const str = (v: Value | undefined) => (typeof v === 'string' ? v : '')
 const num = (v: Value | undefined) => (typeof v === 'number' ? v : 0)
 const byOrder = (a: { order: number; id: string }, b: { order: number; id: string }) =>
@@ -663,6 +671,37 @@ export class Journal {
   }
   setFirstWeekday(day: number): Undo {
     return this.put('settings', { weekStart: day }, 'settings')
+  }
+  /**
+   * Empties the words of what was deleted before a time, and of conflicts that were settled before it. The server does
+   * this for a journal that it can read. Returns how many entries it changed.
+   */
+  erase(before: number): number {
+    const long = (r: Rec, field: string) => r.f[field]?.[0] === true && stampMs(r.f[field][1]) < before
+    const gone = new Set([...this.store.recs.values()].filter((r) => long(r, 'deleted')).map((r) => r.id))
+    const edits: Edit[] = []
+    for (const r of this.store.recs.values()) {
+      const lost = r.type === 'conflict' && gone.has(str(r.f.item?.[0]))
+      if (!gone.has(r.id) && !lost && !(r.type === 'conflict' && long(r, 'resolved'))) continue
+      const f: Edit['f'] = {}
+      if (lost && !r.f.resolved?.[0]) f.resolved = true
+      // Words from a device that was offline may be newer than the deletion. The server empties its own conflicts,
+      // some time after they were settled.
+      if (!isServers(r.id))
+        for (const k of WORDS[r.type] ?? []) if (r.f[k]?.[0] && stampMs(r.f[k][1]) < before) f[k] = ''
+      if (Object.keys(f).length) edits.push({ id: r.id, type: r.type, f })
+    }
+    if (edits.length) this.store.edit(edits)
+    return edits.length
+  }
+  /** Everything on this device, in the form that the server gives it in when it can read the journal. */
+  export() {
+    const records = [...this.store.recs.values()].map((r) => ({
+      id: r.id,
+      type: r.type,
+      f: Object.fromEntries(Object.entries(r.f).map(([k, [v, ts]]) => [k, { v, ts }])),
+    }))
+    return { format: 1, records }
   }
   settle(c: Conflict, useOther: boolean): Undo {
     const edits: Edit[] = [{ id: c.id, type: 'conflict', f: { resolved: true } }]
