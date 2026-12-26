@@ -34,6 +34,7 @@ export class IdbDisk implements Disk {
     for (const p of c.pending) t.objectStore('pending').put(p)
     for (const id of c.settled) t.objectStore('pending').delete(id)
     if (c.meta) t.objectStore('meta').put(c.meta, 'meta')
+    t.commit?.() // so that it is finished even if the page is closed now
     await done(t)
     this.channel?.postMessage({ recs: c.recs, pending: c.pending })
   }

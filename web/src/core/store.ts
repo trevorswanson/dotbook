@@ -8,7 +8,7 @@ export interface Pending { id: string; type: string; f: Record<string, { v: Valu
 export interface Meta { epoch: string; cursor: number }
 export interface Edit { id: string; type: string; f: Record<string, Value> }
 
-/** Where the local copy is saved. save must write all of it or none. */
+/** Where the local copy is saved. save must write all of it or none, and saves must land in the order of the calls. */
 export interface Disk {
   load(): Promise<{ recs: Rec[]; pending: Pending[]; meta?: Meta }>
   save(change: { recs: Rec[]; pending: Pending[]; settled: string[]; meta?: Meta }): Promise<void>
@@ -46,7 +46,9 @@ export class Store {
       pending: list.flatMap((id) => this.pending.get(id) ?? []),
       settled, meta: this.meta,
     })
-    this.saving = this.saving.then(() => this.disk.save(change)).catch((e) => this.onSaveError(e))
+    // Handed over right away, not after the save before it: the page may be closed in the next moment. The disk keeps the order.
+    const save = this.disk.save(change).catch((e) => this.onSaveError(e))
+    this.saving = Promise.all([this.saving, save]).then(() => {})
   }
   saved() { return this.saving }
 

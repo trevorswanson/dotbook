@@ -289,6 +289,17 @@ test('the keyboard', async () => {
   await expect(page.locator('.row')).toHaveCount(1)
 })
 
+test('what is logged survives closing the page in the same moment, without a server', async () => {
+  await page.context().setOffline(true)
+  for (let n = 1; n <= 8; n++) {
+    await log(page, `Logged and closed ${n}`, 'Note')
+    await page.reload()
+  }
+  await expect(page.locator('.row', { hasText: 'Logged and closed' })).toHaveCount(8)
+  await page.context().setOffline(false)
+  await synced(page)
+})
+
 // Last, because the clock doesn't go back.
 test('at midnight today becomes yesterday, and its open tasks ask to be migrated', async () => {
   await log(page, 'Left over at midnight', 'Task')
