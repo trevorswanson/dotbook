@@ -53,6 +53,15 @@ class PhoneTest {
         assertTrue(again.store.clock.next() > before)
     }
 
+    @Test fun aLateSyncDoesNotBringTheJournalBackAfterSignOut() {
+        val disk = SqlDisk(app, "b.db")
+        val journal = Journal(Store(Clock("one"), disk))
+        disk.close()
+        app.deleteDatabase("b.db")
+        journal.also(Demo::fill)
+        assertFalse(app.getDatabasePath("b.db").exists())
+    }
+
     @Test fun signInLogOfflineAndCatchUp() {
         val phone = Session(app)
         phone.shown()

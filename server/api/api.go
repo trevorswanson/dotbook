@@ -3,6 +3,8 @@ package api
 
 import (
 	"context"
+	"crypto/pbkdf2"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
@@ -14,7 +16,6 @@ import (
 	"path"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"dotbook/store"
@@ -29,18 +30,19 @@ const (
 
 type Server struct {
 	store    *store.Store
-	password [32]byte
+	salt     []byte
+	password []byte // hashed, and only kept in memory
 	version  string
 	changed  func()
 	mux      *http.ServeMux
-
-	mu       sync.Mutex
-	failures int
-	blocked  time.Time
+	limit    limiter
 }
 
 func New(st *store.Store, password, version string, web fs.FS, changed func()) *Server {
-	s := &Server{store: st, password: sha256.Sum256([]byte(password)), version: version, changed: changed, mux: http.NewServeMux()}
+	s := &Server{store: st, salt: make([]byte, 16), version: version, changed: changed, mux: http.NewServeMux(),
+		limit: limiter{from: map[string]*tries{}}}
+	rand.Read(s.salt)
+	s.password = s.hash(password)
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.mux.HandleFunc("POST /api/login", s.login)
 	s.mux.HandleFunc("POST /api/logout", s.auth(s.logout))
@@ -57,7 +59,7 @@ func New(st *store.Store, password, version string, web fs.FS, changed func()) *
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
-	h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+	h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	s.mux.ServeHTTP(w, r)
@@ -84,6 +86,15 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 
 // ---- sign-in ----
 
+// hash is slow on purpose. It takes a few hundredths of a second.
+func (s *Server) hash(password string) []byte {
+	key, err := pbkdf2.Key(sha256.New, password, s.salt, 200_000, 32)
+	if err != nil {
+		panic(err) // only for a key length that can't be made
+	}
+	return key
+}
+
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Password string `json:"password"`
@@ -99,25 +110,20 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "bad_request")
 		return
 	}
-	s.mu.Lock()
-	if wait := time.Until(s.blocked); wait > 0 {
-		s.mu.Unlock()
+	from := client(r)
+	ok, wait := s.limit.try(from, time.Now(), func() bool {
+		return subtle.ConstantTimeCompare(s.hash(in.Password), s.password) == 1
+	})
+	if wait > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
 		fail(w, 429, "too_many_tries")
 		return
 	}
-	sum := sha256.Sum256([]byte(in.Password))
-	if subtle.ConstantTimeCompare(sum[:], s.password[:]) != 1 {
-		if s.failures++; s.failures >= 5 {
-			s.blocked = time.Now().Add(min(30*time.Second, time.Second<<min(s.failures-5, 5)))
-		}
-		s.mu.Unlock()
-		slog.Warn("sign-in failed", "from", r.RemoteAddr)
+	if !ok {
+		slog.Warn("sign-in failed", "from", from)
 		fail(w, 401, "wrong_password")
 		return
 	}
-	s.failures = 0
-	s.mu.Unlock()
 	d, token, err := s.store.AddDevice(in.Device)
 	if err != nil {
 		s.oops(w, err)
@@ -125,12 +131,16 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	out := map[string]any{"device": d, "now": time.Now().UnixMilli()}
 	if in.Cookie {
-		http.SetCookie(w, &http.Cookie{Name: cookie, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode,
-			Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", MaxAge: 400 * 24 * 3600})
+		setCookie(w, r, token, 400*24*3600)
 	} else {
 		out["token"] = token
 	}
 	reply(w, 200, out)
+}
+
+func setCookie(w http.ResponseWriter, r *http.Request, token string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{Name: cookie, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode,
+		Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", MaxAge: maxAge})
 }
 
 type deviceKey struct{}
@@ -163,7 +173,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: cookie, Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	setCookie(w, r, "", -1)
 	reply(w, 200, map[string]any{"ok": true})
 }
 

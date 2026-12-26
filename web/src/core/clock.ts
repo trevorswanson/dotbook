@@ -35,5 +35,8 @@ export class Clock {
 const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz'
 export function randomId(length = 14): string {
   // Not randomUUID: browsers only offer that over https.
-  return [...crypto.getRandomValues(new Uint8Array(length))].map((b) => ALPHABET[b % 36]).join('')
+  let id = ''
+  // 252 is the last multiple of 36 in a byte. Counting the four above it would make 0 to 3 come up more often.
+  while (id.length < length) for (const b of crypto.getRandomValues(new Uint8Array(length - id.length))) if (b < 252) id += ALPHABET[b % 36]
+  return id
 }
