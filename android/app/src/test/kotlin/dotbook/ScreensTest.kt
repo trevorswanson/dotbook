@@ -41,6 +41,7 @@ class ScreensTest(private val mode: String) {
 
     private fun show(route: Route = Route.Day(null), today: String = Demo.TODAY, compact: Boolean = false) {
         journal = Journal(Store(Clock("test"), MemoryDisk())).also(Demo::fill)
+        journal.store.receive(emptyList(), journal.store.outgoing(1000), Meta()) // as if it had synced
         session =
             Session(RuntimeEnvironment.getApplication()).also {
                 it.useForTest(journal, today)
@@ -246,8 +247,17 @@ class ScreensTest(private val mode: String) {
     fun theLastSyncIsShown() {
         show(Route.Settings)
         rule.runOnUiThread { session.syncedAt = System.currentTimeMillis() - 3 * 60_000 }
+        rule.onNodeWithText("Up to date").assertIsDisplayed()
         rule.onNodeWithText("Last synced 3 minutes ago").assertIsDisplayed()
         shot("settings-synced")
+        rule.runOnUiThread {
+            journal.setFirstWeekday(3)
+            session.useForTest(journal, Demo.TODAY, SyncState.offline)
+        }
+        rule.onNodeWithText("Up to date").assertDoesNotExist()
+        rule.onNodeWithText("1 change waiting").assertIsDisplayed()
+        rule.onNodeWithText("Last synced 3 minutes ago").assertIsDisplayed()
+        shot("settings-waiting")
     }
 
     @Test

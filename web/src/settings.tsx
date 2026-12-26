@@ -7,9 +7,20 @@ import { look, setLook } from './look'
 import { hasKey, http, journal, say, signOut, syncedAt, syncer, syncState, today } from './state'
 import { Choice, Sheet } from './ui'
 
-const STATES = {
-  synced: 'Everything is on the server.',
-  syncing: 'Syncing now.',
+/** The first line about sync. Up to date is only said after an exchange with the server that left nothing here to send. */
+const standing = (pending: number) =>
+  pending > 0
+    ? `${pending} ${pending === 1 ? 'change' : 'changes'} waiting`
+    : syncState.value === 'synced'
+      ? 'Up to date'
+      : syncState.value === 'syncing'
+        ? 'Syncing now'
+        : 'No changes waiting'
+
+/** What keeps this browser from syncing. */
+const REASONS = {
+  synced: '',
+  syncing: '',
   offline: 'The server is out of reach. Changes are saved here and will be sent.',
   signin: 'This device needs to sign in again. Changes are saved here.',
   refused: 'The server refused a change. Update the server, then try again.',
@@ -86,9 +97,9 @@ export function SettingsPage() {
       <Group title="Sync">
         <div class="line">
           <p>
-            {STATES[syncState.value]}
-            {pending > 0 && ` ${pending} ${pending === 1 ? 'change' : 'changes'} waiting.`}
+            {standing(pending)}
             <LastSynced />
+            {REASONS[syncState.value] && <small>{REASONS[syncState.value]}</small>}
           </p>
           <button type="button" onClick={() => syncer.nudge()}>
             Sync now

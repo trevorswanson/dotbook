@@ -119,8 +119,9 @@ Reviews are kept by the first day of their week, so those from before a change o
 What is about the journal is a record and the same everywhere: the first day of the week (any of the seven), and how times read. What is about
 a screen stays on that device and never syncs: theme, text size, spacing, paper and reminders. Signing out keeps those.
 
-When nothing is waiting to be sent, the settings say when this device last heard from the server: "3 minutes ago" for the
-first five minutes, the time for a day, and then the date and time as the device's language writes them.
+The settings say in one line how this device stands: "Up to date" after an exchange with the server that left nothing to
+send, or how many changes are waiting. The last sync stands under it: "3 minutes ago" for the first five minutes,
+the time for a day, and then the date and time as the device's language writes them. What keeps it from syncing comes last.
 
 ## Sync
 

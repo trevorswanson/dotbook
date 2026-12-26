@@ -550,9 +550,21 @@ test('settings are one press away on every tab, and losing the server moves noth
   await page.evaluate(() => dispatchEvent(new Event('online'))) // asks for a sync at once
   await expect(page.getByRole('button', { name: 'Settings. Offline' })).toBeVisible({ timeout: 15000 })
   expect(await top()).toEqual(before)
-  await page.context().setOffline(false)
   await page.getByRole('button', { name: /^Settings/ }).click()
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+  const sync = page.locator('.panel').first()
+  await expect(sync).toContainText('No changes waiting')
+  await expect(sync).toContainText('The server is out of reach')
+  await button('15:30').click()
+  await expect(sync).toContainText('1 change waiting')
+  await expect(sync).toContainText('Last synced')
+  await page.screenshot({ path: 'shots/phone-waiting.png' })
+  await page.context().setOffline(false)
+  await button('Sync now').click()
+  await expect(sync).toContainText('Up to date')
+  await expect(sync).not.toContainText('waiting')
+  await button('3:30 PM').click()
+  await expect(sync).toContainText('Up to date')
 })
 
 test('the keyboard', async () => {

@@ -385,10 +385,9 @@ fun QuickCapture(session: Session, start: String, onDone: () -> Unit) =
         }
     }
 
-private val SYNC_TEXT =
+/** What keeps this phone from syncing. */
+private val REASONS =
     mapOf(
-        SyncState.synced to "Everything is on the server.",
-        SyncState.syncing to "Syncing now.",
         SyncState.offline to "The server is out of reach. Changes are saved here and will be sent.",
         SyncState.signin to "This device needs to sign in again. Changes are saved here.",
         SyncState.refused to "The server refused a change. Update the server, then try again.",
@@ -463,11 +462,18 @@ fun SettingsPage(session: Session, journal: Journal) {
                 Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
+                    // Up to date is only said after an exchange with the server that left nothing here to send.
                     Text(
-                        SYNC_TEXT[session.state]!! + if (waiting > 0) " ${changes("waiting" to "waiting")}." else "",
+                        when {
+                            waiting > 0 -> changes("waiting" to "waiting")
+                            session.state == SyncState.synced -> "Up to date"
+                            session.state == SyncState.syncing -> "Syncing now"
+                            else -> "No changes waiting"
+                        },
                         style = Type.body,
                     )
                     LastSynced(session, journal)
+                    REASONS[session.state]?.let { Quiet(it) }
                 }
                 if (session.state == SyncState.blocked)
                     Btn("Allow access", primary = true) { ask.launch(HomeNetwork.PERMISSION) }
