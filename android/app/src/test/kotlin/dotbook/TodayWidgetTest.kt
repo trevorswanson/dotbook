@@ -179,6 +179,15 @@ class TodayWidgetTest {
         picture("dark")
     }
 
+    /** What the widget picker shows, which has no code to lay it out. */
+    @Test
+    fun preview() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        activity.setContentView(R.layout.today_preview)
+        shadowOf(Looper.getMainLooper()).idle()
+        activity.window.decorView.captureRoboImage("../../screenshots/android-widget-preview.png")
+    }
+
     private fun ink(v: View, id: Int) = v.findViewById<TextView>(id).currentTextColor
 
     @Test

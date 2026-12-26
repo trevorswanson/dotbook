@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -102,13 +101,17 @@ class TodayLookActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        val placed = AppWidgetManager.getInstance(this)?.getAppWidgetIds(ComponentName(this, TodayWidget::class.java))
-        if (placed == null || id !in placed) return finish()
+        if (id !in TodayWidget.ids(this)) return finish()
         // Also for someone who only goes back: without this, Android before 12 doesn't place the widget. It also leaves
         // the first drawing to this screen.
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
         TodayWidget.refresh(this, session)
         setContent { WidgetLook(session, id, ::finish) }
+    }
+
+    companion object {
+        fun intent(context: Context, id: Int): Intent =
+            Intent(context, TodayLookActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
     }
 }
 

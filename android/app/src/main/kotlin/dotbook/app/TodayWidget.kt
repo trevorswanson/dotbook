@@ -73,6 +73,11 @@ class TodayWidget : AppWidgetProvider() {
                 }
         }
 
+        /** The ones on the home screen. */
+        fun ids(context: Context): IntArray =
+            AppWidgetManager.getInstance(context)?.getAppWidgetIds(ComponentName(context, TodayWidget::class.java))
+                ?: IntArray(0) // a device without widgets has no manager
+
         fun rows(journal: Journal, today: String, dayOf: (Long) -> String): List<Row> {
             fun row(i: Item, nested: Boolean = false) =
                 Row(
@@ -94,7 +99,7 @@ class TodayWidget : AppWidgetProvider() {
         /** Runs in the background, and one at a time, so that the last one to be asked for is what stays. */
         internal fun draw(context: Context, session: Session, today: String = LocalDate.now().toString()) {
             val manager = AppWidgetManager.getInstance(context) ?: return
-            val ids = manager.getAppWidgetIds(ComponentName(context, TodayWidget::class.java))
+            val ids = ids(context)
             if (ids.isEmpty()) return
             val journal = session.journalNow()
             val rows = journal?.let { rows(it, today, session::dayOf) }.orEmpty()

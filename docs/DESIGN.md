@@ -187,8 +187,9 @@ The widget is drawn again whenever the journal on the phone changes, at midnight
 phone's own copy, so it works without the server, and news from other devices comes with the background sync.
 
 Each widget has its own theme, text size, spacing and paper, whatever the app's are, and stands on the same grid. The
-list scrolls over the dots, because a home screen can't move them along. The launcher opens these settings: from a long
-press on the widget since Android 12, and before that only when the widget is placed.
+list scrolls over the dots, because a home screen can't move them along. A long press on the widget
+opens these settings since Android 12. The app's own settings lead there too, because older launchers show them only
+when the widget is placed, and some don't open them at all.
 
 It shows the entries of an encrypted journal too. Encryption keeps the journal from the server, not from its owner.
 

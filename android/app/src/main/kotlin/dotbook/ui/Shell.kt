@@ -483,6 +483,7 @@ fun SettingsPage(session: Session, journal: Journal) {
             }
         }
         Panel("Look", "Only on this phone.") { LookSettings(session.look, session::lookLike) }
+        WidgetLinks()
         Panel("Journal", "The same on all your devices.") {
             PickSetting("Week starts on", journal.firstWeekday, WEEKDAYS.mapIndexed { n, it -> n to it }) {
                 journal.setFirstWeekday(it)
