@@ -337,6 +337,45 @@ class ScreensTest(private val mode: String) {
     }
 
     @Test
+    fun signInAtTheProvider() {
+        session = Session(RuntimeEnvironment.getApplication())
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        for ((path, answer) in
+            listOf(
+                "/api/server" to """{"claimed":true,"open":false,"provider":"Homelab"}""",
+                "/api/provider/start" to """{"url":"https://id.example.com/"}""",
+                "/api/provider/finish" to """{"new":true,"username":"dana"}""",
+            )) server.createContext(path) { x ->
+            answer.toByteArray().let {
+                x.sendResponseHeaders(200, it.size.toLong())
+                x.responseBody.use { b -> b.write(it) }
+            }
+        }
+        server.start()
+        rule.setContent { Root(session) }
+        rule
+            .onNodeWithContentDescription("Server address")
+            .performTextReplacement("http://127.0.0.1:${server.address.port}")
+        rule.onNodeWithText("Continue").performClick()
+        val waitFor = { text: String ->
+            rule.waitUntil(10_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+        }
+        waitFor("Sign in with Homelab")
+        shot("signin-provider")
+        rule.onNodeWithText("Sign in with Homelab").performScrollTo().performClick()
+        rule.waitUntil(10_000) { session.backFor.isNotEmpty() }
+        val link = "${RuntimeEnvironment.getApplication().packageName}:/provider?"
+        session.cameBack(android.net.Uri.parse(link + "error=denied"))
+        waitFor("The sign-in service did not let you in.")
+        session.cameBack(android.net.Uri.parse(link + "ticket=t"))
+        waitFor("Create your account")
+        shot("join-provider")
+        rule.onNodeWithText("Back").performClick()
+        waitFor("Server address")
+        server.stop(0)
+    }
+
+    @Test
     fun changePassword() {
         show(Route.Settings)
         rule.onNodeWithText("Signed in as robin.").performScrollTo()

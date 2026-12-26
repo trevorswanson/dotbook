@@ -36,6 +36,8 @@ var migrations = []string{
 	 CREATE UNIQUE INDEX accounts_email ON accounts(email);
 	 CREATE TABLE invites (id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, note TEXT NOT NULL, email TEXT, created INTEGER NOT NULL, expires INTEGER NOT NULL);
 	 CREATE TABLE addresses (code TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES accounts(id), email TEXT NOT NULL, expires INTEGER NOT NULL);`,
+	// Who an account belongs to at an OpenID Connect provider. An account that started there has no password.
+	`CREATE TABLE identities (issuer TEXT NOT NULL, subject TEXT NOT NULL, account TEXT NOT NULL UNIQUE REFERENCES accounts(id), PRIMARY KEY (issuer, subject));`,
 }
 
 const (
@@ -86,7 +88,9 @@ type Account struct {
 	Admin    bool   `json:"admin"`
 	Email    string `json:"email,omitempty"` // confirmed
 	Disabled bool   `json:"disabled,omitempty"`
-	Room     int64  `json:"-"` // how large the journal may get, in bytes. 0 is no limit
+	Password bool   `json:"password"` // whether it can sign in with one
+	Linked   bool   `json:"linked"`   // whether it can sign in at the provider
+	Room     int64  `json:"-"`        // how large the journal may get, in bytes. 0 is no limit
 	Journal  string `json:"-"`
 }
 
@@ -150,10 +154,10 @@ const defaultRoom = 100 << 20
 
 var roomColumn = fmt.Sprintf(`COALESCE(room, CASE admin WHEN 1 THEN 0 ELSE %d END)`, defaultRoom)
 
-var accountColumns = `a.id, COALESCE(a.username,''), a.admin, COALESCE(a.email,''), a.disabled, ` + roomColumn + `, a.journal`
+var accountColumns = `a.id, COALESCE(a.username,''), a.admin, COALESCE(a.email,''), a.disabled, a.secret<>'', EXISTS(SELECT 1 FROM identities i WHERE i.account=a.id), ` + roomColumn + `, a.journal`
 
 func (a *Account) fields() []any {
-	return []any{&a.ID, &a.Username, &a.Admin, &a.Email, &a.Disabled, &a.Room, &a.Journal}
+	return []any{&a.ID, &a.Username, &a.Admin, &a.Email, &a.Disabled, &a.Password, &a.Linked, &a.Room, &a.Journal}
 }
 
 // Begin makes the first account, which owns the journal that is there. Devices that signed in before there were
@@ -210,7 +214,7 @@ func (a *Accounts) Claim(username string, l Login) (Account, error) {
 	kdf, _ := json.Marshal(l.KDF)
 	var acc Account
 	err := a.db.QueryRow(`UPDATE accounts AS a SET username=?, kdf=?, secret=? WHERE username IS NULL
-		RETURNING id, username, admin, COALESCE(email,''), disabled, `+roomColumn+`, journal`, username, string(kdf), hash(l.Secret)).Scan(acc.fields()...)
+		RETURNING id, username, admin, COALESCE(email,''), disabled, 1, 0, `+roomColumn+`, journal`, username, string(kdf), hash(l.Secret)).Scan(acc.fields()...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return acc, ErrTaken
 	}
@@ -227,13 +231,17 @@ type execer interface {
 }
 
 func (a *Accounts) add(to execer, username, email string, l Login) (Account, error) {
-	acc := Account{ID: randomID(8), Username: CleanUsername(username), Email: email, Room: defaultRoom, Journal: randomID(8)}
+	acc := Account{ID: randomID(8), Username: CleanUsername(username), Email: email, Password: true, Room: defaultRoom, Journal: randomID(8)}
 	if !usernameRe.MatchString(acc.Username) || !l.valid() {
 		return Account{}, ErrInvalid
 	}
 	kdf, _ := json.Marshal(l.KDF)
+	return a.insert(to, acc, string(kdf), hash(l.Secret))
+}
+
+func (a *Accounts) insert(to execer, acc Account, kdf, secret string) (Account, error) {
 	res, err := to.Exec(`INSERT INTO accounts(id,username,admin,journal,kdf,secret,created,email) VALUES(?,?,0,?,?,?,?,NULLIF(?,''))
-		ON CONFLICT(username) DO NOTHING`, acc.ID, acc.Username, acc.Journal, string(kdf), hash(l.Secret), a.now().UnixMilli(), email)
+		ON CONFLICT(username) DO NOTHING`, acc.ID, acc.Username, acc.Journal, kdf, secret, a.now().UnixMilli(), acc.Email)
 	if err != nil {
 		return Account{}, err
 	}
@@ -266,7 +274,7 @@ func (a *Accounts) Journals() (ids []string, err error) {
 func (a *Accounts) KDF(username string) (KDF, error) {
 	username = CleanUsername(username)
 	var raw string
-	err := a.db.QueryRow(`SELECT kdf FROM accounts WHERE username=?`, username).Scan(&raw)
+	err := a.db.QueryRow(`SELECT kdf FROM accounts WHERE username=? AND kdf<>''`, username).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		m := hmac.New(sha256.New, a.key)
 		m.Write([]byte(username))

@@ -9,7 +9,7 @@ import { Capture } from './capture'
 import { reviewTarget } from './core/capture'
 import { addMonths, isMonth, monthOf } from './core/dates'
 import { ItemSheet } from './item'
-import { EmailPage, ForgotPage, JoinPage, RegisterPage } from './join'
+import { EmailPage, ForgotPage, JoinPage, ProviderPage, RegisterPage } from './join'
 import { CollectionPage, CollectionsPage, DayPage, dayFrom, FuturePage, MigratePage, MonthPage } from './pages'
 import { PeoplePage } from './people'
 import { ReviewHome, ReviewPage } from './review'
@@ -241,6 +241,7 @@ const ALONE: Record<string, () => VNode> = {
   '/register': RegisterPage,
   '/join': JoinPage,
   '/email': EmailPage,
+  '/provider': ProviderPage,
 }
 
 export function App() {

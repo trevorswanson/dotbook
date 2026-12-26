@@ -39,7 +39,7 @@ test('change the password, and sign in again where that ended the sign-in', asyn
   await expect(again.getByLabel('Username')).toHaveValue(USER)
   await tablet.page.screenshot({ path: 'shots/phone-again.png' })
   await again.getByLabel('Password').fill('a second password')
-  await again.getByRole('button', { name: 'Sign in' }).click()
+  await again.getByRole('button', { name: 'Sign in', exact: true }).click()
   await synced(tablet.page)
   await laptop.page.goto('/')
   await expect(row(laptop.page, 'Written while signed out')).toBeVisible()
@@ -86,7 +86,7 @@ test("another account's sign-in can't take over the journal that is here", async
     e.value = 'robin'
   })
   await again.getByLabel('Password').fill(PASSWORD)
-  await again.getByRole('button', { name: 'Sign in' }).click()
+  await again.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('This browser has the journal of dana')
   await context.close()
 })

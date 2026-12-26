@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
 
     private fun follow(intent: Intent) {
         Reminders.reviewIn(intent)?.let { session.goTo = it }
+        intent.data?.let(session::cameBack)
     }
 
     override fun onStart() {

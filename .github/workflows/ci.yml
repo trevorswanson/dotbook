@@ -103,6 +103,8 @@ jobs:
 
   browser:
     runs-on: ubuntu-latest
+    env:
+      DOTBOOK_OIDC_ISSUER: http://host.docker.internal:9420 # a stand-in that the tests start
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -111,7 +113,9 @@ jobs:
       - run: docker build -t dotbook:ci .
       - name: Start the container
         run: |
-          docker run -d --name dotbook --read-only --cap-drop ALL -e DOTBOOK_PASSWORD='a long password' -v dotbook:/data -p 8420:8080 dotbook:ci
+          docker run -d --name dotbook --read-only --cap-drop ALL -e DOTBOOK_PASSWORD='a long password' -v dotbook:/data -p 8420:8080 \
+            --add-host host.docker.internal:host-gateway -e DOTBOOK_URL=http://localhost:8420 \
+            -e DOTBOOK_OIDC_ISSUER -e DOTBOOK_OIDC_CLIENT_ID=dotbook -e DOTBOOK_OIDC_CLIENT_SECRET=x -e DOTBOOK_OIDC_NAME=Homelab dotbook:ci
           timeout 30 sh -c 'until docker exec dotbook /dotbook healthcheck; do sleep 1; done'
       - run: npm ci && npx playwright install --with-deps chromium && npx playwright test
         working-directory: e2e

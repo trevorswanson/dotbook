@@ -96,9 +96,12 @@ fun Root(session: Session) =
                         .verticalScroll(rememberScrollState())
                         .padding(Space.l, 64.dp)
                 ) {
-                    SignIn(session)
+                    if (session.back == null) SignIn(session) else FromProvider(session)
                 }
-            else if (journal != null) Shell(session, journal)
+            else if (journal != null) {
+                Shell(session, journal)
+                if (session.back != null) Sheet(session::doneWithProvider) { FromProvider(session) }
+            }
         }
     }
 
