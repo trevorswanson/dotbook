@@ -112,8 +112,9 @@ class WidgetStyle(private val context: Context, private val look: Look) {
 
     /** Only their shape. The view gives them their color, so that it can follow the phone. */
     private fun dots(options: Bundle): Bitmap {
-        // Upright it is narrower and on its side lower, so this is enough for both. A screen is the most it can be.
-        fun size(key: String, most: Int) = options.getInt(key).let { if (it > 0) minOf(dp(it), most) else most }
+        // Upright it is narrower and on its side lower, so this is enough for both. Without a size it is the screen's.
+        val most = maxOf(metrics.widthPixels, metrics.heightPixels)
+        fun size(key: String, screen: Int) = options.getInt(key).let { if (it > 0) minOf(dp(it), most) else screen }
         val width = size(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, metrics.widthPixels)
         val height = size(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, metrics.heightPixels)
         val bitmap = createBitmap(width, height, Bitmap.Config.ALPHA_8)
