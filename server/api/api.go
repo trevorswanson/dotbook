@@ -3,6 +3,8 @@ package api
 
 import (
 	"context"
+	"crypto/pbkdf2"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
@@ -28,7 +30,8 @@ const (
 
 type Server struct {
 	store    *store.Store
-	password [32]byte
+	salt     []byte
+	password []byte // hashed, and only kept in memory
 	version  string
 	changed  func()
 	mux      *http.ServeMux
@@ -36,8 +39,10 @@ type Server struct {
 }
 
 func New(st *store.Store, password, version string, web fs.FS, changed func()) *Server {
-	s := &Server{store: st, password: sha256.Sum256([]byte(password)), version: version, changed: changed, mux: http.NewServeMux(),
+	s := &Server{store: st, salt: make([]byte, 16), version: version, changed: changed, mux: http.NewServeMux(),
 		limit: limiter{from: map[string]*tries{}}}
+	rand.Read(s.salt)
+	s.password = s.hash(password)
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.mux.HandleFunc("POST /api/login", s.login)
 	s.mux.HandleFunc("POST /api/logout", s.auth(s.logout))
@@ -81,6 +86,15 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 
 // ---- sign-in ----
 
+// hash is slow on purpose. It takes a few hundredths of a second.
+func (s *Server) hash(password string) []byte {
+	key, err := pbkdf2.Key(sha256.New, password, s.salt, 200_000, 32)
+	if err != nil {
+		panic(err) // only for a key length that can't be made
+	}
+	return key
+}
+
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Password string `json:"password"`
@@ -98,8 +112,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	from := client(r)
 	ok, wait := s.limit.try(from, time.Now(), func() bool {
-		sum := sha256.Sum256([]byte(in.Password))
-		return subtle.ConstantTimeCompare(sum[:], s.password[:]) == 1
+		return subtle.ConstantTimeCompare(s.hash(in.Password), s.password) == 1
 	})
 	if wait > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
