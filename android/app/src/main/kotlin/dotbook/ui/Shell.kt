@@ -180,6 +180,14 @@ fun Shell(session: Session, journal: Journal, start: Route = Route.Day(null)) {
             session.goTo = null
         }
     }
+    // From the home screen.
+    LaunchedEffect(session.goToItem) {
+        session.goToItem?.let {
+            nav.go(Route.Day(null))
+            opened = it.ifEmpty { null }
+            session.goToItem = null
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).onFocusChanged { writingOnPage = it.hasFocus }) {

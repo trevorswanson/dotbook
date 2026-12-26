@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- From design/tokens.json: page, sheet, ink, ink2, pen -->
+    <!-- From design/tokens.json: page, sheet, ink, ink2, red, pen. pen_ink is pen where it has to change in the dark. -->
     <color name="page">#F6F7F9</color>
     <color name="sheet">#FFFFFF</color>
+    <color name="ink">#1B2230</color>
     <color name="ink2">#566074</color>
+    <color name="red">#B3261E</color>
+    <color name="pen_ink">#2B4ACB</color>
     <color name="pen">#2B4ACB</color>
     <color name="icon_dot">#8FA1EA</color>
 
@@ -16,5 +19,59 @@
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:backgroundDimEnabled">true</item>
         <item name="android:windowIsFloating">false</item>
+    </style>
+
+    <!-- The Today widget. -->
+    <style name="Today" />
+    <style name="Today.Row">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:baselineAligned">false</item>
+        <item name="android:minHeight">40dp</item>
+        <item name="android:orientation">horizontal</item>
+    </style>
+    <style name="Today.Tick">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">40dp</item>
+    </style>
+    <style name="Today.Glyph">
+        <item name="android:layout_width">24dp</item>
+        <item name="android:layout_height">24dp</item>
+        <item name="android:layout_gravity">center</item>
+    </style>
+    <style name="Today.Words">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_gravity">center_vertical</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+    <style name="Today.Text">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:maxLines">3</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+    <style name="Today.Text.Quiet">
+        <item name="android:textColor">@color/ink2</item>
+    </style>
+    <style name="Today.Text.Small">
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/ink2</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+    <style name="Today.Text.Small.Late">
+        <item name="android:textColor">@color/red</item>
+    </style>
+    <style name="Today.Day" parent="Today.Text">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textSize">19sp</item>
+        <item name="android:textStyle">bold</item>
     </style>
 </resources>

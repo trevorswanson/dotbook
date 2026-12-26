@@ -127,6 +127,20 @@ const files = {
   'web/public/icon.svg': icon(pen, '#FFFFFF', '#8FA1EA'),
   'android/app/src/main/kotlin/dotbook/ui/Tokens.kt': kt,
 }
+// For the widget, which can't draw paths itself.
+const inks = { task: 'ink', event: 'ink', note: 'ink', done: 'ink2', star: 'red', idea: 'pen_ink' }
+for (const [k, ink] of Object.entries(inks)) {
+  const g = glyphs[k]
+  const paint = g.fill
+    ? `android:fillColor="@color/${ink}"`
+    : `android:strokeWidth="2" android:strokeColor="@color/${ink}" android:strokeLineCap="round" android:strokeLineJoin="round"`
+  files[`android/app/src/main/res/drawable/glyph_${k}.xml`] = `<?xml version="1.0" encoding="utf-8"?>
+<!-- ${note} -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path ${paint} android:pathData="${g.fill ?? g.stroke}" />
+</vector>
+`
+}
 let stale = 0
 for (const [name, body] of Object.entries(files)) {
   let old = ''

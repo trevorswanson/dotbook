@@ -181,7 +181,18 @@ class Journal(val store: Store, private val now: () -> Long = System::currentTim
      * A day: what was written there, and also what is dated that day but lives on another page. Today adds what is
      * overdue.
      */
-    fun dayPage(day: String, today: String): DayView {
+    fun dayPage(day: String, today: String) = dayPage(day, today) { it.isOpen }
+
+    /**
+     * Today without what has left the page, for the home screen. What was overdue and got finished today stays, because
+     * there is no Undo there: it can be pressed again.
+     */
+    fun homePage(today: String, dayOf: (Long) -> String): DayView {
+        val view = dayPage(today, today) { it.isOpen || (it.kind == Kind.task && it.done?.let(dayOf) == today) }
+        return view.copy(lines = liveOnly(view.lines))
+    }
+
+    private fun dayPage(day: String, today: String, late: (Item) -> Boolean): DayView {
         val log = "d/$day"
         val also =
             items()
@@ -189,7 +200,7 @@ class Journal(val store: Store, private val now: () -> Long = System::currentTim
                     i.date != null &&
                         !i.dropped &&
                         i.log != log &&
-                        (i.date == day || (day == today && i.date < today && i.isOpen && dayOfLog(i.log) == null))
+                        (i.date == day || (day == today && i.date < today && late(i) && dayOfLog(i.log) == null))
                 }
                 .sortedWith(byDate)
         return DayView(also, once(page(log), also.map { it.id }.toSet()))

@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
 
     private fun follow(intent: Intent) {
         Reminders.reviewIn(intent)?.let { session.goTo = it }
+        TodayWidget.itemIn(intent)?.let { session.goToItem = it }
         intent.data?.let(session::cameBack)
     }
 

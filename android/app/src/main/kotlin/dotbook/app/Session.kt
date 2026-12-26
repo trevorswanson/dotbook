@@ -129,6 +129,9 @@ class Session(
 
     /** A review that a reminder was tapped for, until the screens have opened it. */
     var goTo by mutableStateOf<String?>(null)
+
+    /** An entry that was pressed on the home screen, until the screens have opened it. Empty for only today's page. */
+    var goToItem by mutableStateOf<String?>(null)
     val address: String
         get() = prefs.getString(ADDRESS, "").orEmpty()
 
@@ -215,8 +218,22 @@ class Session(
         loaded
             ?: run {
                 val d = SqlDisk(context, file).also { disk = it }
-                Journal(Store(Clock(prefs.getString(DEVICE, "new")!!), d)).also { loaded = it }
+                Journal(Store(Clock(prefs.getString(DEVICE, "new")!!), d)).also {
+                    loaded = it
+                    it.store.subscribe { TodayWidget.refresh(context, this) }
+                }
             }
+
+    /** null when nobody is signed in. Runs in the background. */
+    fun journalNow(): Journal? = if (signedIn) journal ?: load() else null
+
+    /** From the home screen. Runs in the background. */
+    fun setDone(id: String, done: Boolean) {
+        val j = journalNow() ?: return
+        if (j.item(id)?.kind != Kind.task) return // deleted or changed since the widget was drawn
+        j.setDone(id, done)
+        SyncWork.soon(context, onlyIf = !visible)
+    }
 
     private fun use(j: Journal) {
         if (journal != null || !signedIn) return
@@ -240,7 +257,7 @@ class Session(
 
     // ---- sync ----
 
-    private var visible = false
+    @Volatile private var visible = false
 
     fun shown() {
         visible = true
@@ -266,6 +283,7 @@ class Session(
                     val now =
                         if (s == SyncState.offline && HomeNetwork.blocks(context, address)) SyncState.blocked else s
                     main.post { state = now }
+                    if (s == SyncState.locked) encryptedElsewhere()
                 }
                 .also { it.start() }
         if (account?.username.isNullOrEmpty()) thread { whoAmI() }
@@ -294,6 +312,7 @@ class Session(
         } catch (_: SignInNeeded) {
             true
         } catch (e: Refused) {
+            if (e.reason == "sealed") encryptedElsewhere()
             e.reason == "sealed" || e.reason == "not_sealed" // waits for the person
         } catch (_: Exception) {
             false
@@ -312,11 +331,21 @@ class Session(
     val hasKey
         get() = key != null
 
+    /** Whether the journal's words have to stay inside the app. */
+    val secret
+        get() = key != null || lost || account?.sealed == true
+
+    /** Another device encrypted the journal, and this phone hasn't heard yet. */
+    private fun encryptedElsewhere() {
+        if (account?.sealed != true) whoAmI()
+    }
+
     private fun keep(k: ByteArray?) {
         val closed = k?.let(box::close)
         prefs.edit(commit = true) { if (closed == null) remove(KEY) else putString(KEY, closed) }
         key = k
         lost = false
+        TodayWidget.refresh(context, this)
     }
 
     /** Encrypts for as long as this phone has a key, whatever the server says about the journal. */
@@ -365,6 +394,7 @@ class Session(
     fun dropKey() {
         keep(null)
         syncer?.nudge()
+        thread { whoAmI() } // or this phone would go on calling the journal encrypted
     }
 
     /**
@@ -456,7 +486,11 @@ class Session(
             putBoolean(SEALED, a.sealed)
             putLong(SHELVED, a.shelved)
         }
-        main.post { if (signedIn) account = a }
+        main.post {
+            if (!signedIn) return@post
+            account = a
+            TodayWidget.refresh(context, this)
+        }
     }
 
     /** Without a username, for a server from before accounts. */
@@ -584,6 +618,7 @@ class Session(
         Reminders.plan(context, Remind.off)
         Reminders.clear(context) { true }
         goTo = null
+        goToItem = null
         prefs.edit(commit = true) {
             remove(TOKEN)
             remove(DEVICE)
@@ -606,6 +641,7 @@ class Session(
         signedIn = false
         account = null
         syncedAt = 0
+        TodayWidget.refresh(context, this)
     }
 
     companion object {

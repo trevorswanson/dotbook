@@ -1,7 +1,7 @@
 # Dotbook design system
 
 One source for both apps: `tokens.json`. `node design/build.mjs` writes the CSS variables, the glyph shapes, the app
-icon and the Kotlin values from it. The build fails if someone edits a generated file by hand.
+icon, the widget's glyphs and the Kotlin values from it. The build fails if someone edits a generated file by hand.
 
 **The idea: ink on dot grid.** The page is quiet paper. Bullets are the only ornament, drawn with the same round pen
 everywhere. If something isn't a bullet, a word or a thing to press, it probably shouldn't be there.
