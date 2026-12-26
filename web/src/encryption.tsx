@@ -4,6 +4,7 @@ import { Alone, DeviceName, Form, Logo, NewPassword, newPassword, Password, prob
 import { cleanCode, newRecoveryCode } from './core/lock'
 import {
   account,
+  bringBack,
   changeJournalPassword,
   changeRecovery,
   checkPassword,
@@ -11,9 +12,11 @@ import {
   dropKey,
   encrypt,
   go,
+  hasKey,
   howToUnlock,
   recover,
   say,
+  startAgain,
   unlock,
 } from './state'
 import { Link, Sheet } from './ui'
@@ -99,20 +102,22 @@ const Hidden = () => (
   <input type="text" name="username" value={account.value?.username} autocomplete="username" hidden readOnly />
 )
 
-function TurnOn({ done }: { done: () => void }) {
+const NewKey = ({ done }: { done: () => void }) => <TurnOn done={done} again />
+
+function TurnOn({ done, again }: { done: () => void; again?: boolean }) {
   const [password, setPassword] = useState('')
   const [code] = useState(newRecoveryCode)
-  const own = account.value?.password === false
+  const own = account.value?.password === false && !again
   if (password)
     return (
       <WriteDown
         code={code}
-        action="Encrypt my journal"
+        action={again ? 'Replace the key' : 'Encrypt my journal'}
         busy="Encrypting"
         done={async () => {
           await encrypt(password, code)
           done()
-          say('Your journal is encrypted')
+          say(again ? 'Your journal has a new key' : 'Your journal is encrypted')
         }}
       />
     )
@@ -123,25 +128,12 @@ function TurnOn({ done }: { done: () => void }) {
       send={async (v) => {
         const p = own ? newPassword(v) : v('current')
         const weak = tooWeak(p)
-        if (!own) await checkPassword(p)
+        if (!own) await checkPassword(p, again)
         if (weak) throw new Say(own ? weak : `${weak} Change it in Settings first.`)
         setPassword(p)
       }}
     >
-      <h2>Encrypt your journal</h2>
-      <p>
-        Your devices then encrypt everything before they send it, and the server can't read it. It still sees how many
-        entries there are and when they change.
-      </p>
-      <p>
-        <strong>Nobody can get it back for you.</strong> If you lose your password, your recovery code and every device
-        that is unlocked, the journal is gone for good.
-      </p>
-      <ul class="points">
-        <li>Your other devices ask for your password once. Update their app first.</li>
-        <li>The server deletes its readable copies. It can't delete backups that you made elsewhere.</li>
-        {account.value?.admin && <li>The Markdown files for Obsidian are removed, and not written any more.</li>}
-      </ul>
+      {again ? <AboutNewKey /> : <AboutEncryption />}
       <Hidden />
       {own ? (
         <>
@@ -149,11 +141,44 @@ function TurnOn({ done }: { done: () => void }) {
           <NewPassword least={LEAST} />
         </>
       ) : (
-        <Password name="current" label="Your password" />
+        <Password name="current" label={account.value?.password === false ? OPENS : 'Your password'} />
       )}
     </Form>
   )
 }
+
+const OPENS = 'The password that opens your journal'
+
+const AboutNewKey = () => (
+  <>
+    <h2>Replace the key</h2>
+    <p>
+      Do this if someone has a device of yours that was unlocked. Sign it out under Devices first. It keeps what it has,
+      but can't read anything new.
+    </p>
+    <p>It also helps if you chose a new password and forgot the one from before, which still opens your journal.</p>
+    <p>You get a new recovery code, and your other devices ask for your password again.</p>
+  </>
+)
+
+const AboutEncryption = () => (
+  <>
+    <h2>Encrypt your journal</h2>
+    <p>
+      Your devices then encrypt everything before they send it, and the server can't read it. It still sees how many
+      entries there are and when they change.
+    </p>
+    <p>
+      <strong>Nobody can get it back for you.</strong> If you lose your password, your recovery code and every device
+      that is unlocked, the journal is gone for good.
+    </p>
+    <ul class="points">
+      <li>Your other devices ask for your password once. Update their app first.</li>
+      <li>The server deletes its readable copies. It can't delete backups that you made elsewhere.</li>
+      {account.value?.admin && <li>The Markdown files for Obsidian are removed, and not written any more.</li>}
+    </ul>
+  </>
+)
 
 const TurnOff = ({ done }: { done: () => void }) => (
   <Form
@@ -224,8 +249,79 @@ const NewJournalPassword = ({ done }: { done: () => void }) => (
   </Form>
 )
 
-const SHEETS = { on: TurnOn, off: TurnOff, code: NewCode, password: NewJournalPassword }
-const TITLES = { on: 'Encrypt', off: 'Turn off encryption', code: 'Recovery code', password: 'Journal password' }
+const dayOf = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
+
+/** For someone who found the code after all. */
+const BringBack = ({ done }: { done: () => void }) => (
+  <Form
+    action="Open it"
+    busy="Opening"
+    wrong={
+      account.value?.password === false
+        ? 'That code is not right.'
+        : 'That code is not right, or the password is not the one you sign in with.'
+    }
+    send={async (v) => {
+      const own = account.value?.password === false
+      const p = own ? newPassword(v) : v('current')
+      if (tooWeak(p)) throw new Say(own ? tooWeak(p) : `${tooWeak(p)} Change it in Settings first.`)
+      await bringBack(v('code'), p)
+      done()
+      say('Your encrypted journal is back')
+    }}
+  >
+    <h2>Open your old journal</h2>
+    <p>What you wrote since is added to it, and it is encrypted again.</p>
+    <Hidden />
+    <Code />
+    {account.value?.password === false ? (
+      <NewPassword least={LEAST} />
+    ) : (
+      <Password name="current" label="Your password" />
+    )}
+  </Form>
+)
+
+/** The last way out of a locked journal. */
+const StartAgain = ({ done, back }: { done?: () => void; back: () => void }) => (
+  <Form
+    action="Start an empty journal"
+    busy="Starting"
+    send={async (v) => {
+      await startAgain(account.value?.password === false ? '' : v('current'))
+      done?.()
+    }}
+    after={
+      <button type="button" class="wide" onClick={back}>
+        Back
+      </button>
+    }
+  >
+    {!done && <Logo />}
+    <h2>Start again?</h2>
+    <p>
+      Look for a device where your journal is still open first. There you can go to Settings, Encryption, Replace the
+      key, and lose nothing.
+    </p>
+    <p>
+      Otherwise nobody can open your journal. You can go on with an empty one, which isn't encrypted until you turn that
+      on. What is stored in this browser goes into it. The old one is kept for 30 days, in case your recovery code turns
+      up.
+    </p>
+    <Hidden />
+    {account.value?.password !== false && <Password name="current" label="The password you sign in with" />}
+  </Form>
+)
+
+const SHEETS = { key: NewKey, back: BringBack, on: TurnOn, off: TurnOff, code: NewCode, password: NewJournalPassword }
+const TITLES = {
+  key: 'Replace the key',
+  back: 'Old journal',
+  on: 'Encrypt',
+  off: 'Turn off encryption',
+  code: 'Recovery code',
+  password: 'Journal password',
+}
 
 /** The part of the settings about it. */
 export function EncryptionLines() {
@@ -259,6 +355,22 @@ export function EncryptionLines() {
           </button>
         </div>
       )}
+      {me.shelved && (
+        <div class="line">
+          <p>Your old encrypted journal is kept until {dayOf(me.shelved)}, in case your recovery code turns up.</p>
+          <button type="button" onClick={() => setOpen('back')}>
+            Open it
+          </button>
+        </div>
+      )}
+      {me.sealed && hasKey.value && (
+        <div class="line">
+          <p>If you lost a device or forgot an old password, replace the key.</p>
+          <button type="button" onClick={() => setOpen('key')}>
+            Replace key
+          </button>
+        </div>
+      )}
       {me.sealed && (
         <div class="line">
           <p>If someone may have seen your recovery code, or you lost it, make a new one.</p>
@@ -281,12 +393,14 @@ export function Unlock({ done }: { done?: () => void }) {
   const [how, setHow] = useState<{ own: boolean; password: boolean } | null>(null)
   const [problem, setProblem] = useState('')
   const [byCode, setByCode] = useState(false)
+  const [lost, setLost] = useState(false)
   useEffect(() => {
     howToUnlock().then(setHow, (e) => setProblem(problemOf(e, '')))
   }, [])
   if (!able()) return <Alone problem={NOT_HERE} />
   if (!how)
     return done ? <p class={problem ? 'late' : 'quiet'}>{problem || 'One moment'}</p> : <Alone problem={problem} />
+  if (lost) return <StartAgain done={done} back={() => setLost(false)} />
   // After a reset, the journal still has the password from before. An account without one gets a new one with the code.
   const reset = how.own && how.password
   const fresh = byCode && !how.password
@@ -303,9 +417,14 @@ export function Unlock({ done }: { done?: () => void }) {
         done?.()
       }}
       after={
-        <button type="button" class="wide" onClick={() => setByCode(!byCode)}>
-          {byCode ? 'Use the password instead' : 'Use your recovery code instead'}
-        </button>
+        <>
+          <button type="button" class="wide" onClick={() => setByCode(!byCode)}>
+            {byCode ? 'Use the password instead' : 'Use your recovery code instead'}
+          </button>
+          <button type="button" class="wide" onClick={() => setLost(true)}>
+            I have neither
+          </button>
+        </>
       }
     >
       {!done && <Logo />}

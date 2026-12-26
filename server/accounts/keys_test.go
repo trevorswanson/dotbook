@@ -96,3 +96,50 @@ func TestFreeze(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestShelf(t *testing.T) {
+	dir := before(t)
+	a, j := open(t, dir)
+	acc, d, _ := a.ByToken("phone-token")
+	id := must[string](t)(a.StartMove(acc.ID))
+	use := func(id string) {
+		t.Helper()
+		_, done, err := j.Use(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done()
+	}
+	use(id)
+	if err := a.FinishMove(acc.ID, id, d.ID, someKeys()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Shelve(acc.ID); err != nil {
+		t.Fatal(err)
+	}
+	acc, d, _ = a.ByToken("phone-token")
+	if acc.Sealed || acc.Shelved == 0 || acc.Journal == id || d.Open {
+		t.Fatal(acc, d)
+	}
+	use(acc.Journal)
+	there := func(id string) bool {
+		_, err := os.Stat(filepath.Join(dir, "journals", id))
+		return err == nil
+	}
+	sweep := func(days int) {
+		t.Helper()
+		a.now = func() time.Time { return start.AddDate(0, 0, days) }
+		if err := a.Sweep(j); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if sweep(29); !there(id) || !there(acc.Journal) {
+		t.Fatal("a journal is gone too early")
+	}
+	if sweep(31); there(id) || !there(acc.Journal) {
+		t.Fatal("the wrong journal is there after a month")
+	}
+	if acc, _, _ = a.ByToken("phone-token"); acc.Shelved != 0 {
+		t.Fatal(acc)
+	}
+}

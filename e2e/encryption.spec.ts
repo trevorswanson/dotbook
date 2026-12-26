@@ -155,3 +155,96 @@ test('encrypt a journal, open it elsewhere, lose the password, and turn it off',
   await expect(admin.page.getByText('was deleted')).toBeVisible()
   await admin.context.close()
 })
+
+test('replace the key, and go on without a journal that nothing opens', async ({ browser }) => {
+  test.setTimeout(90_000)
+  const admin = await open(browser, desktop, 'Laptop')
+  const link = async (press: () => Promise<void>) => {
+    await admin.page.goto('/people')
+    await press()
+    await admin.page.getByRole('button', { name: 'Make a link' }).click()
+    return admin.page.getByLabel('Link').inputValue()
+  }
+  const invite = await link(() => admin.page.getByRole('button', { name: 'Invite', exact: true }).click())
+  const { page: mine } = await open(browser, phone, '', false)
+  await mine.goto(invite)
+  await mine.getByLabel('Username').fill('casey')
+  await fresh(mine, FIRST)
+  await mine.getByRole('button', { name: 'Create the account' }).click()
+  await log(mine, 'Before the loss', 'Note')
+  await synced(mine)
+  /** Goes through the sheet that starts with a password and ends with a code. */
+  const withCode = async (page: Page, open: string, label: string, password: string, last: string) => {
+    await page.goto('/settings')
+    await page.getByRole('button', { name: open }).click()
+    await page.getByLabel(label).fill(password)
+    if (open !== 'Encrypt') await look(page, 'phone-replace-key')
+    await page.getByRole('button', { name: 'Continue' }).click()
+    const code = (await page.locator('pre.code').textContent()) ?? ''
+    await page.getByRole('button', { name: 'I have saved it' }).click()
+    await page.getByLabel('The last 8').fill(code.slice(-9))
+    await page.getByRole('button', { name: last }).click()
+    return code
+  }
+  await withCode(mine, 'Encrypt', 'Your password', FIRST, 'Encrypt my journal')
+  await synced(mine)
+  const other = await signIn(browser, desktop, FIRST)
+  await expect(row(other, 'Before the loss')).toBeVisible()
+
+  // The password is reset, and the one from before is forgotten. This browser still has the journal open.
+  const reset = await link(() => admin.page.getByRole('button', { name: 'Manage casey' }).click())
+  await mine.goto(reset)
+  await fresh(mine, SECOND)
+  await mine.getByRole('button', { name: 'Save the password' }).click()
+  await synced(mine)
+  const code = await withCode(mine, 'Replace key', 'Your password', SECOND, 'Replace the key')
+  await expect(mine.getByText('Your journal has a new key')).toBeVisible()
+  await log(await mine.goto('/').then(() => mine), 'With the new key', 'Note')
+  await synced(mine)
+
+  // Another browser has only the old key, which opens nothing any more. The new password does.
+  await other.reload()
+  await other.getByRole('button', { name: 'Sign in again', exact: true }).click()
+  await other.getByRole('dialog').getByLabel('Password').fill(SECOND)
+  await other.getByRole('dialog').getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(row(other, 'With the new key')).toBeVisible()
+
+  // A browser with nothing that opens the journal starts an empty one.
+  const second = await link(() => admin.page.getByRole('button', { name: 'Manage casey' }).click())
+  const { page: lost } = await open(browser, phone, '', false)
+  await lost.goto(second)
+  await fresh(lost, THIRD)
+  await lost.getByRole('button', { name: 'Save the password' }).click()
+  await lost.getByRole('button', { name: 'I have neither' }).click()
+  await look(lost, 'phone-start-again')
+  await lost.getByLabel('The password you sign in with').fill(THIRD)
+  await lost.getByRole('button', { name: 'Start an empty journal' }).click()
+  await synced(lost)
+  await expect(row(lost, 'Before the loss')).toHaveCount(0)
+  await log(lost, 'In the empty journal', 'Note')
+  await synced(lost)
+
+  // The code turns up, and both journals become one.
+  await lost.goto('/settings')
+  await expect(lost.getByText('Your old encrypted journal is kept until')).toBeVisible()
+  await lost.getByRole('button', { name: 'Open it' }).click()
+  await look(lost, 'phone-bring-back')
+  await lost.getByLabel('Recovery code').fill(code)
+  await lost.getByLabel('Your password').fill(THIRD)
+  await lost.getByRole('dialog').getByRole('button', { name: 'Open it' }).click()
+  await expect(lost.getByText('Your encrypted journal is back')).toBeVisible()
+  await lost.goto('/')
+  for (const text of ['Before the loss', 'With the new key', 'In the empty journal'])
+    await expect(row(lost, text)).toBeVisible()
+  await synced(lost)
+  const check = await signIn(browser, desktop, THIRD)
+  await expect(row(check, 'In the empty journal')).toBeVisible()
+  await expect(row(check, 'Before the loss')).toBeVisible()
+
+  await admin.page.goto('/people')
+  await admin.page.getByRole('button', { name: 'Manage casey' }).click()
+  await admin.page.getByRole('button', { name: 'Delete' }).click()
+  await admin.page.getByRole('button', { name: 'Delete' }).click()
+  await expect(admin.page.getByText('was deleted')).toBeVisible()
+  await admin.context.close()
+})

@@ -44,6 +44,9 @@ var migrations = []string{
 	 CREATE TABLE moves (account TEXT PRIMARY KEY REFERENCES accounts(id), journal TEXT NOT NULL UNIQUE, started INTEGER NOT NULL);
 	 CREATE TABLE leftovers (journal TEXT PRIMARY KEY);
 	 ALTER TABLE devices ADD COLUMN open INTEGER NOT NULL DEFAULT 0;`,
+	// Encrypted journals that nobody could open, with their keys.
+	`CREATE TABLE shelf (account TEXT PRIMARY KEY REFERENCES accounts(id), journal TEXT NOT NULL UNIQUE, until INTEGER NOT NULL,
+	   recovery TEXT NOT NULL, recovery_lock TEXT NOT NULL, proof TEXT NOT NULL);`,
 }
 
 const (
@@ -94,10 +97,11 @@ type Account struct {
 	Admin    bool   `json:"admin"`
 	Email    string `json:"email,omitempty"` // confirmed
 	Disabled bool   `json:"disabled,omitempty"`
-	Password bool   `json:"password"` // whether it can sign in with one
-	Linked   bool   `json:"linked"`   // whether it can sign in at the provider
-	Sealed   bool   `json:"sealed"`   // whether the journal is encrypted
-	Room     int64  `json:"-"`        // how large the journal may get, in bytes. 0 is no limit
+	Password bool   `json:"password"`          // whether it can sign in with one
+	Linked   bool   `json:"linked"`            // whether it can sign in at the provider
+	Sealed   bool   `json:"sealed"`            // whether the journal is encrypted
+	Shelved  int64  `json:"shelved,omitempty"` // when the encrypted journal that this account couldn't open is deleted
+	Room     int64  `json:"-"`                 // how large the journal may get, in bytes. 0 is no limit
 	Journal  string `json:"-"`
 }
 
@@ -161,10 +165,10 @@ const defaultRoom = 100 << 20
 
 var roomColumn = fmt.Sprintf(`COALESCE(room, CASE admin WHEN 1 THEN 0 ELSE %d END)`, defaultRoom)
 
-var accountColumns = `a.id, COALESCE(a.username,''), a.admin, COALESCE(a.email,''), a.disabled, a.secret<>'', EXISTS(SELECT 1 FROM identities i WHERE i.account=a.id), EXISTS(SELECT 1 FROM keys k WHERE k.account=a.id), ` + roomColumn + `, a.journal`
+var accountColumns = `a.id, COALESCE(a.username,''), a.admin, COALESCE(a.email,''), a.disabled, a.secret<>'', EXISTS(SELECT 1 FROM identities i WHERE i.account=a.id), EXISTS(SELECT 1 FROM keys k WHERE k.account=a.id), COALESCE((SELECT until FROM shelf s WHERE s.account=a.id),0), ` + roomColumn + `, a.journal`
 
 func (a *Account) fields() []any {
-	return []any{&a.ID, &a.Username, &a.Admin, &a.Email, &a.Disabled, &a.Password, &a.Linked, &a.Sealed, &a.Room, &a.Journal}
+	return []any{&a.ID, &a.Username, &a.Admin, &a.Email, &a.Disabled, &a.Password, &a.Linked, &a.Sealed, &a.Shelved, &a.Room, &a.Journal}
 }
 
 // Begin makes the first account, which owns the journal that is there. Devices that signed in before there were
@@ -221,7 +225,7 @@ func (a *Accounts) Claim(username string, l Login) (Account, error) {
 	kdf, _ := json.Marshal(l.KDF)
 	var acc Account
 	err := a.db.QueryRow(`UPDATE accounts AS a SET username=?, kdf=?, secret=? WHERE username IS NULL
-		RETURNING id, username, admin, COALESCE(email,''), disabled, 1, 0, 0, `+roomColumn+`, journal`, username, string(kdf), hash(l.Secret)).Scan(acc.fields()...)
+		RETURNING id, username, admin, COALESCE(email,''), disabled, 1, 0, 0, 0, `+roomColumn+`, journal`, username, string(kdf), hash(l.Secret)).Scan(acc.fields()...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return acc, ErrTaken
 	}

@@ -58,9 +58,9 @@ func (a *Accounts) JournalKDF(account string) (k KDF, own bool, err error) {
 	return k, own, json.Unmarshal([]byte(raw), &k)
 }
 
-func (a *Accounts) keyColumn(want, column, account, secret string) (string, bool) {
+func (a *Accounts) keyColumn(table, want, column, account, secret string) (string, bool) {
 	var right, value string
-	err := a.db.QueryRow(`SELECT `+want+`, `+column+` FROM keys WHERE account=?`, account).Scan(&right, &value)
+	err := a.db.QueryRow(`SELECT `+want+`, `+column+` FROM `+table+` WHERE account=?`, account).Scan(&right, &value)
 	ok := subtle.ConstantTimeCompare([]byte(hash(secret)), []byte(right)) == 1 && err == nil
 	if !ok {
 		return "", false
@@ -70,16 +70,16 @@ func (a *Accounts) keyColumn(want, column, account, secret string) (string, bool
 
 // OpenWithPassword returns the copy that the journal's password opens, if secret was made from that password.
 func (a *Accounts) OpenWithPassword(account, secret string) (lock string, ok bool) {
-	return a.keyColumn("secret", "lock", account, secret)
+	return a.keyColumn("keys", "secret", "lock", account, secret)
 }
 
 func (a *Accounts) OpenWithRecovery(account, secret string) (lock string, ok bool) {
-	return a.keyColumn("recovery", "recovery_lock", account, secret)
+	return a.keyColumn("keys", "recovery", "recovery_lock", account, secret)
 }
 
 // Prove lets a device have the encrypted journal, once it has shown that it has the key.
 func (a *Accounts) Prove(account, device, proof string) bool {
-	if _, ok := a.keyColumn("proof", "proof", account, proof); !ok {
+	if _, ok := a.keyColumn("keys", "proof", "proof", account, proof); !ok {
 		return false
 	}
 	_, err := a.db.Exec(`UPDATE devices SET open=1 WHERE id=? AND account=?`, device, account)
@@ -201,6 +201,89 @@ func (a *Accounts) FinishMove(account, journal, device string, keys *Keys) error
 	return tx.Commit()
 }
 
+// ---- when nothing opens the journal any more ----
+
+// shelfLasts is how long an encrypted journal is kept after its owner went on without it, in case the code turns up.
+const shelfLasts = 30 * 24 * time.Hour
+
+// ErrShelved means that there is a journal on the shelf already. A second one would push it out, and whoever is in
+// someone's account could delete a journal that way.
+var ErrShelved = errors.New("shelved")
+
+// Shelve sets an encrypted journal aside, and gives the account a new one without encryption.
+func (a *Accounts) Shelve(account string) error {
+	tx, err := a.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var n int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM shelf WHERE account=?`, account).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return ErrShelved
+	}
+	res, err := tx.Exec(`INSERT INTO shelf SELECT a.id, a.journal, ?, k.recovery, k.recovery_lock, k.proof
+		FROM accounts a JOIN keys k ON k.account=a.id WHERE a.id=?`, a.now().Add(shelfLasts).UnixMilli(), account)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNone
+	}
+	if _, err := tx.Exec(`UPDATE accounts SET journal=? WHERE id=?`, randomID(8), account); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM keys WHERE account=?`, account); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE devices SET open=0 WHERE account=?`, account); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// OpenShelved returns the copy of the key that the recovery code of the journal on the shelf opens.
+func (a *Accounts) OpenShelved(account, secret string) (lock string, ok bool) {
+	return a.keyColumn("shelf", "recovery", "recovery_lock", account, secret)
+}
+
+// Unshelve gives the account its encrypted journal back, locked with a password that it knows. The one that it had since
+// is left for Sweep, because the device has a copy of what is in it and adds that to the old one. The caller has checked
+// the recovery code.
+func (a *Accounts) Unshelve(account, device, proof string, l Lock) error {
+	if !l.valid() {
+		return ErrInvalid
+	}
+	if _, ok := a.keyColumn("shelf", "proof", "proof", account, proof); !ok {
+		return ErrInvalid
+	}
+	tx, err := a.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	kdf, _ := json.Marshal(l.KDF)
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO leftovers SELECT journal FROM accounts WHERE id=?`, []any{account}},
+		{`DELETE FROM keys WHERE account=?`, []any{account}},
+		{`INSERT INTO keys(account,kdf,secret,lock,recovery,recovery_lock,proof)
+			SELECT account,?,?,?,recovery,recovery_lock,proof FROM shelf WHERE account=?`, []any{string(kdf), hash(l.Secret), l.Lock, account}},
+		{`UPDATE accounts SET journal=(SELECT journal FROM shelf WHERE account=accounts.id) WHERE id=?`, []any{account}},
+		{`DELETE FROM shelf WHERE account=?`, []any{account}},
+		{`UPDATE devices SET open=(id=?) WHERE account=?`, []any{device, account}},
+	} {
+		if _, err := tx.Exec(q.sql, q.args...); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // Sweep deletes the journals that were replaced, and new ones that nobody finished, with every copy of them. What can't
 // be deleted now is tried again the next time.
 func (a *Accounts) Sweep(journals *Journals) error {
@@ -214,6 +297,13 @@ func (a *Accounts) Sweep(journals *Journals) error {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM moves WHERE started<?`, old); err != nil {
+		return err
+	}
+	now := a.now().UnixMilli()
+	if _, err := tx.Exec(`INSERT INTO leftovers SELECT journal FROM shelf WHERE until<?`, now); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM shelf WHERE until<?`, now); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
