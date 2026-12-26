@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark of ic_tile, in white on a disc. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="56dp" android:height="56dp" android:viewportWidth="56" android:viewportHeight="56">
+    <path android:fillColor="@color/pen" android:pathData="M0,28a28,28 0 1,0 56,0a28,28 0 1,0 -56,0z" />
+    <group android:translateX="11.5" android:translateY="11.2" android:scaleX="1.4" android:scaleY="1.4">
+        <path android:fillColor="#FFFFFF" android:pathData="M4.5,7m-2.2,0a2.2,2.2 0,1 0,4.4 0a2.2,2.2 0,1 0,-4.4 0" />
+        <path android:pathData="M10,7h11M10,17h11M2.5,17h4" android:strokeWidth="2" android:strokeColor="#FFFFFF" android:strokeLineCap="round" />
+    </group>
+</vector>

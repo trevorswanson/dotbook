@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.service.quicksettings.TileService
+import android.util.SizeF
 import android.widget.RemoteViews
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -100,10 +101,37 @@ class LogTile : TileService() {
     }
 }
 
+/** Only the icon in one cell, and the label beside it when there is room. */
 class LogWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val views = RemoteViews(context.packageName, R.layout.widget)
-        views.setOnClickPendingIntent(R.id.widget, CaptureActivity.pending(context))
-        manager.updateAppWidget(ids, views)
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = ids.forEach {
+        manager.updateAppWidget(it, views(context, manager.getAppWidgetOptions(it)))
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
+        if (Build.VERSION.SDK_INT < 31) manager.updateAppWidget(id, views(context, options)) // later ones pick by size
+    }
+
+    companion object {
+        /** The least width, in dp, for "Log" and for "Log a bullet". */
+        private const val SHORT = 110
+        private const val FULL = 176
+
+        fun views(context: Context, options: Bundle): RemoteViews {
+            if (Build.VERSION.SDK_INT >= 31)
+                return RemoteViews(listOf(40, SHORT, FULL).associate { SizeF(it.toFloat(), 40f) to at(context, it) })
+            // A launcher that doesn't say how wide it is gets the whole label.
+            fun wide(key: String) = at(context, options.getInt(key).takeIf { it > 0 } ?: FULL)
+            return RemoteViews(
+                wide(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH), // on its side
+                wide(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), // upright
+            )
+        }
+
+        private fun at(context: Context, width: Int): RemoteViews {
+            val views = RemoteViews(context.packageName, if (width < SHORT) R.layout.widget_icon else R.layout.widget)
+            if (width in SHORT until FULL) views.setTextViewText(R.id.label, context.getString(R.string.log_short))
+            views.setOnClickPendingIntent(R.id.widget, CaptureActivity.pending(context))
+            return views
+        }
     }
 }

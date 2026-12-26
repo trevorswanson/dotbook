@@ -1,25 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- A cell is often much taller than a line, so the bar has a height of its own. Android centers it in the cell. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
+    android:layout_height="56dp"
     android:background="@drawable/widget_back"
+    android:contentDescription="@string/log"
     android:gravity="center_vertical"
-    android:minHeight="48dp"
     android:orientation="horizontal"
-    android:paddingStart="16dp"
+    android:paddingStart="4dp"
     android:paddingEnd="16dp">
 
     <ImageView
-        android:layout_width="24dp"
-        android:layout_height="24dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:importantForAccessibility="no"
-        android:src="@drawable/ic_tile" />
+        android:src="@drawable/widget_icon" />
 
     <TextView
+        android:id="@+id/label"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
+        android:layout_marginStart="12dp"
+        android:ellipsize="end"
+        android:importantForAccessibility="no"
+        android:maxLines="1"
         android:text="@string/log"
         android:textColor="@color/ink2"
         android:textSize="16sp" />
