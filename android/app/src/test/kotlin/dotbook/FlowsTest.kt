@@ -45,12 +45,14 @@ class FlowsTest {
     }
     private val isTab = SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Tab)
     private fun press(text: String) {
-        val node = rule.onNode(hasText(text) and hasClickAction() and !isTab)
-        if (node.fetchSemanticsNode().let { n -> generateSequence(n.parent) { it.parent }.any { androidx.compose.ui.semantics.SemanticsActions.ScrollBy in it.config } }) node.performScrollTo()
-        node.performClick()
+        reach(rule.onNode(hasText(text) and hasClickAction() and !isTab)).performClick()
         rule.waitForIdle()
     }
-    private fun icon(label: String) = rule.onNodeWithContentDescription(label).performScrollTo().performClick()
+    /** Scrolls to it, unless it is on a part of the screen that doesn't scroll. */
+    private fun reach(node: SemanticsNodeInteraction) = node.also {
+        if (node.fetchSemanticsNode().let { n -> generateSequence(n.parent) { it.parent }.any { androidx.compose.ui.semantics.SemanticsActions.ScrollBy in it.config } }) node.performScrollTo()
+    }
+    private fun icon(label: String) = reach(rule.onNodeWithContentDescription(label)).performClick()
     private fun tab(name: String) = rule.onNode(hasText(name) and isTab).performClick()
     private fun shown(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().size
     private fun pickDay(long: String) {

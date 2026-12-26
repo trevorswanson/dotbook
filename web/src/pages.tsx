@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Capture, pageName } from './capture'
 import { addDays, addMonths, dateLine, dayLabel, daysIn, isDay, longDay, monthName, monthOf, weekday, weekdayName, weekStart, type Day, type Month } from './core/dates'
 import type { Habit, Item } from './core/journal'
 import { plainLine, Row, Rows, whenLabel } from './item'
 import { Picker, ZoomTitle } from './picker'
 import { Sorter } from './sorter'
-import { go, journal, opened, say, today } from './state'
+import { go, journal, opened, returned, say, today } from './state'
+import { useSwipe } from './swipe'
 import { Choice, Glyph, Link, Sheet } from './ui'
 
 /** The way to the page before and the one after, and between them the way to all of them. */
@@ -43,9 +44,10 @@ export function DayPage({ day }: { day: Day }) {
   const path = (d: Day) => (d === now ? '/' : '/day/' + d)
   const [far, setFar] = useState(false)
   useEffect(() => setFar(false), [day])
+  const swipe = useSwipe((by) => go(path(addDays(day, by))))
   return (
     <div class="spread">
-      <section class="page">
+      <section class="page turns" {...swipe}>
         <header>
           <ZoomTitle title={weekdayName(day)} name={longDay(day)} onZoom={() => setFar(true)} />
           <Turn back={path(addDays(day, -1))} next={path(addDays(day, 1))} label="day" all="Calendar" onAll={() => setFar(true)} />
@@ -86,7 +88,13 @@ function HabitsToday({ day }: { day: Day }) {
 }
 
 export function MonthPage({ month }: { month: Month }) {
-  return <div class="spread month"><MonthBody month={month} /></div>
+  const ref = useRef<HTMLDivElement>(null)
+  // This month opens with today a third of the way down.
+  useLayoutEffect(() => {
+    const now = ref.current!.querySelector('.calendar .now')
+    if (now && !returned) scrollTo(0, scrollY + now.getBoundingClientRect().top - innerHeight / 3)
+  }, [month])
+  return <div class="spread month" ref={ref}><MonthBody month={month} /></div>
 }
 
 function MonthBody({ month, compact }: { month: Month; compact?: boolean }) {
@@ -137,11 +145,16 @@ function HabitGrid({ month }: { month: Month }) {
   const now = today.value
   const days = daysIn(month)
   const habits = journal.habits()
+  const wrap = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => { // opens at today too, with the last days before it
+    const day = wrap.current?.querySelector<HTMLElement>('.now')
+    if (day) wrap.current!.scrollLeft = day.offsetLeft - wrap.current!.clientWidth * 0.7
+  }, [month])
   return (
     <>
       <h2>Habits</h2>
       {habits.length > 0 && (
-        <div class="grid-wrap" tabIndex={0} role="region" aria-label="Habit grid">
+        <div ref={wrap} class="grid-wrap" tabIndex={0} role="region" aria-label="Habit grid">
           <table class="grid">
             <thead><tr><th /><>{days.map((d) => <th key={d} scope="col" class={d === now ? 'now' : ''}>{+d.slice(8)}</th>)}</></tr></thead>
             <tbody>

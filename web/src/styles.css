@@ -70,7 +70,8 @@ nav {
 .sync:is(.offline, .signin, .refused) i { display: block; }
 .sync:is(.signin, .refused) i { border-color: var(--red); background: var(--red); }
 .trouble { width: 100%; border: 0; border-radius: 0; background: none; color: var(--red); font: var(--type-small); }
-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-x: clip; }
+.turns { touch-action: pan-y pinch-zoom; } /* sideways is for src/swipe.ts */
 .page { width: 100%; max-width: var(--size-column); margin: 0 auto; padding: var(--space-s) var(--space-l) var(--space-l); display: flex; flex-direction: column; min-width: 0; }
 .facing { display: none; }
 /* The title and its buttons on one line. What says more about the page, like the date, has the whole line under it. */
@@ -296,6 +297,26 @@ kbd { display: none; font: var(--type-small); color: var(--ink2); margin-left: a
   .on-right { margin-left: 50%; border-left: 1px solid var(--line); }
   .on-left .foot-box, .on-right .foot-box { max-width: none; padding-left: calc(var(--space-xxl) - var(--space-s)); padding-right: calc(var(--space-xxl) - var(--space-s)); }
 }
-@media (max-width: 1099px) {
-  .month .page + .page { padding-top: 0; }
+/* The month opens at today, so its title and the settings stay in view. */
+.month header { position: sticky; z-index: 1; top: 0; margin: 0 calc(-1 * var(--space-l)); padding-left: var(--space-l); padding-top: var(--space-m); padding-bottom: var(--space-m); background: var(--page); }
+html:has(.month) { scroll-padding-top: 96px; }
+@media (max-width: 719px) {
+  .month header { padding-right: calc(40px + var(--space-l)); }
+  .shell:has(.month) .corner { position: sticky; top: 0; z-index: 2; }
+}
+@media (max-width: 1099px) { /* an empty day can be swiped anywhere too */
+  .spread:has(.turns) { flex: 1; display: flex; flex-direction: column; }
+  .turns { flex: 1; }
+}
+@media (max-width: 1099px) { /* one column, for the title to stay on top of all of it */
+  .month { width: 100%; max-width: var(--size-column); margin: 0 auto; padding: 0 var(--space-l) var(--space-l); }
+  .month .page { display: contents; }
+  .month .calendar { margin-bottom: var(--space-xl); }
+}
+@media (min-width: 720px) { .month header { padding-right: var(--space-l); } }
+@media (min-width: 1100px) { /* the tasks stay beside the days */
+  .month .page { padding-top: var(--space-xl); }
+  .month .page + .page { padding-top: 42px; } /* level with the title */
+  .month .page:first-child { border-right: 1px solid var(--line); }
+  .month .page + .page { position: sticky; top: 0; align-self: start; border-left: 0; }
 }

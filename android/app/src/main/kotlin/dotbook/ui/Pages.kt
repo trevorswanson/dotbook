@@ -2,6 +2,8 @@ package dotbook.ui
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.TextAutoSize
@@ -11,7 +13,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
@@ -22,16 +27,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dotbook.app.Session
 import dotbook.core.*
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 
 /** What a page can do besides reading and writing the journal. */
 class Nav(val go: (Route) -> Unit, val open: (String) -> Unit)
 
 /** A page that scrolls. The logging box under it belongs to the [Shell]. */
+/** [head] stays in place while the [content] scrolls. The content can wait, not [shown], until it has been scrolled to its place. */
 @Composable
-fun PageFrame(session: Session, journal: Journal, content: @Composable ColumnScope.() -> Unit) {
+fun PageFrame(session: Session, journal: Journal, scroll: ScrollState = rememberScrollState(), head: (@Composable () -> Unit)? = null, shown: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize()) {
+        if (head != null) Box(Modifier.padding(horizontal = Space.l).widthIn(max = Size.column).align(Alignment.CenterHorizontally).fillMaxWidth()) { head() }
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.l).padding(bottom = Space.xl).widthIn(max = Size.column).align(Alignment.CenterHorizontally).fillMaxWidth(),
+            Modifier.weight(1f).alpha(if (shown) 1f else 0f).verticalScroll(scroll).padding(horizontal = Space.l).padding(bottom = Space.xl).widthIn(max = Size.column).align(Alignment.CenterHorizontally).fillMaxWidth(),
             content = content,
         )
     }
@@ -60,6 +70,26 @@ fun Title(text: String, under: String = "", link: String = "", onLink: () -> Uni
             if (link.isNotEmpty()) Text(link, Modifier.clickable(role = Role.Button, onClick = onLink).padding(vertical = Space.xs), color = palette.pen, style = Type.small)
         }
     }
+}
+
+private val FIRST_DAY = date("1900-01-01")
+private val DAYS = daysBetween("1900-01-01", "2200-01-01")
+
+/** The days side by side, to swipe through. The arrows and the calendar lead to the same pages. */
+@Composable
+fun DayPages(session: Session, journal: Journal, day: String, nav: Nav) {
+    val at = daysBetween(FIRST_DAY.toString(), day)
+    if (at !in 0 until DAYS) return DayPage(session, journal, day, nav)
+    // Not saved: whoever comes back to this page expects its own day, not the one that a swipe led to.
+    val pager = remember { PagerState(at) { DAYS } }
+    val here by rememberUpdatedState(at)
+    LaunchedEffect(at) { if (pager.settledPage != at) pager.scrollToPage(at) } // after midnight
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.settledPage }.drop(1).collect { p ->
+            if (p != here) nav.go(Route.Day(FIRST_DAY.plusDays(p.toLong()).toString().takeIf { it != session.today }))
+        }
+    }
+    HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { p -> DayPage(session, journal, FIRST_DAY.plusDays(p.toLong()).toString(), nav) }
 }
 
 @Composable
@@ -140,17 +170,28 @@ fun MonthPage(session: Session, journal: Journal, month: String, nav: Nav) {
     val isNow = month == monthOf(today)
     var far by rememberSaveable { mutableStateOf(false) }
     if (far) Picker(session, journal, month, onMonth = { m -> far = false; nav.go(Route.Month(m.takeIf { it != monthOf(today) })) }) { far = false }
-    PageFrame(session, journal) {
+    // This month opens with today a third of the way down. After that it stays where it was scrolled to.
+    val scroll = rememberScrollState()
+    var placed by rememberSaveable { mutableStateOf(!isNow) }
+    var todayAt by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(Unit) {
+        if (placed) return@LaunchedEffect
+        val y = snapshotFlow { todayAt }.filterNotNull().first()
+        scroll.scrollTo((y - scroll.viewportSize / 3).toInt())
+        placed = true
+    }
+    PageFrame(session, journal, scroll, {
         Title(monthName(month).substringBefore(' '), month.take(4), if (isNow) "" else "Back to this month", { nav.go(Route.Month(null)) }, monthName(month), big = true, onZoom = { far = true }, oneLine = true) {
             IconBtn(Icons.back, "Previous month") { nav.go(Route.Month(addMonths(month, -1))) }
             IconBtn(Icons.calendar, "All months") { far = true }
             IconBtn(Icons.next, "Next month") { nav.go(Route.Month(addMonths(month, 1))) }
         }
+    }, placed) {
         val (days, list) = journal.monthPage(month)
         for ((day, items) in days) {
             if (weekday(day) == journal.firstWeekday) Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                val now = day == today
+            val now = day == today
+            Row(if (now) Modifier.onPlaced { todayAt = it.positionInParent().y } else Modifier, Arrangement.spacedBy(Space.s)) {
                 Row(
                     Modifier.width(54.dp).clip(RoundedCornerShape(Radius.control)).background(if (now) p.pen else p.page.copy(alpha = 0f)).clickable(role = Role.Button) { nav.go(Route.Day(day.takeIf { it != today })) }
                         .heightIn(min = 32.dp).padding(horizontal = Space.s).clearAndSetSemantics { contentDescription = longDay(day); role = Role.Button },
