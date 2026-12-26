@@ -59,7 +59,7 @@ test('invite someone, turn their account off and on, and delete it', async ({ br
   await dana.page.getByRole('button', { name: 'Sign in again', exact: true }).click()
   const again = dana.page.getByRole('dialog')
   await again.getByLabel('Password').fill('the password of dana')
-  await again.getByRole('button', { name: 'Sign in' }).click()
+  await again.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(again.getByRole('alert')).toContainText('This account is turned off')
 
   await admin.page.getByRole('button', { name: 'Manage dana' }).click()
@@ -122,7 +122,7 @@ test('the pages for mail', async ({ browser }) => {
   await page.getByRole('link', { name: 'Open Dotbook' }).click()
   await page.getByLabel('Username').fill('robin')
   await page.getByLabel('Password').fill(PASSWORD)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await synced(page)
   await page.goto('/settings')
   await page.getByRole('button', { name: 'Add email' }).click()

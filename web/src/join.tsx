@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import {
   Alone,
+  browser,
   DeviceName,
   Email,
   Form,
@@ -11,7 +12,7 @@ import {
   problemOf,
   Username,
 } from './account'
-import { account, deviceId, go, http, join, whoAmI } from './state'
+import { account, deviceId, fromProvider, go, http, join, say, whoAmI } from './state'
 import { Link } from './ui'
 
 const back = (
@@ -141,6 +142,57 @@ export function JoinPage() {
       <p>You get a journal of your own on this server.{email && ` Your email address is ${email}.`}</p>
       <Username />
       <NewPassword />
+      <DeviceName />
+    </Form>
+  )
+}
+
+const FROM_PROVIDER: Record<string, string> = {
+  denied: 'The sign-in service did not let you in.',
+  group: 'Your account there is not in the group that can use this server. Ask whoever runs it.',
+  failed: 'The sign-in service gave an answer that this server could not use. The reason is in the log of the server.',
+}
+const TOO_LATE = 'That took too long, or was started in another browser. Sign in again.'
+
+/** Where the page of the sign-in provider sends people back to. */
+export function ProviderPage() {
+  const [sent] = useState(() => new URLSearchParams(location.hash.slice(1)))
+  const ticket = sent.get('ticket') ?? ''
+  const [suggestion, setSuggestion] = useState<string | null>(null)
+  const [problem, setProblem] = useState(ticket ? '' : (FROM_PROVIDER[sent.get('error') ?? ''] ?? TOO_LATE))
+  useEffect(() => {
+    if (!ticket) return
+    fromProvider(ticket, browser()).then(
+      (r) => {
+        if (r.suggestion !== undefined) return setSuggestion(r.suggestion)
+        go(r.linked ? '/settings' : '/', true)
+        if (r.linked) say('Your account is linked')
+      },
+      (e) => setProblem(problemOf(e, TOO_LATE)),
+    )
+  }, [ticket])
+  if (suggestion === null) return <Alone problem={problem} />
+  if (deviceId())
+    return (
+      <Alone
+        problem={`There is no account for that sign-in yet, and this browser has the journal of ${account.value?.username || 'another account'}. To link the two, use Settings.`}
+      />
+    )
+  return (
+    <Form
+      action="Create the account"
+      busy="Creating"
+      wrong={TOO_LATE}
+      send={async (v) => {
+        await fromProvider(ticket, v('device'), v('username'))
+        go('/', true)
+      }}
+      after={back}
+    >
+      <Logo />
+      <h2>Create your account</h2>
+      <p>You are new here. You get a journal of your own on this server.</p>
+      <Username value={suggestion} />
       <DeviceName />
     </Form>
   )

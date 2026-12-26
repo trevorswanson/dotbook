@@ -51,6 +51,9 @@ data class Look(val theme: Theme = Theme.auto, val size: TextSize = TextSize.nor
 /** This phone has the journal of [username], which is empty when the account has no name yet. */
 class OtherAccount(val username: String) : java.io.IOException("another account")
 
+/** The link that the sign-in provider's page ends with: a [ticket], or an [error]. */
+class Back(val ticket: String, val error: String)
+
 class Notice(val text: String, val undo: Undo?)
 
 class App : Application() {
@@ -117,7 +120,12 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
     var account by
         mutableStateOf(
             prefs.getString(ACCOUNT, null)?.let {
-                Account(it, prefs.getString(USERNAME, "").orEmpty(), prefs.getBoolean(ADMIN, false))
+                Account(
+                    it,
+                    prefs.getString(USERNAME, "").orEmpty(),
+                    prefs.getBoolean(ADMIN, false),
+                    prefs.getBoolean(PASSWORD, true),
+                )
             }
         )
         internal set
@@ -282,6 +290,7 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
             putString(ACCOUNT, a.id)
             putString(USERNAME, a.username)
             putBoolean(ADMIN, a.admin)
+            putBoolean(PASSWORD, a.password)
         }
         main.post { if (signedIn) account = a }
     }
@@ -297,6 +306,52 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
         val base = Http.cleanAddress(address)
         enter(if (signedIn && base == this.address) http else Http(base)) {
             it.claim(serverPassword, username, password, device)
+        }
+    }
+
+    /** Set when the browser has come back from the sign-in provider, until the screens are done with it. */
+    var back by mutableStateOf<Back?>(null)
+        private set
+
+    /** The server that the sign-in provider was opened for. */
+    val backFor: String
+        get() = prefs.getString(PROOF_FOR, "").orEmpty()
+
+    /** Starts signing in at the provider, and returns the page to open. Android may stop the app meanwhile. */
+    fun toProvider(address: String): String {
+        val proof = newProof()
+        val link = Http(address)
+        val page = link.providerPage(context.packageName, proof)
+        prefs.edit(commit = true) {
+            putString(PROOF, proof)
+            putString(PROOF_FOR, link.base)
+        }
+        return page
+    }
+
+    /** Any app or page can open such a link, so it counts only while a sign-in is under way. */
+    fun cameBack(link: android.net.Uri) {
+        if (link.scheme != context.packageName || link.path != "/provider" || !prefs.contains(PROOF)) return
+        back = Back(link.getQueryParameter("ticket").orEmpty(), link.getQueryParameter("error").orEmpty())
+    }
+
+    fun doneWithProvider() {
+        prefs.edit {
+            remove(PROOF)
+            remove(PROOF_FOR)
+        }
+        back = null
+    }
+
+    /** Returns a suggestion for a username when there is no account yet, and null once signed in. */
+    fun fromProvider(ticket: String, device: String, username: String = ""): String? {
+        val link = Http(backFor)
+        return when (val a = link.fromProvider(ticket, prefs.getString(PROOF, "").orEmpty(), device, username)) {
+            is NewHere -> a.suggestion
+            is SignedIn -> {
+                enter(link) { a }
+                null
+            }
         }
     }
 
@@ -343,6 +398,7 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
             remove(ACCOUNT)
             remove(USERNAME)
             remove(ADMIN)
+            remove(PASSWORD)
         }
         disk?.close()
         context.deleteDatabase(file)
@@ -360,6 +416,9 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
         private const val ACCOUNT = "account"
         private const val USERNAME = "username"
         private const val ADMIN = "admin"
+        private const val PASSWORD = "password"
+        private const val PROOF = "proof"
+        private const val PROOF_FOR = "proofFor"
         private const val THEME = "theme"
         private const val TEXT_SIZE = "textSize"
         private const val DOTS = "dots"

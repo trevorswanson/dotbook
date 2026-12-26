@@ -92,12 +92,14 @@ export class OtherAccount extends Error {
   }
 }
 
-async function enter(path: string, body: object, device: string) {
-  const out = await http.call<{ account: Account; device: { id: string } }>('POST', path, {
-    ...body,
-    device,
-    cookie: true,
-  })
+interface Entered {
+  account: Account
+  device: { id: string }
+}
+const enter = async (path: string, body: object, device: string) =>
+  settle(await http.call<Entered>('POST', path, { ...body, device, cookie: true }))
+
+async function settle(out: Entered) {
   const mine = account.value
   if (deviceId() && !mayTakeOver(mine, out.account)) {
     await http.call('POST', '/api/logout', {})
@@ -132,6 +134,30 @@ export async function resetPassword(code: string, username: string, password: st
   const mine = account.value
   if (deviceId() && mine?.username && mine.username !== username) throw new OtherAccount(mine.username)
   await enter('/api/reset', { code, ...(await newLogin(password)) }, device)
+}
+/** Opens the page of the sign-in provider. With link, the current password and the account to link to it. */
+export async function toProvider(link?: { username: string; current: string }) {
+  const body = link ? { link: true, current: await secretFor(link.username, link.current) } : {}
+  location.href = (await http.call<{ url: string }>('POST', '/api/provider/start', body)).url
+}
+/** Hands in what the provider's page sent back. Someone new gets a suggestion for a username, and calls this again with it. */
+export async function fromProvider(ticket: string, device: string, username?: string) {
+  const out = await http.call<Entered | { linked: true; account: Account } | { new: true; username: string }>(
+    'POST',
+    '/api/provider/finish',
+    { ticket, device, cookie: true, username },
+  )
+  if ('new' in out) return { suggestion: out.username }
+  if ('linked' in out) {
+    remember(out.account)
+    return { linked: true }
+  }
+  await settle(out)
+  return {}
+}
+export async function unlinkProvider() {
+  await http.call('DELETE', '/api/provider/link')
+  await whoAmI()
 }
 export const changePassword = async (username: string, current: string, password: string, keep: boolean) =>
   http.call('POST', '/api/password', {

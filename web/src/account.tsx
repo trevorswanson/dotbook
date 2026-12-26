@@ -13,13 +13,15 @@ import {
   say,
   setEmail,
   signIn,
+  toProvider,
+  unlinkProvider,
   whoAmI,
 } from './state'
 import { Link, Sheet } from './ui'
 
 const SHORTEST = 10
 
-const browser = () => {
+export const browser = () => {
   const ua = navigator.userAgent
   const name = /Edg\//.test(ua)
     ? 'Edge'
@@ -55,6 +57,10 @@ export const PROBLEMS: Record<string, string> = {
   no_mail: "This server can't send email. Ask whoever runs it for a link.",
   mail_failed: 'The mail could not be sent. The reason is in the log of the server.',
   registration_off: 'This server does not take new accounts right now. Ask whoever runs it for an invite.',
+  no_provider: 'This server has no other way to sign in than a password.',
+  provider_failed: 'The sign-in service did not answer. Try again later, or sign in with your password.',
+  provider_no_account:
+    'Nobody here is linked to that sign-in. If you have an account, sign in with your password and link it in Settings. If not, ask whoever runs this server.',
   unsafe_kdf: 'The server asked for a weak kind of sign-in, so nothing was sent.',
 }
 export class Say extends Error {}
@@ -192,6 +198,40 @@ export interface Server {
   open: boolean
   /** Whether it can send mail. */
   mail: boolean
+  /** The name of the sign-in provider, or empty without one. */
+  provider: string
+}
+
+/** Goes to the page of the sign-in provider. */
+function WithProvider({ name }: { name: string }) {
+  const [problem, setProblem] = useState('')
+  const [busy, setBusy] = useState(false)
+  return (
+    <>
+      {problem && (
+        <p class="late" role="alert">
+          {problem}
+        </p>
+      )}
+      <button
+        type="button"
+        class="wide"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true)
+          setProblem('')
+          try {
+            await toProvider()
+          } catch (e) {
+            setProblem(problemOf(e, ''))
+          }
+          setBusy(false)
+        }}
+      >
+        Sign in with {name}
+      </button>
+    </>
+  )
 }
 
 /** Asks for what the server needs: a username and password, or first a name for the account that has none yet. */
@@ -222,15 +262,25 @@ export function SignIn({ again }: { again?: () => void }) {
     )
   }
   if (!server.claimed) return <Claim title={again ? undefined : <Logo />} done={again} />
+  if (server.provider && account.value?.password === false)
+    return (
+      <div class="signin">
+        {again ? <h2>Sign in again</h2> : <Logo />}
+        <WithProvider name={server.provider} />
+      </div>
+    )
   return (
     <Form
       action="Sign in"
       busy="Signing in"
       after={
-        <p class="ways">
-          <Link to="/forgot">Forgot your password?</Link>
-          {server.open && !again && <Link to="/register">Create an account</Link>}
-        </p>
+        <>
+          {server.provider && <WithProvider name={server.provider} />}
+          <p class="ways">
+            <Link to="/forgot">Forgot your password?</Link>
+            {server.open && !again && <Link to="/register">Create an account</Link>}
+          </p>
+        </>
       }
       wrong="That username or password is not right."
       send={async (v) => {
@@ -332,17 +382,17 @@ export function ResetPage() {
 export function AccountLine({ onChange }: { onChange: () => void }) {
   const [open, setOpen] = useState(false)
   const [mailing, setMailing] = useState(false)
-  const [mail, setMail] = useState(false)
+  const [linking, setLinking] = useState(false)
+  const [server, setServer] = useState<Server | null>(null)
   useEffect(() => {
     void whoAmI()
-    http.call<Server>('GET', '/api/server').then(
-      (s) => setMail(s.mail),
-      () => {},
-    )
+    http.call<Server>('GET', '/api/server').then(setServer, () => {})
   }, [])
   const me = account.value
   if (!me) return <p class="empty">Shown when the server is in reach.</p>
   const close = () => setOpen(false)
+  const password = me.password !== false
+  const provider = server?.provider || 'single sign-on'
   return (
     <>
       <div class="line">
@@ -355,11 +405,54 @@ export function AccountLine({ onChange }: { onChange: () => void }) {
             "Your journal has no username yet. Everyone signs in with the server's password."
           )}
         </p>
-        <button type="button" onClick={() => setOpen(true)}>
-          {me.username ? 'Change password' : 'Set up'}
-        </button>
+        {password && (
+          <button type="button" onClick={() => setOpen(true)}>
+            {me.username ? 'Change password' : 'Set up'}
+          </button>
+        )}
       </div>
-      {me.username && (mail || me.email) && (
+      {!password && <p class="quiet note">You sign in with {provider}, and have no password here.</p>}
+      {me.username && password && (server?.provider || me.linked) && (
+        <div class="line">
+          <p>
+            {me.linked
+              ? `You can sign in with ${provider} or with your password.`
+              : `Link your account to sign in with ${provider} too.`}
+          </p>
+          {me.linked ? (
+            <button
+              type="button"
+              onClick={() =>
+                unlinkProvider().then(
+                  () => say('Only your password works now'),
+                  () => say('That did not work. Try again when the server is in reach.'),
+                )
+              }
+            >
+              Unlink
+            </button>
+          ) : (
+            <button type="button" onClick={() => setLinking(true)}>
+              Link
+            </button>
+          )}
+        </div>
+      )}
+      {linking && (
+        <Sheet title="Link" onClose={() => setLinking(false)}>
+          <Form
+            action="Continue"
+            busy="Opening"
+            send={(v) => toProvider({ username: me.username, current: v('current') })}
+          >
+            <h2>Sign in with {provider}</h2>
+            <p>Whoever can sign in there as you can then open your journal here.</p>
+            <input type="text" name="username" value={me.username} autocomplete="username" hidden readOnly />
+            <Password name="current" label="Current password" />
+          </Form>
+        </Sheet>
+      )}
+      {me.username && password && (server?.mail || me.email) && (
         <div class="line">
           <p>
             {me.email ? (

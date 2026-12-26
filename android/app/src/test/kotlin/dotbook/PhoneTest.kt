@@ -42,6 +42,11 @@ class PhoneTest {
                             "DOTBOOK_DATA" to dir.path,
                             "DOTBOOK_PASSWORD" to "a long password",
                             "DOTBOOK_ADDR" to "127.0.0.1:18451",
+                            "DOTBOOK_URL" to address,
+                            "DOTBOOK_OIDC_ISSUER" to "http://127.0.0.1:18452",
+                            "DOTBOOK_OIDC_CLIENT_ID" to "dotbook",
+                            "DOTBOOK_OIDC_CLIENT_SECRET" to "x",
+                            "DOTBOOK_OIDC_NAME" to "Homelab",
                         )
                     redirectErrorStream(true).redirectOutput(File(dir, "log"))
                 }
@@ -113,6 +118,109 @@ class PhoneTest {
         assertEquals(2, other.items().size)
         phone.signOut()
         until("sign-out") { !phone.signedIn && phone.journal == null }
+    }
+
+    /** Plays a sign-in provider where everyone is dana. */
+    private fun provider(): com.sun.net.httpserver.HttpServer {
+        val issuer = "http://127.0.0.1:18452"
+        val keys = java.security.KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val public = keys.public as java.security.interfaces.RSAPublicKey
+        fun b64(b: ByteArray) = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(b)
+        fun number(n: java.math.BigInteger) = b64(n.toByteArray().dropWhile { it == 0.toByte() }.toByteArray())
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 18452), 0)
+        fun answer(path: String, json: () -> String) =
+            server.createContext(path) { x ->
+                val out = json().toByteArray()
+                x.responseHeaders["Content-Type"] = "application/json"
+                x.sendResponseHeaders(200, out.size.toLong())
+                x.responseBody.use { it.write(out) }
+            }
+        answer("/.well-known/openid-configuration") {
+            """{"issuer":"$issuer","authorization_endpoint":"$issuer/authorize","token_endpoint":"$issuer/token","jwks_uri":"$issuer/keys","id_token_signing_alg_values_supported":["RS256"]}"""
+        }
+        answer("/keys") {
+            """{"keys":[{"kty":"RSA","kid":"1","alg":"RS256","use":"sig","n":"${number(public.modulus)}","e":"${number(public.publicExponent)}"}]}"""
+        }
+        answer("/token") {
+            val now = System.currentTimeMillis() / 1000
+            val text =
+                b64("""{"alg":"RS256","kid":"1"}""".toByteArray()) +
+                    "." +
+                    b64(
+                        """{"iss":"$issuer","aud":"dotbook","sub":"7","iat":$now,"exp":${now + 60},"nonce":"$nonce","preferred_username":"dana"}"""
+                            .toByteArray()
+                    )
+            val sign = java.security.Signature.getInstance("SHA256withRSA")
+            sign.initSign(keys.private)
+            sign.update(text.toByteArray())
+            """{"access_token":"x","token_type":"Bearer","id_token":"$text.${b64(sign.sign())}"}"""
+        }
+        server.start()
+        return server
+    }
+
+    private var nonce = ""
+
+    /** What the browser does between the provider's page and the app. Returns the link that opens the app. */
+    private fun browse(page: String): android.net.Uri {
+        val at = android.net.Uri.parse(page)
+        nonce = at.getQueryParameter("nonce")!!
+        val state = android.net.Uri.encode(at.getQueryParameter("state"))
+        val html = URI("$address/api/provider/callback?code=x&state=$state").toURL().readText()
+        return android.net.Uri.parse(Regex("href=\"([^\"]+)\"").find(html)!!.groupValues[1])
+    }
+
+    @Test
+    fun signInAtTheProvider() {
+        val provider = provider()
+        try {
+            assertEquals("Homelab", Http(address).about()!!.provider)
+            val admin = Http(address).claim("a long password", "robin", "my own password", "Laptop")
+            Http(address, admin.token)
+                .call(
+                    "POST",
+                    "/api/admin/provider",
+                    kotlinx.serialization.json.Json.parseToJsonElement("""{"on":true}"""),
+                )
+
+            val phone = Session(app)
+            phone.shown()
+            phone.cameBack(android.net.Uri.parse("${app.packageName}:/provider?ticket=made-up"))
+            assertNull("nothing was asked for", phone.back)
+
+            phone.cameBack(browse(phone.toProvider(address)))
+            assertEquals("dana", phone.fromProvider(phone.back!!.ticket, "Phone"))
+            assertEquals(
+                "taken",
+                assertThrows(Refused::class.java) { phone.fromProvider(phone.back!!.ticket, "Phone", "robin") }.reason,
+            )
+            // Android may have stopped the app while the browser was open.
+            val restarted = Session(app)
+            restarted.cameBack(
+                android.net.Uri.parse(
+                    "${app.packageName}:/provider?ticket=" + android.net.Uri.encode(phone.back!!.ticket)
+                )
+            )
+            restarted.shown()
+            assertNull(restarted.fromProvider(restarted.back!!.ticket, "Phone", "dana"))
+            restarted.doneWithProvider()
+            until("the journal") { restarted.journal != null && restarted.state == SyncState.synced }
+            assertEquals("dana", restarted.account!!.username)
+            assertFalse(restarted.account!!.password)
+            assertEquals(restarted.account, Session(app).account)
+
+            // The phone has robin's journal, which must not end up with dana.
+            restarted.account = Account("someone", "robin", false)
+            restarted.cameBack(browse(restarted.toProvider(address)))
+            assertThrows(OtherAccount::class.java) { restarted.fromProvider(restarted.back!!.ticket, "Phone") }
+
+            // Another phone can't use the ticket, because it lacks the proof.
+            val ticket = browse(restarted.toProvider(address)).getQueryParameter("ticket")!!
+            assertThrows(SignInNeeded::class.java) { Http(address).fromProvider(ticket, newProof(), "Thief") }
+            restarted.signOut()
+        } finally {
+            provider.stop(0)
+        }
     }
 
     @Test

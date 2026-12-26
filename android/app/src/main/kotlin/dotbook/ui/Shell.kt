@@ -99,10 +99,13 @@ fun Root(session: Session) =
                             .gridColumn()
                             .padding(vertical = Size.grid * 3)
                     ) {
-                        SignIn(session)
+                        if (session.back == null) SignIn(session) else FromProvider(session)
                     }
                 }
-            else if (journal != null) Shell(session, journal)
+            else if (journal != null) {
+                Shell(session, journal)
+                if (session.back != null) Sheet(session::doneWithProvider) { FromProvider(session) }
+            }
         }
     }
 

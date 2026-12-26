@@ -25,6 +25,12 @@ interface Invite {
 interface Overview {
   open: boolean
   mail: boolean
+  /** The name of the sign-in provider, or empty without one. */
+  provider: string
+  /** The group there that people have to be in, or empty without one. */
+  providerGroup: string
+  /** Without a group, whether new people who sign in there get an account. */
+  providerJoins: boolean
   accounts: Person[]
   invites: Invite[]
 }
@@ -193,6 +199,33 @@ export function PeoplePage() {
                 <p class="quiet">Only invited people</p>
               )}
             </div>
+            {all.provider && (
+              <div class="setting">
+                <p>New people who sign in with {all.provider}</p>
+                {all.providerGroup ? (
+                  <p class="quiet">Get an account if they are in the group {all.providerGroup}</p>
+                ) : (
+                  <Choice
+                    label={`New people who sign in with ${all.provider}`}
+                    value={all.providerJoins ? 1 : 0}
+                    options={[
+                      { v: 0, text: 'Are turned away' },
+                      { v: 1, text: 'Get an account' },
+                    ]}
+                    onPick={(v) =>
+                      void change(
+                        'POST',
+                        'provider',
+                        { on: v === 1 },
+                        v
+                          ? `Everyone who can sign in with ${all.provider} can join now`
+                          : 'New people are turned away now',
+                      )
+                    }
+                  />
+                )}
+              </div>
+            )}
           </Group>
         </>
       )}
