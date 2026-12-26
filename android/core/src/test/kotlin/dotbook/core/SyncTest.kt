@@ -322,4 +322,17 @@ class SyncTest(private val sealed: Boolean) {
         assertEquals(Nudge.What.review, j.nudge("2026-12-29")?.kind ?: Nudge.What.review)
         p.http.letGo()
     }
+
+    /** Opening a whole journal on a slow phone takes long, and nothing takes as long before the request. */
+    @Test
+    fun clockComesFromTheRequestAlone() {
+        val phone = Phone("Slow")
+        val slow =
+            object : Link by phone.link {
+                override fun sync(meta: Meta, changes: List<Pending>, sealed: Boolean) =
+                    phone.link.sync(meta, changes, sealed).also { Thread.sleep(400) }
+            }
+        exchange(phone.store, slow, phone.wall)
+        assertTrue("${phone.store.clock.offset}", kotlin.math.abs(phone.store.clock.offset) < 100)
+    }
 }
