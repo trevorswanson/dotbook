@@ -31,7 +31,7 @@ fun ReviewHome(session: Session, journal: Journal, nav: Nav) {
     val week = weekStart(today, journal.firstWeekday)
     val offer = listOf("w:$week", "w:" + addDays(week, -7), "m:" + monthOf(today), "m:" + addMonths(monthOf(today), -1))
     PageFrame(session, journal) {
-        Title("Review") { Btn("Settings") { nav.go(Route.Settings) } }
+        Title("Review")
         Heading("Daily migration", Modifier.offset(y = (-8).dp))
         val open = journal.leftOpen(today).size
         ListLink(if (open > 0) "$open open ${if (open == 1) "task" else "tasks"} from earlier days" else "Earlier days are settled") { nav.go(Route.Migrate(false)) }

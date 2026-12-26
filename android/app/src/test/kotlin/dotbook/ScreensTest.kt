@@ -1,11 +1,13 @@
 package dotbook
 
 import android.app.Application
+import androidx.activity.BackEventCompat
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dotbook.app.Session
 import dotbook.core.*
@@ -27,7 +29,7 @@ class ScreensTest(private val mode: String) {
         @JvmStatic @ParameterizedRobolectricTestRunner.Parameters(name = "{0}") fun modes() = listOf("light", "dark")
     }
 
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private lateinit var session: Session
     private lateinit var journal: Journal
 
@@ -46,6 +48,19 @@ class ScreensTest(private val mode: String) {
     @Test fun reviews() { show(Route.Reviews); shot("reviews") }
     @Test fun week() { show(Route.Review("w:2027-03-01")); shot("week") }
     @Test fun settings() { show(Route.Settings); shot("settings") }
+
+    @Test fun backFromReview() {
+        show()
+        rule.onNode(hasText("Review") and hasClickAction()).performClick()
+        rule.onNodeWithText("Daily migration").assertIsDisplayed()
+        rule.runOnUiThread {
+            val back = rule.activity.onBackPressedDispatcher
+            back.dispatchOnBackStarted(BackEventCompat(0f, 900f, 0f, BackEventCompat.EDGE_LEFT))
+            back.dispatchOnBackProgressed(BackEventCompat(500f, 900f, .7f, BackEventCompat.EDGE_LEFT))
+        }
+        rule.onNodeWithText("Call the plumber about the sink").assertExists()
+        shot("back")
+    }
 
     @Test fun bullet() {
         show()
