@@ -6,7 +6,8 @@ import xml.etree.ElementTree as ET
 
 APP = "io.github.trevorswanson.dotbook"
 PASSWORD = os.environ.get("DOTBOOK_PASSWORD", "a-long-password")
-SERVER = "http://127.0.0.1:8420"
+SERVER = "http://127.0.0.1:8420"  # from here
+HOST = "http://10.0.2.2:8420"  # from the phone, over its Wi-Fi, so it counts as the home network
 os.makedirs("shots-phone", exist_ok=True)
 
 
@@ -53,6 +54,23 @@ def tap(label, exact=False, field=False):
     time.sleep(0.6)
 
 
+def answer(allow):
+    """Presses a button in Android's own permission question."""
+    end = time.time() + 40
+    want = "permission_allow_button" if allow else "permission_deny"
+    while time.time() < end:
+        for n in nodes():
+            if want in n.get("resource-id", ""):
+                shot("permission")
+                x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+                shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+                time.sleep(1)
+                return
+        time.sleep(0.7)
+    shot("failed")
+    sys.exit("Android never asked about the home network")
+
+
 def write(field, text):
     tap(field, exact=True, field=True)
     # In pieces, because a slow emulator drops keys that wait too long.
@@ -80,15 +98,21 @@ def server_has():
 adb("install", "-r", sys.argv[1])
 shell("settings put system screen_off_timeout 1800000", check=False)
 shell("settings put secure show_ime_with_hard_keyboard 0", check=False)
-adb("reverse", "tcp:8420", "tcp:8420")
 shell(f"am start -W -n {APP}/dotbook.app.MainActivity")
 
-write("Server address", SERVER)
+write("Server address", HOST)
 wait("Without https")
 write("Password", PASSWORD)
 shot("signin")
 shell("input keyevent 111")  # closes the keyboard
 tap("Sign in", exact=True)
+if int(shell("getprop ro.build.version.sdk")) >= 37:
+    # Say no first: the app has to explain itself, and ask again.
+    answer(False)
+    wait("Android is keeping Dotbook off your home network", 60)
+    shot("blocked")
+    tap("Sign in", exact=True)
+    answer(True)
 wait("Synced", 60)
 
 write("New bullet", "Order the paint")
@@ -110,7 +134,7 @@ time.sleep(4)
 assert {"Order the paint", "Dentist", "SharedLink"} <= set(server_has()), server_has().keys()
 
 # Out of reach of the server: write, close the app completely, open it again.
-adb("reverse", "--remove", "tcp:8420")
+shell("cmd connectivity airplane-mode enable")
 shell(f"am start -W -n {APP}/dotbook.app.MainActivity")
 write("New bullet", "Written offline")
 tap("Event", exact=True)
@@ -122,8 +146,8 @@ shell(f"am start -W -n {APP}/dotbook.app.MainActivity")
 wait("Written offline")
 time.sleep(2)
 shot("offline")
-adb("reverse", "tcp:8420", "tcp:8420")
-wait("Synced", 90)
+shell("cmd connectivity airplane-mode disable")
+wait("Synced", 120)
 assert server_has()["Written offline"]["kind"][0] == "event"
 
 for tab in ("Month", "Future", "Collections", "Review", "Today"):

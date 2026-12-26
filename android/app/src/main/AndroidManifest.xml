@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- From Android 17, reaching a server on the home network needs this, and the person has to allow it. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <!-- The server has the journal, so nothing goes to a cloud backup. Plain http is allowed because some people
          only reach their server on their own network; the app warns about it when signing in. -->

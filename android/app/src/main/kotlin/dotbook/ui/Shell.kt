@@ -1,6 +1,8 @@
 package dotbook.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -13,11 +15,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dotbook.app.BuildConfig
+import dotbook.app.HomeNetwork
 import dotbook.app.Session
 import dotbook.app.SyncState
 import dotbook.core.*
@@ -134,7 +138,7 @@ private fun Tabs(route: Route, nav: Nav) {
 @Composable
 private fun SyncLine(session: Session, onClick: () -> Unit) {
     val p = palette
-    val bad = session.state == SyncState.signin || session.state == SyncState.refused
+    val bad = session.state == SyncState.signin || session.state == SyncState.refused || session.state == SyncState.blocked
     val ink = if (bad) p.red else p.ink2
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.m), Arrangement.End) {
         Row(Modifier.clip(RoundedCornerShape(Radius.control)).clickable(role = Role.Button, onClickLabel = "Settings", onClick = onClick).heightIn(min = 32.dp).padding(horizontal = Space.s), Arrangement.spacedBy(Space.s), Alignment.CenterVertically) {
@@ -177,23 +181,35 @@ fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
     var problem by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    fun go() {
-        if (address.isBlank() || password.isEmpty() || busy) return
-        busy = true
-        problem = ""
+    val context = LocalContext.current
+    var blocked by remember { mutableStateOf(false) }
+    fun connect() {
         scope.launch {
+            var answered = false
             problem = withContext(Dispatchers.IO) {
                 try { session.signIn(address, password, device); "" }
-                catch (_: SignInNeeded) { "That password is not right." }
-                catch (_: TooManyTries) { "Too many tries. Wait half a minute, then try again." }
+                catch (_: SignInNeeded) { answered = true; "That password is not right." }
+                catch (_: TooManyTries) { answered = true; "Too many tries. Wait half a minute, then try again." }
                 catch (e: java.net.UnknownHostException) { "No server was found at that address." }
                 catch (e: java.net.ConnectException) { "Nothing answered at that address. Check it, and the port if it has one." }
                 catch (e: java.net.SocketTimeoutException) { "The server took too long to answer." }
                 catch (e: javax.net.ssl.SSLException) { "The server's certificate could not be checked." }
                 catch (e: Exception) { e.message ?: "The server did not answer." }
             }
+            blocked = problem.isNotEmpty() && !answered && withContext(Dispatchers.IO) { HomeNetwork.blocks(context, Http.cleanAddress(address)) }
+            if (blocked) problem = BLOCKED
             busy = false
             if (problem.isEmpty()) onDone()
+        }
+    }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { connect() }
+    fun go() {
+        if (address.isBlank() || password.isEmpty() || busy) return
+        busy = true
+        problem = ""
+        blocked = false
+        scope.launch {
+            if (withContext(Dispatchers.IO) { HomeNetwork.blocks(context, Http.cleanAddress(address)) }) ask.launch(HomeNetwork.PERMISSION) else connect()
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
@@ -214,15 +230,18 @@ fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
             Field(device, { device = it.take(60) }, "Name this device")
         }
         if (problem.isNotEmpty()) Text(problem, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, color = palette.red, style = Type.body)
+        if (blocked) Btn("Open Android settings", Modifier.fillMaxWidth()) { HomeNetwork.openSettings(context) }
         Btn(if (busy) "Signing in" else "Sign in", Modifier.fillMaxWidth(), primary = true, enabled = !busy, onClick = ::go)
     }
 }
 
+private const val BLOCKED = "Android is keeping Dotbook off your home network. In Android's settings for Dotbook, open Permissions and allow Nearby devices."
 private val SYNC_TEXT = mapOf(
     SyncState.synced to "Everything is on the server.", SyncState.syncing to "Syncing now.",
     SyncState.offline to "The server is out of reach. Changes are saved here and will be sent.",
     SyncState.signin to "This device needs to sign in again. Changes are saved here.",
     SyncState.refused to "The server refused a change. Update the server, then try again.",
+    SyncState.blocked to "Android is keeping Dotbook off your home network, where your server is. Changes are saved here.",
 )
 private class DeviceRow(val id: String, val name: String, val seen: Long)
 
@@ -233,6 +252,9 @@ fun SettingsPage(session: Session, journal: Journal) {
     var me by remember { mutableStateOf("") }
     var server by remember { mutableStateOf("") }
     var leaving by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    // After two refusals Android no longer shows the question, so its settings are the only way left.
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) session.syncNow() else HomeNetwork.openSettings(context) }
     suspend fun load() = withContext(Dispatchers.IO) {
         runCatching {
             val o = session.http.call("GET", "/api/devices")
@@ -251,7 +273,8 @@ fun SettingsPage(session: Session, journal: Journal) {
         Title("Settings")
         Text("Sync", style = Type.title)
         Text(SYNC_TEXT[session.state]!! + if (waiting > 0) " ${changes("waiting" to "waiting")}." else "", Modifier.padding(vertical = Space.s), style = Type.body)
-        Btn("Sync now") { session.syncNow() }
+        if (session.state == SyncState.blocked) Btn("Allow access", primary = true) { ask.launch(HomeNetwork.PERMISSION) }
+        else Btn("Sync now") { session.syncNow() }
         Heading("Week starts on")
         Choice(journal.firstWeekday, listOf(Triple(1, "Monday", null), Triple(0, "Sunday", null))) { journal.setFirstWeekday(it) }
         Heading("Devices")

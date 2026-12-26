@@ -17,7 +17,7 @@ import java.time.ZoneId
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
-enum class SyncState(val label: String) { synced("Synced"), syncing("Syncing"), offline("Offline"), signin("Sign in again"), refused("Sync problem") }
+enum class SyncState(val label: String) { synced("Synced"), syncing("Syncing"), offline("Offline"), signin("Sign in again"), refused("Sync problem"), blocked("No network access") }
 class Notice(val text: String, val undo: Undo?)
 
 class App : Application() {
@@ -94,7 +94,10 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
     private fun startSync() {
         val j = journal ?: return
         if (syncer != null || address.isEmpty()) return
-        syncer = Syncer(j.store, http) { s -> main.post { state = s } }.also { it.start() }
+        syncer = Syncer(j.store, http) { s ->
+            val now = if (s == SyncState.offline && HomeNetwork.blocks(context, address)) SyncState.blocked else s
+            main.post { state = now }
+        }.also { it.start() }
     }
     fun syncNow() { syncer?.nudge() }
 

@@ -68,6 +68,10 @@ jobs:
 
   phone:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        android: ["34", "37.0"] # before and after apps had to ask to reach the home network
     permissions:
       contents: write # for the screenshots branch
     env:
@@ -89,7 +93,7 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          image="system-images;android-34;default;x86_64"
+          image="system-images;android-${{ matrix.android }};default;x86_64"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" emulator platform-tools "$image" < /dev/null > /dev/null
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n phone -k "$image" -d pixel_6
@@ -100,10 +104,10 @@ jobs:
       - if: always() && github.ref == 'refs/heads/main' && github.event_name == 'push'
         run: |
           cd shots-phone || exit 0
-          git init -q -b screenshots-phone
+          git init -q -b "screenshots-phone-${{ matrix.android }}"
           git add .
           git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Screenshots of $GITHUB_SHA"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" screenshots-phone
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" "screenshots-phone-${{ matrix.android }}"
 
   browser:
     runs-on: ubuntu-latest

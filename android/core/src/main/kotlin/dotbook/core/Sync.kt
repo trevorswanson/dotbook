@@ -104,3 +104,11 @@ class Http(address: String, private val token: String = "") : Link {
         }
     }
 }
+
+/** The address ranges that Android 17 counts as the home network. */
+fun isHomeAddress(a: java.net.InetAddress): Boolean {
+    if (a.isLoopbackAddress) return false
+    if (a.isSiteLocalAddress || a.isLinkLocalAddress || a.isMulticastAddress) return true
+    val b = a.address.map { it.toInt() and 0xff }
+    return if (b.size == 4) b[0] == 100 && b[1] in 64..127 else b[0] and 0xfe == 0xfc
+}
