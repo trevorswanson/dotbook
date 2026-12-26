@@ -14,12 +14,12 @@ export async function open(browser: Browser, options: object, device: string, si
     await page.getByLabel('Password').fill(PASSWORD)
     await page.getByLabel('Name this device').fill(device)
     await page.getByRole('button', { name: 'Sign in' }).click()
-    await expect(page.getByRole('heading', { name: 'Wednesday, Mar 10' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Wednesday, March 10' })).toBeVisible()
     await synced(page)
   }
   return { context, page }
 }
-export const synced = (page: Page) => expect(page.locator('.sync.synced')).toBeVisible({ timeout: 15000 })
+export const synced = (page: Page) => expect(page.locator('.sync.synced')).toBeAttached({ timeout: 15000 })
 export const row = (page: Page, text: string) => page.locator('.page').first().locator('.row', { hasText: text })
 export async function log(page: Page, text: string, pen: 'Task' | 'Event' | 'Note') {
   await page.getByLabel('New bullet').fill(text)

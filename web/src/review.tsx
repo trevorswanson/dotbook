@@ -1,4 +1,4 @@
-import { addDays, addMonths, dayLabel, dayOf, daysIn, isDay, isMonth, longDay, monthName, weekRange } from './core/dates'
+import { addDays, addMonths, dayLabel, dayOf, daysIn, isDay, isMonth, longDay, monthName, weekRange, weekTitle } from './core/dates'
 import { dayOn, type Item } from './core/journal'
 import { plainLine, Row } from './item'
 import { Turn } from './pages'
@@ -98,8 +98,11 @@ export function ReviewPage({ kind, period }: { kind: 'w' | 'm'; period: string }
   const Step = ({ children }: { children: string }) => <h2 class="step"><span>{++step}</span>{children}</h2>
   return (
     <section class="page">
-      <header><div><h1>{reviewName(id)}</h1><p class="quiet under">{done && <span>Reviewed {dayLabel(dayOf(new Date(done)), now)}</span>}<Link to="/review">All reviews</Link></p></div>
-        <Turn back={shift(-1)} next={to < now ? shift(1) : undefined} label={kind === 'w' ? 'week' : 'month'} /></header>
+      <header>
+        <h1 aria-label={reviewName(id)}>{kind === 'w' ? weekTitle(period) : monthName(period)}</h1>
+        <Turn back={shift(-1)} next={to < now ? shift(1) : undefined} label={kind === 'w' ? 'week' : 'month'} />
+        <p class="quiet under">{done && <span>Reviewed {dayLabel(dayOf(new Date(done)), now)}</span>}<Link to="/review">All reviews</Link></p>
+      </header>
       {wrote.length > 0 && <dl class="wrote" aria-label="What you wrote">{wrote.map(([q, a]) => <div key={q}><dt>{q}</dt><dd>{a}</dd></div>)}</dl>}
 
       <Step>Look back</Step>

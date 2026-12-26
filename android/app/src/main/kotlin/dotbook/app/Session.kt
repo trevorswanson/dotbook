@@ -23,6 +23,11 @@ enum class SyncState(val label: String) { synced("Synced"), syncing("Syncing"), 
     /** Nothing syncs until the person does something about it. */
     val trouble get() = this == signin || this == refused || this == blocked
 }
+enum class Theme(val label: String) { auto("Auto"), light("Light"), dark("Dark") }
+enum class TextSize(val label: String, val scale: Float) { small("Small", .9f), normal("Normal", 1f), large("Large", 1.15f) }
+/** How the app looks on this phone. */
+data class Look(val theme: Theme = Theme.auto, val size: TextSize = TextSize.normal, val dots: Boolean = true)
+
 class Notice(val text: String, val undo: Undo?)
 
 class App : Application() {
@@ -48,6 +53,12 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
     var today by mutableStateOf(LocalDate.now().toString())
     var state by mutableStateOf(SyncState.syncing); private set
     var notice by mutableStateOf<Notice?>(null)
+    /** Each phone has its own. Kept when signing out. */
+    var look by mutableStateOf(Look(
+        Theme.entries.find { it.name == prefs.getString(THEME, null) } ?: Theme.auto,
+        TextSize.entries.find { it.name == prefs.getString(TEXT_SIZE, null) } ?: TextSize.normal,
+        prefs.getBoolean(DOTS, true),
+    )); private set
     /** When to remind about reviews. null until the person has chosen. Each phone has its own. */
     var remind by mutableStateOf(prefs.getString(REMIND, null)?.let { r -> Remind.entries.find { it.name == r } }); private set
     /** Whether Android lets the reminders through. */
@@ -60,6 +71,10 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
     fun say(text: String, undo: Undo? = null) { notice = Notice(text, undo) }
     fun dayOf(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().toString()
 
+    fun lookLike(choice: Look) {
+        prefs.edit { putString(THEME, choice.theme.name); putString(TEXT_SIZE, choice.size.name); putBoolean(DOTS, choice.dots) }
+        look = choice
+    }
     fun remindAt(choice: Remind) {
         prefs.edit { putString(REMIND, choice.name) }
         remind = choice
@@ -178,6 +193,9 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
         private const val ADDRESS = "address"
         private const val TOKEN = "token"
         private const val DEVICE = "device"
+        private const val THEME = "theme"
+        private const val TEXT_SIZE = "textSize"
+        private const val DOTS = "dots"
         private const val REMIND = "remind"
         private const val REMINDED = "reminded"
         val phoneName: String get() = Build.MODEL ?: "Android phone"

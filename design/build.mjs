@@ -22,9 +22,14 @@ ${Object.entries(t.type).map(([k, v]) => `  --type-${k}: ${v.weight} ${v.size / 
   --font: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
 ${vars('dark').replace(/^/gm, '  ')}
   }
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] {
+  color-scheme: dark;
+${vars('dark')}
 }
 `
 const ts = `// ${note}

@@ -22,8 +22,8 @@ import androidx.compose.ui.unit.dp
 import dotbook.app.Session
 import dotbook.core.*
 
-fun whenLabel(i: Item, today: String): String {
-    val parts = listOfNotNull(i.date?.let { dayLabel(it, today) }, i.time?.let(::timeLabel)).joinToString(", ")
+fun Journal.whenLabel(i: Item, today: String): String {
+    val parts = listOfNotNull(i.date?.let { dayLabel(it, today) }, i.time?.let(::clock)).joinToString(", ")
     return if (parts.isNotEmpty() && i.by) "Due $parts" else parts
 }
 fun plain(i: Item) = Line(i, 0.0)
@@ -65,7 +65,7 @@ fun Bullet(session: Session, journal: Journal, line: Line, nested: Boolean = fal
         ) {
             Text(i.text.ifEmpty { "Empty" }, color = if (quiet) p.ink2 else p.ink, style = Type.body, textDecoration = if (i.dropped) TextDecoration.LineThrough else null)
             val here = i.log == "d/${i.date}" && !i.by && !loose // the page already says which day
-            val shown = if (here) i.time?.let(::timeLabel).orEmpty() else whenLabel(i, today)
+            val shown = if (here) i.time?.let(journal::clock).orEmpty() else journal.whenLabel(i, today)
             val clash = !gone && journal.conflicts(i.id).isNotEmpty()
             if (shown.isNotEmpty() || gone || hint != null || clash || i.body.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                 if (shown.isNotEmpty()) Quiet(shown, color = if (i.by && i.date.orEmpty() < today && i.isOpen) p.red else p.ink2)
@@ -142,7 +142,7 @@ fun ItemSheet(session: Session, journal: Journal, id: String, onClose: () -> Uni
         SubHeading("Date")
         Chips {
             Btn(i.date?.let { dayLabel(it, today) } ?: "Add a date") { ask = Ask.date }
-            Btn(i.time?.let(::timeLabel) ?: "Add a time") { ask = Ask.time }
+            Btn(i.time?.let(journal::clock) ?: "Add a time") { ask = Ask.time }
             if (i.date != null || i.time != null) Btn("Clear", quiet = true) { date(When(null, null)) }
         }
         if (i.date != null && i.kind == Kind.task) Row(
@@ -170,7 +170,7 @@ fun ItemSheet(session: Session, journal: Journal, id: String, onClose: () -> Uni
         Ask.collection -> CollectionSheet(journal, { ask = null }) { moveTo("c/$it") }
         Ask.date -> DayDialog(i.date ?: today, { ask = null }) { date(When(it, i.time, i.by)) }
         Ask.time -> {
-            val state = rememberTimePickerState(i.time?.take(2)?.toInt() ?: 9, i.time?.drop(3)?.toInt() ?: 0)
+            val state = rememberTimePickerState(i.time?.take(2)?.toInt() ?: 9, i.time?.drop(3)?.toInt() ?: 0, journal.hours24)
             TimePickerDialog(onDismissRequest = { ask = null }, title = {}, confirmButton = {
                 Btn("Choose", primary = true) {
                     date(When(i.date, "%02d:%02d".format(state.hour, state.minute), i.by))

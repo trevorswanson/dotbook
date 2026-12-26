@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -63,6 +64,7 @@ fun rememberDraft(start: String = ""): Draft = rememberSaveable(saver = Draft.sa
  * Type, then press one of three pens. Dates are read from the text and shown before anything is saved.
  * [away]: [from] is not the page on screen, so say where the bullet goes.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CaptureBar(session: Session, journal: Journal, from: String, draft: Draft = rememberDraft(), away: Boolean = false, focus: Boolean = false, onDone: () -> Unit = {}) = with(draft) {
     val p = palette
@@ -74,6 +76,13 @@ fun CaptureBar(session: Session, journal: Journal, from: String, draft: Draft = 
     LaunchedEffect(from) { if (page != from) { page = from; keep = null } } // that was a choice about the page before
 
     val picked = date != null || month != null
+    // The pens come out when writing starts, and leave the room to the page before that. Putting the keyboard away counts as stopping.
+    var focused by remember { mutableStateOf(false) }
+    var writing by remember { mutableStateOf(false) }
+    val keyboard = WindowInsets.isImeVisible
+    var hadKeyboard by remember { mutableStateOf(keyboard) }
+    LaunchedEffect(keyboard) { if (keyboard != hadKeyboard) { hadKeyboard = keyboard; writing = keyboard && focused } }
+    val open = focus || writing || text.isNotEmpty() || picked || star || idea
     val c = capture(text, today, !plain && !picked).let { if (picked) it.copy(date = date, month = month) else it }
     val suggested = c.kind ?: Kind.task
     val at = place(c, from, today, keep)
@@ -94,7 +103,7 @@ fun CaptureBar(session: Session, journal: Journal, from: String, draft: Draft = 
         if (dated && text.isNotBlank()) {
             val whenText = listOfNotNull(
                 c.date?.let { (if (c.by) "Due " else "") + dayLabel(it, today) }, c.month?.let(::monthName),
-                c.time?.let { (if (c.by && c.date == null) "by " else "") + timeLabel(it) },
+                c.time?.let { (if (c.by && c.date == null) "by " else "") + journal.clock(it) },
             ).joinToString(", ")
             Row(
                 Modifier.padding(bottom = Space.s).fillMaxWidth().clip(RoundedCornerShape(Radius.control)).background(p.penSoft).padding(start = Space.m).semantics { liveRegion = LiveRegionMode.Polite },
@@ -118,7 +127,7 @@ fun CaptureBar(session: Session, journal: Journal, from: String, draft: Draft = 
         Column(Modifier.fillMaxWidth().clip(shape).background(p.sheet).border(1.dp, p.line, shape)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Field(
-                    text, { text = it.replace(LINE_ENDS, " "); if (it.isEmpty()) { plain = false; keep = null } }, "New bullet", Modifier.weight(1f).focusRequester(focuser).onPreviewKeyEvent {
+                    text, { text = it.replace(LINE_ENDS, " "); if (it.isEmpty()) { plain = false; keep = null } }, "New bullet", Modifier.weight(1f).focusRequester(focuser).onFocusChanged { focused = it.isFocused; writing = it.isFocused }.onPreviewKeyEvent {
                         val enter = it.key == Key.Enter || it.key == Key.NumPadEnter
                         if (enter && it.type == KeyEventType.KeyDown) log(suggested)
                         enter
@@ -130,8 +139,8 @@ fun CaptureBar(session: Session, journal: Journal, from: String, draft: Draft = 
                 IconBtn(Glyph.idea.path, if (idea) "Marked as an idea" else "Idea", color = if (idea) p.pen else p.ink2, width = 40.dp) { idea = !idea }
                 IconBtn(Icons.calendar, "Pick a date", width = 40.dp) { picking = true }
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
-            Row(Modifier.padding(Space.xs), Arrangement.spacedBy(Space.xs)) {
+            if (open) Hairline()
+            if (open) Row(Modifier.padding(Space.xs), Arrangement.spacedBy(Space.xs)) {
                 for (kind in Kind.entries) {
                     val lit = kind == suggested && c.text.isNotEmpty()
                     Btn(kind.label, Modifier.weight(1f), kind.glyph, primary = lit, quiet = !lit, pad = Space.xs) { log(kind) }

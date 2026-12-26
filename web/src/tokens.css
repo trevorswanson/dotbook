@@ -31,7 +31,7 @@
   --font: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --page: #12161D;
     --sheet: #1B212B;
     --dot: #2F3846;
@@ -43,4 +43,18 @@
     --on-pen: #101838;
     --red: #FF9A90;
   }
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #12161D;
+  --sheet: #1B212B;
+  --dot: #2F3846;
+  --line: #2A323F;
+  --ink: #E7EAF0;
+  --ink2: #9AA5B8;
+  --pen: #9DB0FF;
+  --pen-soft: #26305A;
+  --on-pen: #101838;
+  --red: #FF9A90;
 }
