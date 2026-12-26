@@ -61,7 +61,7 @@ fun Sorter(session: Session, journal: Journal, month: String? = null, done: Stri
             GlyphIcon(item.kind.glyph)
             Column {
                 Text(item.text, style = Type.title)
-                Quiet(listOf(journal.pageName(item.log, today), whenLabel(item, today)).filter { it.isNotEmpty() }.joinToString(" · "))
+                Quiet(listOf(journal.pageName(item.log, today), journal.whenLabel(item, today)).filter { it.isNotEmpty() }.joinToString(" · "))
                 val moved = journal.timesMoved(item.id)
                 if (moved >= 2) Text("Moved $moved times. Still worth writing down again?", Modifier.padding(top = Space.s), style = Type.body)
             }

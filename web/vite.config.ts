@@ -8,9 +8,9 @@ const offline = (): Plugin => ({
   apply: 'build',
   generateBundle(_, bundle) {
     const built = Object.keys(bundle).filter((f) => f !== 'index.html' && !f.includes('latin-ext')).map((f) => '/' + f)
-    const files = ['/', '/icon.svg', '/icon-192.png', '/manifest.webmanifest', ...built]
+    const files = ['/', '/look.js', '/icon.svg', '/icon-192.png', '/manifest.webmanifest', ...built]
     const source = readFileSync('src/sw.js', 'utf8')
-    const id = createHash('sha256').update(source + JSON.stringify(Object.keys(bundle)) + readFileSync('index.html', 'utf8')).digest('hex').slice(0, 12)
+    const id = createHash('sha256').update(source + JSON.stringify(Object.keys(bundle)) + readFileSync('index.html', 'utf8') + readFileSync('public/look.js', 'utf8')).digest('hex').slice(0, 12)
     this.emitFile({ type: 'asset', fileName: 'sw.js', source: source.replace('__CACHE__', id).replace('__FILES__', JSON.stringify(files)) })
   },
 })

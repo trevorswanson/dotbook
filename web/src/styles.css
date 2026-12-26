@@ -44,6 +44,9 @@ textarea { display: block; resize: vertical; field-sizing: content; max-height: 
 
 .glyph { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .glyph .f { fill: currentColor; stroke: none; }
+html[data-size='small'] { font-size: 90%; }
+html[data-size='large'] { font-size: 115%; }
+html[data-paper='plain'] body { background-image: none; }
 @media (prefers-reduced-motion: no-preference) {
   .glyph.draw path:not(.f) { stroke-dasharray: 1; animation: draw var(--motion-draw) ease-out; }
   @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
@@ -60,7 +63,8 @@ nav {
 .nav-collections { display: none; }
 /* Settings, beside the title of every page. A dot says when the server is out of reach or needs something. */
 .corner { width: 100%; position: relative; max-width: var(--size-column); margin: 0 auto; }
-.sync { position: absolute; z-index: 2; top: var(--space-l); margin-top: -6px; right: var(--space-s); width: var(--size-row); padding: 0; border: 0; background: none; color: var(--ink2); }
+.sync { position: absolute; z-index: 2; top: var(--space-m); right: var(--space-s); width: var(--size-row); padding: 0; border: 0; background: none; color: var(--ink2); }
+.sync[aria-current] { visibility: hidden; } /* on the settings page itself */
 .sync span { display: none; }
 .sync i { display: none; position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ink2); background: var(--page); }
 .sync:is(.offline, .signin, .refused) i { display: block; }
@@ -69,16 +73,20 @@ nav {
 main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .page { width: 100%; max-width: var(--size-column); margin: 0 auto; padding: var(--space-s) var(--space-l) var(--space-l); display: flex; flex-direction: column; min-width: 0; }
 .facing { display: none; }
-header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-xs); margin: var(--space-s) 0 var(--space-m); padding-right: 36px; }
-.turn { display: flex; margin: -6px 0; }
-.turn .icon { width: 36px; }
-header:has(.turn) h1 { font-size: clamp(1.15rem, 5.4vw, 1.75rem); } /* "Wednesday, Mar 30" on one line */
+/* The title and its buttons on one line. What says more about the page, like the date, has the whole line under it. */
+header { display: flex; flex-wrap: wrap; align-items: flex-start; margin: var(--space-xs) 0 var(--space-m); padding-right: 40px; }
+header h1, header .big { flex: 1; min-width: 0; padding: 6px 0; overflow-wrap: anywhere; }
+header .under { flex-basis: 100%; }
+.turn { display: flex; }
+header:has(.turn) h1 { font-size: clamp(1.125rem, 6.7vw, 1.75rem); white-space: nowrap; } /* "Wednesday" and "Week of Mar 30" beside the buttons, on a small phone too */
 
 button.zoom { min-height: 0; padding: 0; border: 0; background: none; font: inherit; text-align: left; }
 @media (hover: hover) { button.zoom:hover { color: var(--pen); } }
 .under { display: flex; flex-wrap: wrap; gap: 0 var(--space-l); }
-.under a { font: inherit; text-decoration: underline; padding: var(--space-xs) 0; }
-.under span { padding: var(--space-xs) 0; }
+.under a { font: inherit; text-decoration: underline; padding: 2px 0; }
+.under { align-items: baseline; }
+.under span { padding: 2px 0; }
+.under .date { font: var(--type-body); padding: 0; }
 
 /* ---- zoomed out ---- */
 .picker-head { display: flex; align-items: center; justify-content: space-between; min-height: var(--size-row); }
@@ -149,6 +157,9 @@ button.bullet[aria-pressed='true'] { background: none; }
 .capture-line .icon { width: 38px; height: 52px; }
 .capture-line .icon[aria-pressed='true'] { color: var(--red); background: none; }
 .pens { display: flex; border-top: 1px solid var(--line); padding: var(--space-xs); gap: var(--space-xs); }
+@media (max-width: 719px) { /* the pens come out when writing starts, and leave the room to the page before that */
+  .foot .capture:not(:focus-within, .begun) .pens { display: none; }
+}
 .pen { flex: 1; border-color: transparent; background: none; padding: 0; gap: var(--space-xs); }
 .pen.on { background: var(--pen); color: var(--on-pen); }
 .reading { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-m); padding: 0 0 0 var(--space-m); min-height: 40px; padding-top: 6px; margin-bottom: var(--space-s); border-radius: var(--radius-control); background: var(--pen-soft); font: var(--type-small); position: relative; padding-right: 44px; }
@@ -183,7 +194,7 @@ button.bullet[aria-pressed='true'] { background: none; }
 .after { margin-top: var(--space-xl); }
 .habits { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-s); }
 .habits button { display: grid; grid-template-columns: 24px 1fr; gap: 0 var(--space-s); padding: var(--space-s) var(--space-m); text-align: left; justify-items: start; }
-.habits button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.habits button span { overflow-wrap: anywhere; max-width: 100%; }
 .habits small { grid-column: 2; }
 
 .calendar li { display: flex; gap: var(--space-s); min-height: 32px; border-bottom: 1px solid transparent; }
@@ -224,7 +235,18 @@ kbd { display: none; font: var(--type-small); color: var(--ink2); margin-left: a
 .tally li > :first-child { flex: 1; }
 .week-dots { color: var(--ink2); display: flex; }
 .week-dots .glyph { width: 20px; }
-.devices li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-m); padding: var(--space-s) 0; border-bottom: 1px solid var(--line); }
+.panel { background: var(--sheet); border: 1px solid var(--line); border-radius: var(--radius-sheet); padding: 0 var(--space-l); }
+.panel button { flex: none; }
+.settings h2 { margin-top: var(--space-l); }
+.settings .note { margin: var(--space-xs) var(--space-l) 0; }
+.settings .version { margin-top: var(--space-m); text-align: center; }
+.setting { padding: var(--space-m) 0; }
+.setting + .setting { border-top: 1px solid var(--line); }
+.setting .choice { margin: var(--space-s) 0 0; }
+.setting .choice button { flex: 1; }
+.line { display: flex; align-items: center; justify-content: space-between; gap: var(--space-m); padding: var(--space-m) 0; }
+.devices li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-m); padding: var(--space-s) 0; }
+.devices li + li { border-top: 1px solid var(--line); }
 .devices small { display: block; }
 
 .sheet { width: min(100%, 520px); max-width: none; max-height: 92dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; background: var(--sheet); color: inherit; }
@@ -250,10 +272,10 @@ kbd { display: none; font: var(--type-small); color: var(--ink2); margin-left: a
   .sync span { display: block; text-align: left; }
   .sync small { display: block; }
   .sync i { position: static; margin-left: auto; }
-  .sync[aria-current] { color: var(--pen); }
+  .sync[aria-current] { visibility: visible; color: var(--pen); }
   .sync:is(.signin, .refused) small { color: var(--red); }
   .page { padding-top: var(--space-xxl); }
-  header { padding-right: 0; gap: var(--space-m); }
+  header { padding-right: 0; }
   .nav-collections { display: block; margin-top: var(--space-l); padding-top: var(--space-m); border-top: 1px solid var(--line); }
   .nav-collections a { display: block; padding: 6px var(--space-m); font: var(--type-small); color: var(--ink2); text-decoration: none; border-radius: var(--radius-control); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .nav-collections a[aria-current], .nav-collections a:hover { background: var(--pen-soft); color: var(--ink); }

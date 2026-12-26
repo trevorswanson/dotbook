@@ -86,16 +86,13 @@ fun ReviewPage(session: Session, journal: Journal, id: String, nav: Nav) {
     val review = journal.review(id)
     val focus = LocalFocusManager.current
     PageFrame(session, journal) {
-        Title(reviewName(id), "All reviews", { nav.go(Route.Reviews) }, oneLine = true) {
+        Title(if (week) weekTitle(period) else monthName(period), review.done?.let { "Reviewed " + dayLabel(session.dayOf(it), today) }.orEmpty(), "All reviews", { nav.go(Route.Reviews) }, reviewName(id), oneLine = true) {
             fun shift(n: Int) = nav.go(Route.Review(if (week) "w:" + addDays(period, 7 * n) else "m:" + addMonths(period, n)))
             val name = if (week) "week" else "month"
-            IconBtn(Icons.back, "Previous $name", width = TURN) { shift(-1) }
-            if (days.last() < today) IconBtn(Icons.next, "Next $name", width = TURN) { shift(1) } else Spacer(Modifier.width(TURN))
+            IconBtn(Icons.back, "Previous $name") { shift(-1) }
+            if (days.last() < today) IconBtn(Icons.next, "Next $name") { shift(1) } else Spacer(Modifier.width(Size.row))
         }
-        review.done?.let { done ->
-            Quiet("Reviewed " + dayLabel(session.dayOf(done), today))
-            Wrote(PROMPTS[id[0]]!!.zip(review.answers.map { it.trim() }).filter { it.second.isNotEmpty() })
-        }
+        if (review.done != null) Wrote(PROMPTS[id[0]]!!.zip(review.answers.map { it.trim() }).filter { it.second.isNotEmpty() })
 
         var n = 1
         Step(n++, "Look back")

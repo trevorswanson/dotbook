@@ -1,5 +1,6 @@
 package dotbook.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -8,21 +9,30 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import dotbook.app.Look
 import dotbook.app.R
+import dotbook.app.TextSize
+import dotbook.app.Theme
 
 val LocalPalette = staticCompositionLocalOf { LightPalette }
+private val LocalLook = staticCompositionLocalOf { Look() }
 val palette @Composable get() = LocalPalette.current
 
 @OptIn(ExperimentalTextApi::class)
@@ -40,8 +50,13 @@ object Type {
 }
 
 @Composable
-fun DotbookTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun DotbookTheme(look: Look = Look(), content: @Composable () -> Unit) {
+    val dark = when (look.theme) { Theme.auto -> isSystemInDarkTheme(); Theme.light -> false; Theme.dark -> true }
     val p = if (dark) DarkPalette else LightPalette
+    // Android draws the clock and the battery for its own theme, which may not be the one picked here.
+    LocalActivity.current?.window?.let { w ->
+        SideEffect { WindowCompat.getInsetsController(w, w.decorView).run { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark } }
+    }
     // Material is only used for sheets and pickers. This gives them the same colors and type.
     val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
         primary = p.pen, onPrimary = p.onPen, primaryContainer = p.penSoft, onPrimaryContainer = p.ink, secondaryContainer = p.penSoft, onSecondaryContainer = p.ink,
@@ -54,16 +69,26 @@ fun DotbookTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () 
         bodyLarge = Type.body, bodyMedium = Type.body, bodySmall = Type.small, labelLarge = Type.strong, labelMedium = Type.small, labelSmall = Type.small,
     )
     MaterialTheme(scheme, typography = type) {
-        CompositionLocalProvider(LocalPalette provides p, LocalContentColor provides p.ink, content = content)
+        CompositionLocalProvider(LocalPalette provides p, LocalLook provides look, LocalContentColor provides p.ink) { TextScale(content) }
     }
+}
+
+/** Applies the text size from the settings, on top of Android's own. A sheet is a window of its own, which starts again from Android's. */
+@Composable
+fun TextScale(content: @Composable () -> Unit) {
+    val size = LocalLook.current.size
+    if (size == TextSize.normal) return content()
+    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, LocalConfiguration.current.fontScale * size.scale), content = content)
 }
 
 /** The dot grid every page is drawn on. */
 @Composable
 fun Modifier.paper(): Modifier {
     val p = palette
+    val dots = LocalLook.current.dots
     return drawBehind {
         drawRect(p.page)
+        if (!dots) return@drawBehind
         val step = Size.grid.toPx()
         val r = 1.1.dp.toPx()
         var y = step / 2

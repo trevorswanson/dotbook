@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
@@ -20,10 +21,13 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dotbook.app.BuildConfig
 import dotbook.app.HomeNetwork
 import dotbook.app.Session
 import dotbook.app.SyncState
+import dotbook.app.TextSize
+import dotbook.app.Theme
 import dotbook.core.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -66,7 +70,7 @@ private val TABS = listOf(
 )
 
 @Composable
-fun Root(session: Session) = DotbookTheme {
+fun Root(session: Session) = DotbookTheme(session.look) {
     Box(Modifier.fillMaxSize().paper()) {
         val journal = session.journal
         if (!session.signedIn) Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(Space.l, 64.dp)) { SignIn(session) }
@@ -154,7 +158,7 @@ private fun Tabs(route: Route, nav: Nav) {
                 val on = t.owns(route)
                 Column(Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Tab) { nav.go(t.route) }.semantics(mergeDescendants = true) { selected = on }, Arrangement.Center, Alignment.CenterHorizontally) {
                     PathIcon(t.icon, color = if (on) p.pen else p.ink2)
-                    Text(t.name, color = if (on) p.pen else p.ink2, maxLines = 1, softWrap = false, style = if (on) Type.small.copy(fontWeight = Type.title.fontWeight) else Type.small)
+                    Text(t.name, color = if (on) p.pen else p.ink2, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(9.sp, Type.small.fontSize, .5.sp), style = if (on) Type.small.copy(fontWeight = Type.title.fontWeight) else Type.small)
                 }
             }
         }
@@ -167,7 +171,7 @@ private fun SettingsBtn(session: Session, onClick: () -> Unit) {
     val p = palette
     val offline = session.state == SyncState.offline
     Box {
-        IconBtn(Icons.settings, "Settings. ${session.state.label}", width = 40.dp, onClick = onClick)
+        IconBtn(Icons.settings, "Settings. ${session.state.label}", onClick = onClick)
         if (offline || session.state.trouble) Box(
             Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 4.dp).size(10.dp).background(if (offline) p.page else p.red, CircleShape).border(2.dp, if (offline) p.ink2 else p.red, CircleShape),
         )
@@ -197,7 +201,7 @@ fun NoticeBar(session: Session, modifier: Modifier = Modifier) {
 
 /** Only the capture bar, above the keyboard. */
 @Composable
-fun QuickCapture(session: Session, start: String, onDone: () -> Unit) = DotbookTheme {
+fun QuickCapture(session: Session, start: String, onDone: () -> Unit) = DotbookTheme(session.look) {
     val journal = session.journal
     Box(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClickLabel = "Close", onClick = onDone).safeDrawingPadding(), Alignment.BottomCenter) {
         if (journal != null) Box(Modifier.padding(Space.s).widthIn(max = Size.column).clip(RoundedCornerShape(Radius.sheet)).background(palette.sheet).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}.padding(Space.m)) {
@@ -304,29 +308,48 @@ fun SettingsPage(session: Session, journal: Journal) {
     fun changes(verb: Pair<String, String>) = if (waiting == 1) "1 change ${verb.first}" else "$waiting changes ${verb.second}"
     PageFrame(session, journal) {
         Title("Settings")
-        Text("Sync", style = Type.title)
-        Text(SYNC_TEXT[session.state]!! + if (waiting > 0) " ${changes("waiting" to "waiting")}." else "", Modifier.padding(vertical = Space.s), style = Type.body)
-        if (session.state == SyncState.blocked) Btn("Allow access", primary = true) { ask.launch(HomeNetwork.PERMISSION) }
-        else Btn("Sync now") { session.syncNow() }
-        Heading("Week starts on")
-        Choice(journal.firstWeekday, listOf(Triple(1, "Monday", null), Triple(0, "Sunday", null))) { journal.setFirstWeekday(it) }
+        Panel("Sync") {
+            Row(Modifier.padding(vertical = Space.m), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
+                Text(SYNC_TEXT[session.state]!! + if (waiting > 0) " ${changes("waiting" to "waiting")}." else "", Modifier.weight(1f), style = Type.body)
+                if (session.state == SyncState.blocked) Btn("Allow access", primary = true) { ask.launch(HomeNetwork.PERMISSION) }
+                else Btn("Sync now") { session.syncNow() }
+            }
+        }
+        Panel("Look", "Only on this phone.") {
+            val look = session.look
+            Setting("Theme", look.theme, Theme.entries.map { it to it.label }) { session.lookLike(look.copy(theme = it)) }
+            Hairline()
+            Setting("Text size", look.size, TextSize.entries.map { it to it.label }) { session.lookLike(look.copy(size = it)) }
+            Hairline()
+            Setting("Paper", look.dots, listOf(true to "Dots", false to "Plain")) { session.lookLike(look.copy(dots = it)) }
+        }
+        Panel("Journal", "The same on all your devices.") {
+            Setting("Week starts on", journal.firstWeekday, listOf(6 to "Saturday", 0 to "Sunday", 1 to "Monday")) { journal.setFirstWeekday(it) }
+            Hairline()
+            Setting("Times", journal.hours24, listOf(false to "3:30 PM", true to "15:30")) { journal.setHours24(it) }
+        }
         ReminderSettings(session)
-        Heading("Devices")
-        if (devices == null) Quiet("Shown when the server is in reach.")
-        for (d in devices.orEmpty()) Row(Modifier.padding(vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Text(d.name, style = Type.body); Quiet(if (d.id == me) "This device" else "Last seen " + dayLabel(session.dayOf(d.seen), session.today)) }
-            if (d.id != me) Btn("Sign out") {
-                scope.launch {
-                    val ok = withContext(Dispatchers.IO) { runCatching { session.http.call("DELETE", "/api/devices/${d.id}") }.isSuccess }
-                    session.say(if (ok) "${d.name} was signed out" else "That did not work. Try again when you are online.")
-                    load()
+        Panel("Devices") {
+            if (devices == null) Quiet("Shown when the server is in reach.", Modifier.padding(vertical = Space.m))
+            devices.orEmpty().forEachIndexed { n, d ->
+                if (n > 0) Hairline()
+                Row(Modifier.padding(vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(d.name, style = Type.body); Quiet(if (d.id == me) "This device" else "Last seen " + dayLabel(session.dayOf(d.seen), session.today)) }
+                    if (d.id != me) Btn("Sign out") {
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) { runCatching { session.http.call("DELETE", "/api/devices/${d.id}") }.isSuccess }
+                            session.say(if (ok) "${d.name} was signed out" else "That did not work. Try again when you are online.")
+                            load()
+                        }
+                    }
                 }
             }
         }
-        Heading("This phone")
-        Quiet(session.address, Modifier.padding(bottom = Space.s))
-        Btn("Sign out", danger = true) { leaving = true }
-        Quiet("App ${BuildConfig.VERSION_NAME}" + if (server.isNotEmpty()) ", server $server" else "", Modifier.padding(top = Space.l))
+        Btn("Sign out of this phone", Modifier.padding(top = Space.xl).fillMaxWidth(), danger = true) { leaving = true }
+        Column(Modifier.padding(top = Space.m).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (session.address.isNotEmpty()) Quiet(session.address)
+            Quiet("App ${BuildConfig.VERSION_NAME}" + if (server.isNotEmpty()) ", server $server" else "")
+        }
     }
     if (leaving) Sheet({ leaving = false }) {
         Text("Sign out of this phone?", style = Type.title)

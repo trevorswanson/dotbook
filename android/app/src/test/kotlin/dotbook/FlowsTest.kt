@@ -6,10 +6,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import dotbook.app.Look
 import dotbook.app.Remind
 import dotbook.app.Reminders
 import dotbook.app.Session
 import dotbook.app.SyncState
+import dotbook.app.TextSize
+import dotbook.app.Theme
 import dotbook.core.*
 import dotbook.ui.*
 import org.junit.Assert.*
@@ -33,7 +36,7 @@ class FlowsTest {
     private fun show(route: Route = Route.Day(null), fill: Journal.() -> Unit = {}) {
         journal = Journal(Store(Clock("test"), MemoryDisk())).also(fill)
         session = Session(RuntimeEnvironment.getApplication()).also { it.useForTest(journal, today) }
-        rule.setContent { DotbookTheme { Shell(session, journal, route) } }
+        rule.setContent { DotbookTheme(session.look) { Shell(session, journal, route) } }
     }
     private fun item(text: String) = journal.items().single { it.text == text }
     private fun log(text: String, pen: String) {
@@ -186,7 +189,7 @@ class FlowsTest {
         rule.onNodeWithText("Garden plans").assertExists()
         tab("Collections")
         press("Garden plans")
-        press("Edit")
+        icon("Edit")
         press("Put away")
         tab("Collections")
         rule.onNode(hasText("Put away") and isHeading()).assertExists()
@@ -234,7 +237,7 @@ class FlowsTest {
         press("Finish review")
         assertEquals("The kitchen moved along", journal.review("w:2027-03-01").answers[0])
         assertNotNull(journal.review("w:2027-03-01").done)
-        assertEquals("back on today", 1, shown("Wednesday, Mar 10"))
+        assertEquals("back on today", 1, shown("Wednesday"))
     }
 
     @Test fun theLoggingBoxIsOnEveryPageAndFollowsIt() {
@@ -276,9 +279,9 @@ class FlowsTest {
         rule.onNodeWithContentDescription("Wednesday, March 10, now, open, has entries").assertExists()
         rule.onNodeWithContentDescription("Sunday, March 7, empty").assertExists()
         icon("Saturday, March 6, has entries")
-        rule.onNodeWithText("Saturday, Mar 6").assertExists()
+        rule.onNodeWithContentDescription("Saturday, March 6").assertExists()
         assertEquals(1, shown("Dinner at Lena and Jo"))
-        press("Saturday, Mar 6") // the title does the same
+        icon("Saturday, March 6") // the title does the same
         press("March 2027")
         icon("April 2027, has entries")
         icon("Thursday, April 22, has entries")
@@ -286,7 +289,7 @@ class FlowsTest {
         icon("Calendar")
         icon("Later month")
         press("Go to today")
-        rule.onNodeWithText("Wednesday, Mar 10").assertExists()
+        rule.onNodeWithText("Wednesday").assertExists()
     }
 
     @Test fun allMonths() {
@@ -297,10 +300,10 @@ class FlowsTest {
         rule.onNodeWithText("2028").assertExists()
         icon("Earlier year")
         icon("July 2027, has entries")
-        rule.onNodeWithText("July 2027").assertExists()
+        rule.onNodeWithContentDescription("July 2027").assertExists()
         assertEquals(1, shown("Lake trip"))
         press("Back to this month")
-        rule.onNodeWithText("March 2027").assertExists()
+        rule.onNodeWithContentDescription("March 2027").assertExists()
     }
 
     @Test fun pastReviews() {
@@ -314,7 +317,7 @@ class FlowsTest {
         icon("Week of February 22, reviewed")
         icon("Next week")
         icon("Next week")
-        rule.onNodeWithText("Week of March 8").assertExists()
+        rule.onNodeWithContentDescription("Week of March 8").assertExists()
         rule.onNodeWithContentDescription("Next week").assertDoesNotExist()
     }
 
@@ -359,15 +362,15 @@ class FlowsTest {
             if (name == "Collections") rule.runOnUiThread { journal.changeCollection(journal.addCollection("Old"), "archived" to true) }
             tab(name)
             rule.onNodeWithText(title).assertExists()
-            assertEquals(0, shown("Wednesday, Mar 10"))
+            assertEquals(0, shown("Wednesday"))
             swipeBack(.6f)
-            assertEquals("today shows under $name", 1, shown("Wednesday, Mar 10"))
+            assertEquals("today shows under $name", 1, shown("Wednesday"))
             assertEquals(1, shown(title))
             rule.runOnUiThread { rule.activity.onBackPressedDispatcher.dispatchOnBackCancelled() }
-            assertEquals("letting go early stays", 0, shown("Wednesday, Mar 10"))
+            assertEquals("letting go early stays", 0, shown("Wednesday"))
             assertEquals(1, shown(title))
             swipeBack(.6f, release = true)
-            assertEquals(1, shown("Wednesday, Mar 10"))
+            assertEquals(1, shown("Wednesday"))
             assertEquals(0, shown(title))
         }
         rule.runOnUiThread { assertFalse("then Android takes over", rule.activity.onBackPressedDispatcher.hasEnabledCallbacks()) }
@@ -403,7 +406,7 @@ class FlowsTest {
         show()
         log("Left over", "Task")
         rule.runOnUiThread { session.today = "2027-03-11" }
-        rule.onNodeWithText("Thursday, Mar 11").assertExists()
+        rule.onNodeWithContentDescription("Thursday, March 11").assertExists()
         assertEquals(0, shown("Left over"))
         press("1 open task from earlier days")
         press("Today")
@@ -426,11 +429,35 @@ class FlowsTest {
         assertEquals(Remind.off, session.remind)
     }
 
+    @Test fun howItLooksAndHowTimesRead() {
+        show(Route.Settings, Demo::fill)
+        press("Dark"); press("Large"); press("Plain"); press("15:30")
+        val bars = androidx.core.view.WindowCompat.getInsetsController(rule.activity.window, rule.activity.window.decorView)
+        assertFalse("Android's clock is light on the dark page", bars.isAppearanceLightStatusBars)
+        assertEquals("kept on the phone", Look(Theme.dark, TextSize.large, dots = false), Session(RuntimeEnvironment.getApplication()).look)
+        tab("Today")
+        assertEquals(1, shown("09:30"))
+        rule.onNodeWithContentDescription("Settings. Synced").performClick()
+        press("3:30 PM")
+        tab("Today")
+        assertEquals(1, shown("9:30 AM"))
+    }
+
+    @Test fun thePensComeOutWhenWritingStarts() {
+        show()
+        assertEquals(0, shown("Event"))
+        rule.onNodeWithContentDescription("New bullet").performClick()
+        assertEquals(1, shown("Event"))
+        rule.onNodeWithContentDescription("New bullet").performTextInput("Half a thought")
+        tab("Month")
+        assertEquals("still there with something typed", 1, shown("Event"))
+    }
+
     @Test fun aTappedReminderOpensItsReview() {
         show(Route.Month(null))
         session.goTo = "w:2027-03-01"
         rule.waitForIdle()
-        assertEquals(1, shown("Week of March 1"))
+        assertEquals(1, shown("Week of Mar 1"))
         assertNull(session.goTo)
     }
 }

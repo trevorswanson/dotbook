@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Capture, pageName } from './capture'
-import { addDays, addMonths, dayLabel, dayTitle, daysIn, isDay, longDay, monthName, monthOf, weekday, weekdayName, weekStart, type Day, type Month } from './core/dates'
+import { addDays, addMonths, dateLine, dayLabel, daysIn, isDay, longDay, monthName, monthOf, weekday, weekdayName, weekStart, type Day, type Month } from './core/dates'
 import type { Habit, Item } from './core/journal'
 import { plainLine, Row, Rows, whenLabel } from './item'
 import { Picker, ZoomTitle } from './picker'
@@ -15,6 +15,7 @@ export function Turn({ back, next, label, all, onAll }: { back: string; next?: s
       <Link to={back} class="icon" aria-label={`Previous ${label}`}><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6l6 6" /></svg></Link>
       {all && <button type="button" class="icon" aria-label={all} title={all} aria-haspopup="dialog" onClick={onAll}><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14v12H5zM5 11h14M9 4.5V8M15 4.5V8" /></svg></button>}
       {next && <Link to={next} class="icon" aria-label={`Next ${label}`}><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6l-6 6" /></svg></Link>}
+      {!next && <span class="icon" />}
     </span>
   )
 }
@@ -46,11 +47,9 @@ export function DayPage({ day }: { day: Day }) {
     <div class="spread">
       <section class="page">
         <header>
-          <div>
-            <ZoomTitle title={dayTitle(day)} onZoom={() => setFar(true)} />
-            {!isToday && <p class="quiet under"><Link to="/">Back to today</Link></p>}
-          </div>
+          <ZoomTitle title={weekdayName(day)} name={longDay(day)} onZoom={() => setFar(true)} />
           <Turn back={path(addDays(day, -1))} next={path(addDays(day, 1))} label="day" all="Calendar" onAll={() => setFar(true)} />
+          <p class="quiet under"><span class="date">{dateLine(day, now)}</span>{!isToday && <Link to="/">Back to today</Link>}</p>
         </header>
         {isToday && <Nudge />}
         {also.length > 0 && <><h2>{!isToday ? 'Dated this day' : also.some((i) => i.date! < now) ? 'Dated today or due' : 'Dated today'}</h2><Elsewhere items={also} /></>}
@@ -107,11 +106,11 @@ function MonthBody({ month, compact }: { month: Month; compact?: boolean }) {
   useEffect(() => setFar(false), [month])
   const heading = (
     <header>
-      <div>{compact ? <h2 class="big"><Link to={'/month/' + month}>{monthName(month)}</Link></h2> : <>
-        <ZoomTitle title={monthName(month)} onZoom={() => setFar(true)} />
-        {month !== monthOf(now) && <p class="quiet under"><Link to="/month">Back to this month</Link></p>}
-      </>}</div>
-      {!compact && <Turn back={'/month/' + addMonths(month, -1)} next={'/month/' + addMonths(month, 1)} label="month" all="All months" onAll={() => setFar(true)} />}
+      {compact ? <h2 class="big"><Link to={'/month/' + month}>{monthName(month)}</Link></h2> : <>
+        <ZoomTitle title={monthName(month).split(' ')[0]} name={monthName(month)} onZoom={() => setFar(true)} />
+        <Turn back={'/month/' + addMonths(month, -1)} next={'/month/' + addMonths(month, 1)} label="month" all="All months" onAll={() => setFar(true)} />
+        <p class="quiet under"><span class="date">{month.slice(0, 4)}</span>{month !== monthOf(now) && <Link to="/month">Back to this month</Link>}</p>
+      </>}
     </header>
   )
   if (compact) return <>{heading}{calendar}<h2>Tasks for the month</h2><Rows lines={tasks} empty="No tasks set for this month." /></>
@@ -250,8 +249,9 @@ export function CollectionPage({ id }: { id: string }) {
   return (
     <section class="page">
       <header>
-        <div><h1>{c.title}</h1>{c.archived && <p class="quiet">Put away</p>}</div>
-        <button type="button" onClick={() => setEditing(true)}>Edit</button>
+        <h1>{c.title}</h1>
+        <button type="button" class="icon" aria-label="Edit" title="Edit" aria-haspopup="dialog" onClick={() => setEditing(true)}><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L15.5 5.5l3 3L9 18zM13.5 7.5l3 3" /></svg></button>
+        {c.archived && <p class="quiet under">Put away</p>}
       </header>
       <Rows lines={journal.page('c/' + id)} empty="Nothing here yet. Tasks you move to a day stay listed here, and get an X when they're done." />
       {editing && (
@@ -277,7 +277,7 @@ export function MigratePage({ month }: { month: boolean }) {
   const name = monthName(m).split(' ')[0]
   return (
     <section class="page">
-      <header><div><h1>{month ? `Set up ${name}` : 'Migrate'}</h1><p class="quiet">{month ? 'From the future log and earlier months' : 'Open tasks from earlier days'}</p></div></header>
+      <header><h1>{month ? `Set up ${name}` : 'Migrate'}</h1><p class="quiet under">{month ? 'From the future log and earlier months' : 'Open tasks from earlier days'}</p></header>
       {month ? <Sorter key="m" find={() => [...journal.waitingFor(m), ...journal.leftInMonths(m)]} done={`${name} is set up.`} />
         : <Sorter key="d" find={() => journal.leftOpen(now)} done="Earlier days are settled." />}
       <p class="after"><Link to="/">Go to today</Link></p>

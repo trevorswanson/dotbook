@@ -27,14 +27,20 @@ fun daysBetween(a: String, b: String) = ChronoUnit.DAYS.between(date(a), date(b)
 
 private fun fmt(p: String) = DateTimeFormatter.ofPattern(p, Locale.US)
 private val LONG = fmt("EEEE, MMMM d")
-private val TITLE = fmt("EEEE, MMM d")
+private val WEEKDAY = fmt("EEEE")
+private val MONTH_DAY = fmt("MMMM d")
+private val MONTH_DAY_YEAR = fmt("MMMM d, yyyy")
+private val MONTH_DAY_SHORT = fmt("MMM d")
 private val SHORT = fmt("EEE, MMM d")
 private val SHORT_YEAR = fmt("MMM d, yyyy")
 private val MONTH = fmt("MMMM yyyy")
 
 fun longDay(day: String): String = date(day).format(LONG)
-/** The title of a day's page: short enough for one line on a phone. */
-fun dayTitle(day: String): String = date(day).format(TITLE)
+fun weekdayName(day: String): String = date(day).format(WEEKDAY)
+/** What stands under a day's name: the date, with the year when it isn't this one. */
+fun dateLine(day: String, today: String): String = date(day).format(if (day.take(4) == today.take(4)) MONTH_DAY else MONTH_DAY_YEAR)
+/** The title of a week's review: short enough for one line on a phone. */
+fun weekTitle(from: String): String = "Week of " + date(from).format(MONTH_DAY_SHORT)
 fun monthName(month: String): String = if (month == "someday") "Someday" else YearMonth.parse(month).format(MONTH)
 fun weekdayLetter(day: String): String = DayOfWeek.from(date(day)).name.take(1)
 
@@ -48,7 +54,8 @@ fun dayLabel(day: String, today: String): String = when (val n = daysBetween(tod
     else -> date(day).format(if (n > 300 || n < -300) SHORT_YEAR else SHORT)
 }
 
-fun timeLabel(time: String): String {
+fun timeLabel(time: String, hours24: Boolean = false): String {
+    if (hours24) return time
     val h = time.take(2).toInt()
     val m = time.drop(3)
     return "${if (h % 12 == 0) 12 else h % 12}${if (m == "00") "" else ":$m"} ${if (h < 12) "AM" else "PM"}"

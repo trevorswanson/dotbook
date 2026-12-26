@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { place, type Captured, type Kind } from './core/capture'
-import { dayLabel, monthName, timeLabel, type Day } from './core/dates'
+import { dayLabel, monthName, type Day } from './core/dates'
 import { LaterSheet } from './later'
-import { journal, say, today } from './state'
+import { clock, journal, say, today } from './state'
 import { Glyph, keepFocus, typing } from './ui'
 
 export const KINDS: { kind: Kind; name: string }[] = [{ kind: 'task', name: 'Task' }, { kind: 'event', name: 'Event' }, { kind: 'note', name: 'Note' }]
@@ -68,9 +68,9 @@ export function Capture({ from, start = '', onDone, focus, inline, away }: { fro
     onDone?.()
   }
 
-  const when = [c.date && (c.by ? 'Due ' : '') + dayLabel(c.date, now), c.month && monthName(c.month), c.time && (c.by && !c.date ? 'by ' : '') + timeLabel(c.time)].filter(Boolean).join(', ')
+  const when = [c.date && (c.by ? 'Due ' : '') + dayLabel(c.date, now), c.month && monthName(c.month), c.time && (c.by && !c.date ? 'by ' : '') + clock(c.time)].filter(Boolean).join(', ')
   return (
-    <form class={inline ? 'capture inline-capture' : 'capture'} onSubmit={(e) => { e.preventDefault(); log(suggested) }}>
+    <form class={`capture ${inline ? 'inline-capture' : ''} ${text || picked || star || idea ? 'begun' : ''}`} onSubmit={(e) => { e.preventDefault(); log(suggested) }}>
       {!dated && away && c.text && <div class="reading" aria-live="polite"><span class="quiet">Goes to {pageName(from, now)}</span></div>}
       {dated && text && (
         <div class="reading" aria-live="polite">
