@@ -1,0 +1,250 @@
+package dotbook
+
+import android.app.Application
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import dotbook.app.Session
+import dotbook.core.*
+import dotbook.ui.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/** Every feature by hand. The rules themselves are tested in :core; this checks that the screens follow them. */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [36], qualifiers = "w411dp-h2400dp-420dpi") // tall, so that nothing hides below the fold
+class FlowsTest {
+    @get:Rule val rule = createComposeRule()
+    private lateinit var session: Session
+    private lateinit var journal: Journal
+    private val today = Demo.TODAY // a Wednesday
+
+    private fun show(route: Route = Route.Day(null), fill: Journal.() -> Unit = {}) {
+        journal = Journal(Store(Clock("test"), MemoryDisk())).also(fill)
+        session = Session(RuntimeEnvironment.getApplication()).also { it.useForTest(journal, today) }
+        rule.setContent { DotbookTheme { Shell(session, journal, route) } }
+    }
+    private fun item(text: String) = journal.items().single { it.text == text }
+    private fun log(text: String, pen: String) {
+        rule.onNodeWithContentDescription("New bullet").performTextInput(text)
+        rule.onNodeWithText(pen).performClick()
+    }
+    private fun press(text: String) = rule.onNode(hasText(text) and hasClickAction()).performScrollTo().performClick()
+    private fun icon(label: String) = rule.onNodeWithContentDescription(label).performScrollTo().performClick()
+    private fun tab(name: String) = rule.onNode(hasText(name) and SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Tab)).performClick()
+    private fun shown(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().size
+    private fun pickDay(long: String) {
+        rule.onNode(hasText(long, substring = true) and hasClickAction()).performClick()
+        press("Choose")
+    }
+
+    @Test fun aDatedEntryIsOnItsDayAndNowhereElse() {
+        show(Route.Month(null))
+        for (pen in listOf("Task", "Event", "Note")) {
+            log("Later $pen", pen)
+            assertEquals("m/2027-03", item("Later $pen").log)
+            assertEquals(1, shown("Later $pen"))
+            press("Later $pen")
+            press("Add a date")
+            pickDay("March 20, 2027")
+            press("Close")
+            assertEquals("d/2027-03-20", item("Later $pen").log)
+            assertEquals("on the month page once", 1, shown("Later $pen"))
+            log("First $pen Mar 20", pen)
+            assertEquals("d/2027-03-20", item("First $pen").log)
+            assertEquals("on the month page once", 1, shown("First $pen"))
+        }
+        assertTrue(journal.monthPage("2027-03").list.isEmpty())
+        icon("Saturday, March 20")
+        for (pen in listOf("Task", "Event", "Note")) { assertEquals(1, shown("Later $pen")); assertEquals(1, shown("First $pen")) }
+        press("Later Event")
+        press("Clear")
+        press("Close")
+        assertEquals(0, shown("Later Event"))
+        assertEquals("m/2027-03", item("Later Event").log)
+        press("Undo")
+        assertEquals(1, shown("Later Event"))
+    }
+
+    @Test fun datingAnEntryOfToday() {
+        show()
+        log("Service the boiler", "Task")
+        press("Service the boiler")
+        press("Add a date")
+        pickDay("March 25, 2027")
+        press("Close")
+        assertEquals(Sign.migrated, journal.page("d/$today").single().sign)
+        rule.onNodeWithText("Thu, Mar 25").assertExists()
+        press("Service the boiler")
+        press("Today")
+        assertNull(journal.page("d/$today").single().sign)
+        assertEquals(today, item("Service the boiler").date)
+    }
+
+    @Test fun aDeadlineStaysPut() {
+        show()
+        log("Send the tax forms by Mar 24", "Task")
+        rule.onNodeWithText("Due Wed, Mar 24").assertExists()
+        tab("Month")
+        press("Send the tax forms")
+        press("Deadline")
+        press("Close")
+        assertEquals("d/2027-03-24", item("Send the tax forms").log)
+        assertEquals(1, shown("Send the tax forms"))
+    }
+
+    @Test fun aTimeOnTodayAndAnotherKind() {
+        show()
+        log("Cal Ana", "Task")
+        press("Cal Ana")
+        rule.onNodeWithContentDescription("Text").performTextReplacement("Call Ana")
+        rule.onNodeWithContentDescription("Details").performTextReplacement("About the tiles")
+        press("Add a time")
+        press("Choose")
+        rule.onAllNodes(hasText("Event") and hasClickAction()).onLast().performClick()
+        press("Star")
+        press("Close")
+        val i = item("Call Ana")
+        assertEquals(listOf(Kind.event, "09:00", today, "About the tiles", true), listOf(i.kind, i.time, i.date, i.body, i.star))
+        rule.onNodeWithText("9 AM").assertExists()
+        rule.onNodeWithText("Has details").assertExists()
+    }
+
+    @Test fun dropPickUpDeleteUndo() {
+        show()
+        log("Try the new cafe", "Task")
+        press("Try the new cafe"); press("Drop")
+        assertTrue(item("Try the new cafe").dropped)
+        press("Try the new cafe"); press("Pick up again")
+        assertFalse(item("Try the new cafe").dropped)
+        press("Try the new cafe"); press("Delete")
+        assertEquals(0, shown("Try the new cafe"))
+        press("Undo")
+        assertEquals(1, shown("Try the new cafe"))
+    }
+
+    @Test fun orderAndNesting() {
+        show()
+        for (t in listOf("List", "Socks", "Maps")) log(t, "Task")
+        press("Maps"); press("Move up"); press("Close")
+        assertEquals(listOf("List", "Maps", "Socks"), journal.page("d/$today").map { it.item.text })
+        press("Maps"); press("Nest under the one above"); press("Close")
+        press("List"); press("Tomorrow")
+        assertEquals(listOf("Maps"), journal.page("d/2027-03-11").single().children.map { it.item.text })
+        assertEquals(listOf("Socks"), journal.page("d/$today").filter { it.sign == null }.map { it.item.text })
+    }
+
+    @Test fun habits() {
+        show(Route.Month(null))
+        press("Add a habit")
+        rule.onNodeWithContentDescription("Name").performTextInput("Stretch")
+        press("Save")
+        icon("Stretch, Yesterday")
+        tab("Today")
+        rule.onNodeWithText("1 of 7 this week").assertExists()
+        press("Stretch")
+        rule.onNodeWithText("2 of 7 this week").assertExists()
+        tab("Month")
+        press("Stretch")
+        press("Remove")
+        assertEquals(0, shown("Stretch"))
+        press("Undo")
+        assertEquals(1, shown("Stretch"))
+    }
+
+    @Test fun collections() {
+        show(Route.Topics)
+        rule.onNodeWithContentDescription("New collection").performTextInput("Garden plans")
+        press("Add")
+        log("Order tulip bulbs", "Task")
+        log("Prune the apple tree Mar 22", "Task")
+        assertTrue(item("Prune the apple tree").log.startsWith("c/"))
+        press("Order tulip bulbs")
+        press("Today")
+        tab("Today")
+        icon("Done: Order tulip bulbs")
+        tab("Month")
+        icon("Monday, March 22")
+        assertEquals(1, shown("Prune the apple tree"))
+        rule.onNodeWithText("Garden plans").assertExists()
+        tab("Collections")
+        press("Garden plans")
+        press("Edit")
+        press("Put away")
+        tab("Collections")
+        rule.onNodeWithText("Put away").assertExists()
+        rule.onNodeWithContentDescription("Search").performTextInput("apple prune")
+        assertEquals(1, shown("Prune the apple tree"))
+        assertEquals(0, shown("Order tulip bulbs"))
+    }
+
+    @Test fun futureLog() {
+        show(Route.Future)
+        icon("Add to August 2027")
+        log("Book the ferry", "Task")
+        press("Close")
+        assertEquals("f/2027-08", item("Book the ferry").log)
+        press("Book the ferry")
+        press("Schedule…")
+        press("Someday")
+        assertEquals("f/someday", item("Book the ferry").log)
+        assertEquals(1, shown("Book the ferry"))
+    }
+
+    @Test fun settingUpAMonth() {
+        show(Route.Month(null)) {
+            add(Captured("Winter clothes"), Kind.task, "f/2027-03", "2027-01-10")
+            add(Captured("Fair", date = "2027-03-20", time = "15:00"), Kind.event, "f/2027-03", "2027-01-10")
+        }
+        assertEquals(1, shown("Winter clothes"))
+        tab("Future")
+        press("2 waiting for March")
+        assertEquals("a dated one goes to its day, not to the list", 0, shown("March tasks"))
+        press("Sat, Mar 20")
+        press("March tasks")
+        rule.onNodeWithText("March is set up. 2 decisions made.").assertExists()
+        assertEquals(listOf("d/2027-03-20", "2027-03-20", "15:00"), item("Fair").let { listOf(it.log, it.date, it.time) })
+        tab("Month")
+        assertEquals(1, shown("Winter clothes"))
+        assertEquals(1, shown("Fair"))
+    }
+
+    @Test fun aWeeklyReview() {
+        show(Route.Review("w:2027-03-01"), Demo::fill)
+        rule.onNodeWithText("Dinner at Lena and Jo").assertExists()
+        rule.onNodeWithContentDescription("What went well?").performScrollTo().performTextInput("The kitchen moved along")
+        press("Finish review")
+        assertEquals("The kitchen moved along", journal.review("w:2027-03-01").answers[0])
+        assertNotNull(journal.review("w:2027-03-01").done)
+        assertEquals("back on today", 1, shown("Wednesday, Mar 10"))
+    }
+
+    @Test fun twoVersions() {
+        show {
+            val id = add(Captured("Call the landlord"), Kind.task, "d/$today", today).id
+            store.edit(listOf(Edit("clash", "conflict", mapOf("item" to v(id), "field" to v("text"), "value" to v("Write to the landlord"), "at" to v(1)))))
+        }
+        rule.onNodeWithText("Two versions").assertExists()
+        press("Call the landlord")
+        press("Use the other")
+        press("Close")
+        assertEquals("Write to the landlord", journal.items().single().text)
+        assertEquals(0, shown("Two versions"))
+    }
+
+    @Test fun midnight() {
+        show()
+        log("Left over", "Task")
+        rule.runOnUiThread { session.today = "2027-03-11" }
+        rule.onNodeWithText("Thursday, Mar 11").assertExists()
+        assertEquals(0, shown("Left over"))
+        press("1 open task from earlier days")
+        press("Today")
+        assertEquals("d/2027-03-11", item("Left over").log)
+    }
+}
