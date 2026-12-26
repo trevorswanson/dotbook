@@ -1,6 +1,12 @@
 package dotbook.ui
 
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateTo
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.TargetedFlingBehavior
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -17,6 +23,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
@@ -27,6 +34,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dotbook.app.Session
 import dotbook.core.*
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -138,30 +148,88 @@ fun Title(
 private val FIRST_DAY = date("1900-01-01")
 private val DAYS = daysBetween("1900-01-01", "2200-01-01")
 
-/** The days side by side, to swipe through. The arrows and the calendar lead to the same pages. */
+private val FLICK = 400.dp // in a second
+
+/**
+ * Turns one day for every flick. One that comes before the last has settled counts from the day that was on its way,
+ * not from the one that is still mostly on screen.
+ */
+private class DayFling(private val pager: PagerState, private val flick: Float) : TargetedFlingBehavior {
+    private var headed: Int? = null
+
+    fun forget() {
+        headed = null
+    }
+
+    override suspend fun ScrollScope.performFling(
+        initialVelocity: Float,
+        onRemainingDistanceUpdated: (Float) -> Unit,
+    ): Float {
+        val size = pager.layoutInfo.pageSize + pager.layoutInfo.pageSpacing
+        val at = pager.currentPage + pager.currentPageOffsetFraction
+        val to =
+            when {
+                initialVelocity > flick -> maxOf(floor(at).toInt(), headed ?: 0) + 1
+                initialVelocity < -flick -> minOf(ceil(at).toInt(), headed ?: DAYS) - 1
+                else -> at.roundToInt()
+            }.coerceIn(0, DAYS - 1)
+        headed = to // and it stays that when a finger stops this halfway
+        val way = (to - at) * size
+        var gone = 0f
+        onRemainingDistanceUpdated(way)
+        AnimationState(0f, initialVelocity).animateTo(way, spring(stiffness = Spring.StiffnessMediumLow)) {
+            scrollBy(value - gone)
+            gone = value
+            onRemainingDistanceUpdated(way - gone)
+        }
+        headed = null
+        return 0f
+    }
+}
+
+/**
+ * The days side by side, to swipe through. The arrows and the calendar lead to the same pages. [scroll] is how far down
+ * today is.
+ */
 @Composable
-fun DayPages(session: Session, journal: Journal, day: String, nav: Nav) {
+fun DayPages(session: Session, journal: Journal, day: String, nav: Nav, scroll: ScrollState) {
     val at = daysBetween(FIRST_DAY.toString(), day)
     if (at !in 0 until DAYS) return DayPage(session, journal, day, nav)
     // Not saved: whoever comes back to this page expects its own day, not the one that a swipe led to.
     val pager = remember { PagerState(at) { DAYS } }
-    val here by rememberUpdatedState(at)
-    LaunchedEffect(at) { if (pager.settledPage != at) pager.scrollToPage(at) } // after midnight
+    val flick = with(LocalDensity.current) { FLICK.toPx() }
+    val fling = remember(pager, flick) { DayFling(pager, flick) }
+    var here by remember { mutableIntStateOf(at) } // what the pager and the route last agreed on
+    // An arrow, the calendar or midnight. A day that was swiped to is here already, and the finger may be past it.
+    LaunchedEffect(at) {
+        if (at == here) return@LaunchedEffect
+        here = at
+        fling.forget()
+        pager.scrollToPage(at)
+    }
     LaunchedEffect(pager) {
         snapshotFlow { pager.settledPage }
             .drop(1)
             .collect { p ->
-                if (p != here)
-                    nav.go(Route.Day(FIRST_DAY.plusDays(p.toLong()).toString().takeIf { it != session.today }))
+                if (p == here) return@collect
+                here = p
+                nav.go(Route.Day(FIRST_DAY.plusDays(p.toLong()).toString().takeIf { it != session.today }))
             }
     }
-    HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { p ->
-        DayPage(session, journal, FIRST_DAY.plusDays(p.toLong()).toString(), nav)
+    HorizontalPager(pager, Modifier.fillMaxSize(), flingBehavior = fling, key = { it }) { p ->
+        val shown = FIRST_DAY.plusDays(p.toLong()).toString()
+        DayPage(session, journal, shown, nav, if (shown == session.today) scroll else rememberScrollState())
     }
 }
 
 @Composable
-fun DayPage(session: Session, journal: Journal, day: String, nav: Nav) {
+fun DayPage(
+    session: Session,
+    journal: Journal,
+    day: String,
+    nav: Nav,
+    scroll: ScrollState = rememberScrollState(),
+) {
     val today = session.today
     val isToday = day == today
     var far by rememberSaveable { mutableStateOf(false) }
@@ -179,7 +247,7 @@ fun DayPage(session: Session, journal: Journal, day: String, nav: Nav) {
         ) {
             far = false
         }
-    PageFrame(session, journal) {
+    PageFrame(session, journal, scroll) {
         Title(
             weekdayName(day),
             dateLine(day, today),

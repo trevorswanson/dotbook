@@ -8,8 +8,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
@@ -19,16 +19,55 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-private data class Layer(val depth: Int, val route: Route) {
-    val key
-        get() = "$depth:${route.name}"
+/** A page in the [Stack]. What is on screen, and what it remembers, belongs to the [id]. */
+data class Layer(val id: Int, val route: Route)
+
+/** The pages that Back goes through, the one on screen last. */
+class Stack(layers: List<Layer>) {
+    val layers = layers.toMutableStateList()
+    private var ids = layers.maxOf { it.id } + 1
+
+    constructor(start: Route) : this(listOf(Layer(0, start)))
+
+    fun back() {
+        layers.removeAt(layers.lastIndex)
+    }
+
+    /**
+     * Replaces the pages. One that is still at its place stays as it is. From one day to another the page on screen
+     * stays too, so that a finger can already be pulling at it to turn the next day.
+     */
+    fun show(routes: List<Route>) {
+        val turned = layers.last().takeIf { it.route is Route.Day && routes.last() is Route.Day }
+        val next = routes.mapIndexed { n, route ->
+            if (turned != null && n == routes.lastIndex) turned.copy(route = route)
+            else layers.getOrNull(n)?.takeIf { it.route == route && it != turned } ?: Layer(ids++, route)
+        }
+        layers.clear()
+        layers += next
+    }
+
+    companion object {
+        val Kept =
+            Saver<Stack, ArrayList<String>>(
+                { s -> ArrayList(s.layers.map { "${it.id} ${it.route.name}" }) },
+                { l ->
+                    // Pages kept by an older version of the app have no id.
+                    Stack(
+                        l.mapIndexed { n, s ->
+                            Layer(s.substringBefore(' ').toIntOrNull() ?: n, Route.parse(s.substringAfter(' ')))
+                        }
+                    )
+                },
+            )
+    }
 }
 
 private val ease = CubicBezierEasing(.1f, .1f, 0f, 1f)
 
 /** The page on top of [stack]. Swiping back shrinks it and shows the page that Back leads to, just as it was left. */
 @Composable
-fun PageStack(stack: SnapshotStateList<Route>, page: @Composable (Route) -> Unit) {
+fun PageStack(stack: Stack, page: @Composable (Route) -> Unit) {
     val saved = rememberSaveableStateHolder()
     val scope = rememberCoroutineScope()
     val pull = remember { Animatable(0f) } // how far the finger has come
@@ -37,7 +76,7 @@ fun PageStack(stack: SnapshotStateList<Route>, page: @Composable (Route) -> Unit
     var side by remember { mutableFloatStateOf(1f) }
     var leaving by remember { mutableStateOf<Layer?>(null) }
 
-    PredictiveBackHandler(stack.size > 1) { events ->
+    PredictiveBackHandler(stack.layers.size > 1) { events ->
         var swiped = false
         try {
             events.collect {
@@ -54,9 +93,9 @@ fun PageStack(stack: SnapshotStateList<Route>, page: @Composable (Route) -> Unit
             settling = scope.launch { pull.animateTo(0f) }
             throw e
         }
-        if (stack.size > 1) {
-            if (swiped) leaving = Layer(stack.lastIndex, stack.last())
-            stack.removeAt(stack.lastIndex)
+        if (stack.layers.size > 1) {
+            if (swiped) leaving = stack.layers.last()
+            stack.back()
         }
         if (swiped)
             settling = scope.launch {
@@ -67,8 +106,8 @@ fun PageStack(stack: SnapshotStateList<Route>, page: @Composable (Route) -> Unit
             }
     }
 
-    val all = stack.mapIndexed(::Layer)
-    val gone = leaving?.takeIf { it !in all }
+    val all = stack.layers.toList()
+    val gone = leaving?.takeIf { l -> all.none { it.id == l.id } }
     val swiping by remember { derivedStateOf { pull.value > 0f } }
     val shown =
         when {
@@ -76,7 +115,7 @@ fun PageStack(stack: SnapshotStateList<Route>, page: @Composable (Route) -> Unit
             swiping && leaving == null -> all.takeLast(2)
             else -> all.takeLast(1)
         }
-    for (layer in shown) key(layer.key) {
+    for (layer in shown) key(layer.id) {
         val under = layer != shown.last()
         val moves = !under && shown.size > 1
         Box(
@@ -100,13 +139,13 @@ fun PageStack(stack: SnapshotStateList<Route>, page: @Composable (Route) -> Unit
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
                 )
         ) {
-            saved.SaveableStateProvider(layer.key) { page(layer.route) }
+            saved.SaveableStateProvider(layer.id) { page(layer.route) }
         }
     }
 
     // A page that was backed out of starts afresh next time.
-    val live = (all + listOfNotNull(gone)).map { it.key }.toSet()
-    val known = remember { mutableSetOf<String>() }
+    val live = (all + listOfNotNull(gone)).map { it.id }.toSet()
+    val known = remember { mutableSetOf<Int>() }
     LaunchedEffect(live) {
         (known - live).forEach(saved::removeState)
         known.clear()
