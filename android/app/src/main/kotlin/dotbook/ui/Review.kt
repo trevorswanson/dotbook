@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import dotbook.app.Remind
 import dotbook.app.Session
 import dotbook.core.*
 
@@ -22,10 +23,12 @@ private val PROMPTS = mapOf(
     'm' to listOf("What am I glad I did?", "What do I want to stop carrying?", "What matters most next month?", "Anything else"),
 )
 fun reviewName(id: String): String = id.drop(2).let { if (id[0] == 'm') monthName(it) else "Week of " + longDay(it).substringAfter(", ") }
+fun reviewReady(id: String): String = (if (id[0] == 'm') monthName(id.drop(2)).substringBefore(' ') else "Last week") + " is ready to look back on"
 
 @Composable
 fun ReviewHome(session: Session, journal: Journal, nav: Nav) {
     val today = session.today
+    val setReminders = rememberReminders(session)
     val week = weekStart(today, journal.firstWeekday)
     val offer = listOf("w:$week", "w:" + addDays(week, -7), "m:" + monthOf(today), "m:" + addMonths(monthOf(today), -1))
     PageFrame(session, journal) {
@@ -36,6 +39,10 @@ fun ReviewHome(session: Session, journal: Journal, nav: Nav) {
         Heading("Look back and ahead")
         offer.zip(listOf("This week", "Last week", "This month", "Last month")).forEach { (id, title) ->
             ListLink(reviewName(id), journal.review(id).done?.let { "Done " + dayLabel(session.dayOf(it), today) }.orEmpty(), title) { nav.go(Route.Review(id)) }
+        }
+        if (session.remind == null) {
+            Quiet("Get a notification when a week or month is ready to review?", Modifier.padding(top = Space.l, bottom = Space.s))
+            Chips { Btn("Remind me") { setReminders(Remind.morning) }; Btn("No thanks", quiet = true) { setReminders(Remind.off) } }
         }
         val past = journal.reviews().filter { it.first !in offer }
         if (past.isNotEmpty()) { Heading("Earlier reviews"); for ((id, _) in past) ListLink(reviewName(id)) { nav.go(Route.Review(id)) } }

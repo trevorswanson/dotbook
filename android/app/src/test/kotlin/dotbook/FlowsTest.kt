@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import dotbook.app.Remind
+import dotbook.app.Reminders
 import dotbook.app.Session
 import dotbook.core.*
 import dotbook.ui.*
@@ -13,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Every feature by hand. The rules themselves are tested in :core; this checks that the screens follow them. */
@@ -286,5 +289,29 @@ class FlowsTest {
         press("1 open task from earlier days")
         press("Today")
         assertEquals("d/2027-03-11", item("Left over").log)
+    }
+
+    @Test fun remindersAreOfferedOnceAndChangedInSettings() {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app).grantPermissions(Reminders.PERMISSION)
+        if (!androidx.work.WorkManager.isInitialized()) androidx.work.WorkManager.initialize(app, androidx.work.Configuration.Builder().build())
+        show(Route.Reviews)
+        press("Remind me")
+        assertEquals(Remind.morning, session.remind)
+        assertEquals(0, shown("Remind me"))
+        press("Settings")
+        press("Last evening")
+        assertEquals(Remind.evening, session.remind)
+        assertEquals(Remind.evening, Session(app).remind)
+        press("Off")
+        assertEquals(Remind.off, session.remind)
+    }
+
+    @Test fun aTappedReminderOpensItsReview() {
+        show(Route.Month(null))
+        session.goTo = "w:2027-03-01"
+        rule.waitForIdle()
+        assertEquals(1, shown("Week of March 1"))
+        assertNull(session.goTo)
     }
 }
