@@ -272,7 +272,7 @@ class ScreensTest(private val mode: String) {
         for ((answer, next) in listOf("true" to "Password", "false" to "Set up your account")) {
             val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
             server.createContext("/api/server") { x ->
-                """{"claimed":$answer}""".toByteArray().let {
+                """{"claimed":$answer,"open":true}""".toByteArray().let {
                     x.sendResponseHeaders(200, it.size.toLong())
                     x.responseBody.use { b -> b.write(it) }
                 }

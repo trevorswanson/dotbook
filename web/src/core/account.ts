@@ -3,6 +3,7 @@ export interface Account {
   id: string
   username: string
   admin: boolean
+  email?: string
 }
 
 /** Whether a device that has the journal of `had` may sign in to `to`. If not, that journal would be sent there. */

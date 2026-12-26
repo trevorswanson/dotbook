@@ -20,7 +20,7 @@ interface Device {
   seen: number
 }
 
-const Group = ({ title, note, children }: { title: string; note?: string; children: ComponentChildren }) => (
+export const Group = ({ title, note, children }: { title: string; note?: string; children: ComponentChildren }) => (
   <>
     <h2>{title}</h2>
     <div class="panel">{children}</div>

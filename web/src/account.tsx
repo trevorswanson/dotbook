@@ -1,8 +1,21 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
+import type { Account } from './core/account'
 import { SignInNeeded } from './core/sync'
-import { account, changePassword, claim, go, http, OtherAccount, resetPassword, say, signIn, whoAmI } from './state'
-import { Sheet } from './ui'
+import {
+  account,
+  changePassword,
+  claim,
+  go,
+  http,
+  OtherAccount,
+  resetPassword,
+  say,
+  setEmail,
+  signIn,
+  whoAmI,
+} from './state'
+import { Link, Sheet } from './ui'
 
 const SHORTEST = 10
 
@@ -31,16 +44,22 @@ const browser = () => {
   return on ? `${name} on ${on}` : name
 }
 
-const PROBLEMS: Record<string, string> = {
+export const PROBLEMS: Record<string, string> = {
   too_many_tries: 'Too many tries. Wait half a minute, then try again.',
   claimed: 'This server already has its first account. Reload the page to sign in.',
   bad_login: 'Use letters, digits, dots, dashes or underscores for the username, and start with a letter or digit.',
   wrong_code: 'This link has been used or is more than an hour old. Make a new one.',
+  taken: 'That is already in use here. Choose another one.',
+  disabled: 'This account is turned off. Ask whoever runs this server.',
+  bad_email: 'That does not look like an email address.',
+  no_mail: "This server can't send email. Ask whoever runs it for a link.",
+  mail_failed: 'The mail could not be sent. The reason is in the log of the server.',
+  registration_off: 'This server does not take new accounts right now. Ask whoever runs it for an invite.',
   unsafe_kdf: 'The server asked for a weak kind of sign-in, so nothing was sent.',
 }
-class Say extends Error {}
+export class Say extends Error {}
 
-const problemOf = (e: unknown, wrong: string) => {
+export const problemOf = (e: unknown, wrong: string) => {
   if (e instanceof Say) return e.message
   if (e instanceof OtherAccount)
     return `This browser has the journal of ${e.username || 'another account'}. Sign out in Settings before you use another account here.`
@@ -52,17 +71,19 @@ const problemOf = (e: unknown, wrong: string) => {
 }
 
 /** A form that says what went wrong, and can't be sent twice at once. */
-function Form({
+export function Form({
   action,
   busy: doing,
   wrong = 'That password is not right.',
   send,
+  after,
   children,
 }: {
   action: string
   busy: string
   wrong?: string
   send: (value: (name: string) => string) => Promise<void>
+  after?: ComponentChildren
   children: ComponentChildren
 }) {
   const [problem, setProblem] = useState('')
@@ -92,17 +113,18 @@ function Form({
       <button type="submit" class="primary wide" disabled={busy}>
         {busy ? doing : action}
       </button>
+      {after}
     </form>
   )
 }
 
-const DeviceName = () => (
+export const DeviceName = () => (
   <label class="field">
     Name this device
     <input name="device" defaultValue={browser()} maxLength={60} autocomplete="off" />
   </label>
 )
-const Username = ({ value, fixed }: { value?: string; fixed?: boolean }) => (
+export const Username = ({ value, fixed }: { value?: string; fixed?: boolean }) => (
   <label class="field">
     Username
     <input
@@ -117,7 +139,13 @@ const Username = ({ value, fixed }: { value?: string; fixed?: boolean }) => (
     />
   </label>
 )
-const Password = ({
+export const Email = ({ value, needed }: { value?: string; needed?: boolean }) => (
+  <label class="field">
+    Email address
+    <input type="email" name="email" defaultValue={value} required={needed} maxLength={254} autocomplete="email" />
+  </label>
+)
+export const Password = ({
   name = 'password',
   label = 'Password',
   fresh,
@@ -137,7 +165,7 @@ const Password = ({
     />
   </label>
 )
-const NewPassword = () => (
+export const NewPassword = () => (
   <>
     <Password name="fresh" label="New password" fresh />
     <p class="quiet note">
@@ -146,32 +174,37 @@ const NewPassword = () => (
     <Password name="again" label="New password again" fresh />
   </>
 )
-const newPassword = (value: (name: string) => string) => {
+export const newPassword = (value: (name: string) => string) => {
   if (value('fresh') !== value('again')) throw new Say('The two new passwords are not the same.')
   return value('fresh')
 }
 
-const Logo = () => (
+export const Logo = () => (
   <>
     <img src="/icon.svg" alt="" width={56} height={56} />
     <h1>Dotbook</h1>
   </>
 )
 
+export interface Server {
+  claimed: boolean
+  /** Whether anyone may make an account. */
+  open: boolean
+  /** Whether it can send mail. */
+  mail: boolean
+}
+
 /** Asks for what the server needs: a username and password, or first a name for the account that has none yet. */
 export function SignIn({ again }: { again?: () => void }) {
-  const [claimed, setClaimed] = useState<boolean | null>(null)
+  const [server, setServer] = useState<Server | null>(null)
   const [lost, setLost] = useState(false)
   const ask = () => {
     setLost(false)
-    http.call<{ claimed: boolean }>('GET', '/api/server').then(
-      (s) => setClaimed(s.claimed),
-      () => setLost(true),
-    )
+    http.call<Server>('GET', '/api/server').then(setServer, () => setLost(true))
   }
   useEffect(ask, [])
   const known = account.value?.username
-  if (claimed === null) {
+  if (!server) {
     return (
       <div class="signin">
         {!again && <Logo />}
@@ -188,11 +221,17 @@ export function SignIn({ again }: { again?: () => void }) {
       </div>
     )
   }
-  if (!claimed) return <Claim title={again ? undefined : <Logo />} done={again} />
+  if (!server.claimed) return <Claim title={again ? undefined : <Logo />} done={again} />
   return (
     <Form
       action="Sign in"
       busy="Signing in"
+      after={
+        <p class="ways">
+          <Link to="/forgot">Forgot your password?</Link>
+          {server.open && !again && <Link to="/register">Create an account</Link>}
+        </p>
+      }
       wrong="That username or password is not right."
       send={async (v) => {
         await signIn(v('username'), v('password'), v('device'))
@@ -239,6 +278,24 @@ function Claim({ title, done }: { title?: ComponentChildren; done?: () => void }
   )
 }
 
+/** A page with nothing to fill in. Empty while it waits for the server. */
+export const Alone = ({ problem, children }: { problem?: string; children?: ComponentChildren }) => (
+  <div class="signin">
+    <Logo />
+    {problem && (
+      <p class="late" role="alert">
+        {problem}
+      </p>
+    )}
+    {children}
+    {(problem || children) && (
+      <p class="ways">
+        <Link to="/">Open Dotbook</Link>
+      </p>
+    )}
+  </div>
+)
+
 /** Opened with the link that the server makes for someone who forgot their password. */
 export function ResetPage() {
   const [code] = useState(() => location.hash.slice(1))
@@ -250,17 +307,7 @@ export function ResetPage() {
       (e) => setProblem(problemOf(e, PROBLEMS.wrong_code)),
     )
   }, [code])
-  if (username === null)
-    return (
-      <div class="signin">
-        <Logo />
-        {problem && (
-          <p class="late" role="alert">
-            {problem}
-          </p>
-        )}
-      </div>
-    )
+  if (username === null) return <Alone problem={problem} />
   return (
     <Form
       action="Save the password"
@@ -284,8 +331,14 @@ export function ResetPage() {
 /** The account in the settings. */
 export function AccountLine({ onChange }: { onChange: () => void }) {
   const [open, setOpen] = useState(false)
+  const [mailing, setMailing] = useState(false)
+  const [mail, setMail] = useState(false)
   useEffect(() => {
     void whoAmI()
+    http.call<Server>('GET', '/api/server').then(
+      (s) => setMail(s.mail),
+      () => {},
+    )
   }, [])
   const me = account.value
   if (!me) return <p class="empty">Shown when the server is in reach.</p>
@@ -306,6 +359,35 @@ export function AccountLine({ onChange }: { onChange: () => void }) {
           {me.username ? 'Change password' : 'Set up'}
         </button>
       </div>
+      {me.username && (mail || me.email) && (
+        <div class="line">
+          <p>
+            {me.email ? (
+              <>
+                Links for a forgotten password go to <strong>{me.email}</strong>.
+              </>
+            ) : (
+              'Add an email address, so that you can choose a new password if you forget this one.'
+            )}
+          </p>
+          <button type="button" onClick={() => setMailing(true)}>
+            {me.email ? 'Change email' : 'Add email'}
+          </button>
+        </div>
+      )}
+      {me.username && me.admin && (
+        <div class="line">
+          <p>Invite people, and manage who has an account on this server.</p>
+          <button type="button" onClick={() => go('/people')}>
+            People
+          </button>
+        </div>
+      )}
+      {mailing && (
+        <Sheet title="Email" onClose={() => setMailing(false)}>
+          <ChangeEmail me={me} done={() => setMailing(false)} />
+        </Sheet>
+      )}
       {open && (
         <Sheet title={me.username ? 'Change password' : 'Set up your account'} onClose={close}>
           {me.username ? (
@@ -351,6 +433,31 @@ function ChangePassword({ username, done }: { username: string; done: () => void
         <input type="checkbox" name="keep" />
         Keep my other devices signed in
       </label>
+    </Form>
+  )
+}
+
+function ChangeEmail({ me, done }: { me: Account; done: () => void }) {
+  return (
+    <Form
+      action="Save"
+      busy="Saving"
+      send={async (v) => {
+        const email = v('email').trim()
+        await setEmail(me.username, v('current'), email)
+        done()
+        say(email ? `Open the link that was sent to ${email}` : 'Your email address was removed')
+        void whoAmI()
+      }}
+    >
+      <h2>Email address</h2>
+      <p>
+        Whoever can read mail there can choose a new password for you. Leave it empty to have no address
+        {me.email ? ' any more' : ''}.
+      </p>
+      <input type="text" name="username" value={me.username} autocomplete="username" hidden readOnly />
+      <Email value={me.email} />
+      <Password name="current" label="Current password" />
     </Form>
   )
 }

@@ -1,7 +1,7 @@
 import '@fontsource-variable/atkinson-hyperlegible-next/wght.css'
 import './tokens.css'
 import './styles.css'
-import { render } from 'preact'
+import { render, type VNode } from 'preact'
 import { flushSync } from 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import { ResetPage, SignIn } from './account'
@@ -9,7 +9,9 @@ import { Capture } from './capture'
 import { reviewTarget } from './core/capture'
 import { addMonths, isMonth, monthOf } from './core/dates'
 import { ItemSheet } from './item'
+import { EmailPage, ForgotPage, JoinPage, RegisterPage } from './join'
 import { CollectionPage, CollectionsPage, DayPage, dayFrom, FuturePage, MigratePage, MonthPage } from './pages'
+import { PeoplePage } from './people'
 import { ReviewHome, ReviewPage } from './review'
 import { SettingsPage } from './settings'
 import { go, journal, path, ready, start, syncState, toast, today } from './state'
@@ -52,6 +54,8 @@ function Page() {
       return b === 'w' || b === 'm' ? <ReviewPage key={b + c} kind={b} period={c} /> : <ReviewHome />
     case 'settings':
       return <SettingsPage />
+    case 'people':
+      return <PeoplePage />
     case 'share':
       return <SharePage />
   }
@@ -64,6 +68,7 @@ function target(): { from: string; away: boolean } | null {
   const [, a, b, c] = path.value.split('/')
   switch (a) {
     case 'settings':
+    case 'people':
     case 'share':
       return null
     case 'day':
@@ -228,11 +233,21 @@ function Toast() {
   )
 }
 
+/** Pages that don't need a journal, most of them opened with a link from a mail. */
+const ALONE: Record<string, () => VNode> = {
+  '/reset': ResetPage,
+  '/forgot': ForgotPage,
+  '/register': RegisterPage,
+  '/join': JoinPage,
+  '/email': EmailPage,
+}
+
 export function App() {
-  if (path.value === '/reset' && ready.value !== 'loading')
+  const Alone = ALONE[path.value]
+  if (Alone && ready.value !== 'loading')
     return (
       <main class="alone">
-        <ResetPage />
+        <Alone />
       </main>
     )
   switch (ready.value) {

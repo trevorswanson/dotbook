@@ -182,6 +182,10 @@ button.bullet[aria-pressed='true'] { background: none; }
 .check input { width: 20px; height: 20px; accent-color: var(--pen); }
 .field { display: block; margin: var(--space-m) 0; }
 .field + .note, .settings .field + .note { margin: calc(-1 * var(--space-s)) 0 0; }
+.ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--space-xl); margin-top: var(--space-m); }
+.ways a { display: inline-flex; align-items: center; min-height: 44px; }
+.signin pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.signin p + p { margin-top: var(--space-m); }
 .tickbox { display: flex; align-items: center; gap: var(--space-s); min-height: 44px; margin: var(--space-s) 0; }
 .field input, .field textarea { margin-top: var(--space-xs); }
 .list { display: flex; flex-direction: column; }
@@ -250,6 +254,8 @@ kbd { display: none; font: var(--type-small); color: var(--ink2); margin-left: a
 .devices li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-m); padding: var(--space-s) 0; }
 .devices li + li { border-top: 1px solid var(--line); }
 .devices small { display: block; }
+.line + .line { border-top: 1px solid var(--line); }
+.line button, .devices button { flex: none; }
 
 .sheet { width: min(100%, 520px); max-width: none; max-height: 92dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; background: var(--sheet); color: inherit; }
 .sheet::backdrop { background: rgb(10 14 22 / .5); }

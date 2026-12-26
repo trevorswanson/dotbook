@@ -213,6 +213,13 @@ A name without an account gets a made-up salt, always the same one, so that aski
 so devices and apps from before accounts keep working. `POST /api/claim` takes that password once, with a username and a
 new password. After that `DOTBOOK_PASSWORD` does nothing.
 
+**Joining takes a link.** An invite from the admin and the mail after open registration are the same thing: a code that
+makes one account. Codes are 128 random bits, kept as a SHA-256, and stand behind the `#` in the link, which browsers don't
+send, so they don't end up in a proxy's log. Asking for a reset or an account gives the same answer whether or not the
+account exists, and the mail goes out in the background so that the time it takes doesn't tell either. Links use
+`DOTBOOK_URL`, because the address in a request can be made up. A mailed link works for an hour, the admin's reset link for a
+day and an invite for a week.
+
 **A device with a journal only signs in to that journal's account.** A device that meets an unknown journal sends it
 everything it has, which is how a server that lost its data gets it back. Without this rule, signing in as someone else
 would put one person's journal into another's. An account with the same username passes, because that is what a server
