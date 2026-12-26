@@ -237,7 +237,9 @@ started has kept: a cookie in the browser, or on Android a random proof whose ha
 the end of someone else's sign-in does nothing, and neither does a ticket that another Android app catches. An account is
 found by the provider's issuer and subject, never by email address or name, which can move to someone else. That is why an
 existing account has to be linked first, with its password. The provider is asked for its settings when they are first
-needed, so the server starts without it.
+needed, so the server starts without it. With `DOTBOOK_OIDC_GROUP`, every sign-in and every new link needs that group, from
+the signed token or, when that doesn't list groups, from the provider's userinfo address. Being in it is all that a new
+person needs, because whoever manages the group has already decided.
 
 **A device with a journal only signs in to that journal's account.** A device that meets an unknown journal sends it
 everything it has, which is how a server that lost its data gets it back. Without this rule, signing in as someone else

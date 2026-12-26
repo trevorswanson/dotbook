@@ -180,6 +180,11 @@ func (s *Server) providerCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	person, err := s.Provider.Finish(r.Context(), q.Get("code"), fl.nonce, fl.verifier)
+	if errors.Is(err, sso.ErrNotMember) {
+		slog.Warn("someone who isn't in the group tried to sign in at the provider")
+		back("error=group")
+		return
+	}
 	if err != nil {
 		slog.Error("signing in at the provider failed", "error", err)
 		back("error=failed")
@@ -227,7 +232,7 @@ func (s *Server) providerFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	acc, err := s.Accounts.ByIdentity(who.Issuer, who.Subject)
 	if errors.Is(err, accounts.ErrNone) {
-		if !s.Accounts.ProviderJoins() {
+		if s.ProviderGroup == "" && !s.Accounts.ProviderJoins() {
 			fail(w, 403, "provider_no_account")
 			return
 		}

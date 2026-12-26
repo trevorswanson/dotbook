@@ -351,6 +351,8 @@ fun FromProvider(session: Session) {
                 t.problem =
                     when (back.error) {
                         "denied" -> "The sign-in service did not let you in."
+                        "group" ->
+                            "Your account there is not in the group that can use this server. Ask whoever runs it."
                         "failed" ->
                             "The sign-in service gave an answer that the server could not use. The reason is in the log of the server."
                         else -> TOO_LATE

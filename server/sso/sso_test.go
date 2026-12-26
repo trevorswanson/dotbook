@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -25,6 +26,8 @@ type idp struct {
 	key       *rsa.PrivateKey
 	claims    map[string]any
 	challenge string
+	scopes    []string
+	info      map[string]any // what it says when asked. Nothing for a provider that can't be asked
 }
 
 func startIDP(t *testing.T) *idp {
@@ -40,9 +43,14 @@ func startIDP(t *testing.T) *idp {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
-		send(w, map[string]any{"issuer": p.URL, "authorization_endpoint": p.URL + "/authorize", "token_endpoint": p.URL + "/token", "jwks_uri": p.URL + "/keys",
-			"id_token_signing_alg_values_supported": []string{"RS256"}})
+		about := map[string]any{"issuer": p.URL, "authorization_endpoint": p.URL + "/authorize", "token_endpoint": p.URL + "/token", "jwks_uri": p.URL + "/keys",
+			"id_token_signing_alg_values_supported": []string{"RS256"}, "scopes_supported": p.scopes}
+		if p.info != nil {
+			about["userinfo_endpoint"] = p.URL + "/userinfo"
+		}
+		send(w, about)
 	})
+	mux.HandleFunc("/userinfo", func(w http.ResponseWriter, _ *http.Request) { send(w, p.info) })
 	mux.HandleFunc("/keys", func(w http.ResponseWriter, _ *http.Request) {
 		send(w, map[string]any{"keys": []any{map[string]any{"kty": "RSA", "alg": "RS256", "use": "sig", "kid": "1",
 			"n": b64(key.N.Bytes()), "e": b64(big.NewInt(int64(key.E)).Bytes())}}})
@@ -124,5 +132,56 @@ func TestProviderThatIsDownAtFirst(t *testing.T) {
 	up = true
 	if _, err := p.Start(context.Background(), "s", "n", "v"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestGroup(t *testing.T) {
+	type claims = map[string]any
+	in, out := []string{"staff", "dotbook_users"}, []string{"staff", "dotbook_users_old"}
+	for name, c := range map[string]struct {
+		token, info claims
+		want        string // the username, or empty when they are turned away
+	}{
+		"in the token":             {claims{"groups": in, "preferred_username": "dana"}, nil, "dana"},
+		"one name, with a slash":   {claims{"groups": "/dotbook_users", "preferred_username": "dana"}, nil, "dana"},
+		"only when asked":          {claims{}, claims{"sub": "42", "groups": in, "preferred_username": "dana"}, "dana"},
+		"in another group":         {claims{"groups": out, "preferred_username": "dana"}, nil, ""},
+		"no groups anywhere":       {claims{}, claims{"sub": "42", "preferred_username": "dana"}, ""},
+		"the token goes first":     {claims{"groups": out}, claims{"sub": "42", "groups": in}, ""},
+		"an answer about another":  {claims{}, claims{"sub": "43", "groups": in}, ""},
+		"something else entirely":  {claims{"groups": claims{"dotbook_users": true}}, nil, ""},
+		"an empty list of nothing": {claims{"groups": []string{}}, nil, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			idp := startIDP(t)
+			idp.scopes, idp.info = []string{"openid", "groups"}, c.info
+			p := New(idp.URL, "dotbook", "secret", "https://journal.example.com/cb")
+			p.OnlyGroup("dotbook_users", "groups")
+			verifier := strings.Repeat("v", 43)
+			page, err := p.Start(context.Background(), "s", "n", verifier)
+			if err != nil {
+				t.Fatal(err)
+			}
+			u, _ := url.Parse(page)
+			if u.Query().Get("scope") != "openid profile groups" {
+				t.Fatal(page)
+			}
+			idp.challenge = u.Query().Get("code_challenge")
+			idp.claims = claims{"iss": idp.URL, "aud": "dotbook", "sub": "42", "exp": time.Now().Add(time.Minute).Unix(), "nonce": "n"}
+			maps.Copy(idp.claims, c.token)
+			who, err := p.Finish(context.Background(), "good", "n", verifier)
+			if who.Username != c.want || (err == nil) != (c.want != "") {
+				t.Fatal(who, err)
+			}
+		})
+	}
+}
+
+func TestNoScopeThatTheProviderDoesNotKnow(t *testing.T) {
+	idp := startIDP(t)
+	p := New(idp.URL, "dotbook", "secret", "https://journal.example.com/cb")
+	p.OnlyGroup("dotbook_users", "groups")
+	if page, err := p.Start(context.Background(), "s", "n", "v"); err != nil || strings.Contains(page, "groups") {
+		t.Fatal(page, err)
 	}
 }

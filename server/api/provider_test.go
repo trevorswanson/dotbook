@@ -26,6 +26,9 @@ func (someone) Finish(_ context.Context, code, _, _ string) (sso.Person, error) 
 	if code == "bad" {
 		return sso.Person{}, errors.New("bad code")
 	}
+	if code == "outsider" {
+		return sso.Person{}, sso.ErrNotMember
+	}
 	return sso.Person{Issuer: "https://id.example.com", Subject: code, Username: code}, nil
 }
 
@@ -137,6 +140,22 @@ func TestSignInAtTheProvider(t *testing.T) {
 	code, out, _, _ = other.do("POST", "/api/provider/finish", map[string]any{"ticket": ticket})
 	if code != 200 || out["account"].(map[string]any)["username"] != "dana" {
 		t.Fatal(code, out)
+	}
+}
+
+func TestMembersOfTheGroupJoin(t *testing.T) {
+	srv, open := startProvider(t)
+	srv.Config.Handler.(*Server).ProviderGroup = "dotbook_users"
+	admin := claimed(t, srv)
+	b := open()
+	if got := b.back(b.start(nil), "outsider"); got.Get("error") != "group" || got.Get("ticket") != "" {
+		t.Fatal(got)
+	}
+	ticket := b.back(b.start(nil), "dana").Get("ticket")
+	code, out, _, _ := b.do("POST", "/api/provider/finish", map[string]any{"ticket": ticket, "username": "dana"})
+	expect(t, "join without the admin", code, 200, out, "")
+	if _, out, _ := call(t, "GET", srv.URL+"/api/admin", admin, nil); out["providerGroup"] != "dotbook_users" {
+		t.Fatal(out)
 	}
 }
 

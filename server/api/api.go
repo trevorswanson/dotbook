@@ -39,6 +39,9 @@ type Config struct {
 	Provider Provider // nil without one
 	// ProviderName is for the button.
 	ProviderName string
+	// ProviderGroup is the group whose members get an account by signing in there. Without one, the admin chooses whether
+	// everyone at the provider does.
+	ProviderGroup string
 }
 
 type Mailer interface {
