@@ -35,5 +35,15 @@ export class Clock {
 const ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz'
 export function randomId(length = 14): string {
   // Not randomUUID: browsers only offer that over https.
-  return [...crypto.getRandomValues(new Uint8Array(length))].map((b) => ALPHABET[b % 36]).join('')
+  const out: string[] = []
+  const unbiasedUpperBound = Math.floor(256 / ALPHABET.length) * ALPHABET.length // 252 for base-36
+  while (out.length < length) {
+    const bytes = crypto.getRandomValues(new Uint8Array(length - out.length))
+    for (const b of bytes) {
+      if (b >= unbiasedUpperBound) continue
+      out.push(ALPHABET[b % ALPHABET.length])
+      if (out.length === length) break
+    }
+  }
+  return out.join('')
 }
