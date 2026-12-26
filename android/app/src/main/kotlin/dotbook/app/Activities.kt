@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -16,6 +17,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import dotbook.ui.QuickCapture
 import dotbook.ui.Root
+import dotbook.ui.WidgetLook
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -91,6 +93,22 @@ class CaptureActivity : ComponentActivity() {
                 intent(context),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
+    }
+}
+
+/** The settings of one Today widget. The launcher opens it for a widget that is there or being placed. */
+class TodayLookActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        val placed = AppWidgetManager.getInstance(this)?.getAppWidgetIds(ComponentName(this, TodayWidget::class.java))
+        if (placed == null || id !in placed) return finish()
+        // Also for someone who only goes back: without this, Android before 12 doesn't place the widget. It also leaves
+        // the first drawing to this screen.
+        setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+        TodayWidget.refresh(this, session)
+        setContent { WidgetLook(session, id, ::finish) }
     }
 }
 

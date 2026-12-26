@@ -51,7 +51,7 @@ enum class TextSize(val label: String, val scale: Float) {
     large("Large", 1.15f),
 }
 
-/** How the app looks on this phone. */
+/** How the app looks on this phone, or a widget. */
 data class Look(
     val theme: Theme = Theme.auto,
     val size: TextSize = TextSize.normal,
@@ -108,15 +108,7 @@ class Session(
 
     var notice by mutableStateOf<Notice?>(null)
     /** Each phone has its own. Kept when signing out. */
-    var look by
-        mutableStateOf(
-            Look(
-                Theme.entries.find { it.name == prefs.getString(THEME, null) } ?: Theme.auto,
-                TextSize.entries.find { it.name == prefs.getString(TEXT_SIZE, null) } ?: TextSize.normal,
-                prefs.getBoolean(DOTS, true),
-                prefs.getBoolean(COMPACT, false),
-            )
-        )
+    var look by mutableStateOf(savedLook())
         private set
 
     /** When to remind about reviews. null until the person has chosen. Each phone has its own. */
@@ -160,14 +152,36 @@ class Session(
 
     fun dayOf(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().toString()
 
+    private fun savedLook(of: String = "") =
+        Look(
+            Theme.entries.find { it.name == prefs.getString(of + THEME, null) } ?: Theme.auto,
+            TextSize.entries.find { it.name == prefs.getString(of + TEXT_SIZE, null) } ?: TextSize.normal,
+            prefs.getBoolean(of + DOTS, true),
+            prefs.getBoolean(of + COMPACT, false),
+        )
+
+    private fun save(choice: Look, of: String = "") = prefs.edit {
+        putString(of + THEME, choice.theme.name)
+        putString(of + TEXT_SIZE, choice.size.name)
+        putBoolean(of + DOTS, choice.dots)
+        putBoolean(of + COMPACT, choice.compact)
+    }
+
     fun lookLike(choice: Look) {
-        prefs.edit {
-            putString(THEME, choice.theme.name)
-            putString(TEXT_SIZE, choice.size.name)
-            putBoolean(DOTS, choice.dots)
-            putBoolean(COMPACT, choice.compact)
-        }
+        save(choice)
         look = choice
+    }
+
+    /** Each widget has a look of its own, whatever the app's is. */
+    fun widgetLook(id: Int) = savedLook("widget$id.")
+
+    fun widgetLooksLike(id: Int, choice: Look) {
+        save(choice, "widget$id.")
+        TodayWidget.refresh(context, this)
+    }
+
+    fun widgetIsGone(id: Int) = prefs.edit {
+        for (key in listOf(THEME, TEXT_SIZE, DOTS, COMPACT)) remove("widget$id.$key")
     }
 
     fun remindAt(choice: Remind) {

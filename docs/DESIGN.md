@@ -186,6 +186,10 @@ finished there stays until midnight, because the widget has no Undo. In the app 
 The widget is drawn again whenever the journal on the phone changes, at midnight, and when the clock is set. It reads the
 phone's own copy, so it works without the server, and news from other devices comes with the background sync.
 
+Each widget has its own theme, text size, spacing and paper, whatever the app's are, and stands on the same grid. The
+list scrolls over the dots, because a home screen can't move them along. The launcher opens these settings: from a long
+press on the widget since Android 12, and before that only when the widget is placed.
+
 It shows the entries of an encrypted journal too. Encryption keeps the journal from the server, not from its owner.
 
 ## Obsidian

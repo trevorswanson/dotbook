@@ -11,11 +11,19 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ListView
 import android.widget.TextView
+import androidx.compose.ui.graphics.toArgb
 import com.github.takahirom.roborazzi.captureRoboImage
+import dotbook.app.App
+import dotbook.app.Look
 import dotbook.app.R
 import dotbook.app.Session
+import dotbook.app.TextSize
+import dotbook.app.Theme
+import dotbook.app.TodayLookActivity
 import dotbook.app.TodayWidget
 import dotbook.core.*
+import dotbook.ui.DarkPalette
+import dotbook.ui.LightPalette
 import java.time.LocalDate
 import org.junit.Assert.*
 import org.junit.Before
@@ -57,8 +65,8 @@ class TodayWidgetTest {
     private fun texts() = rows().map { it.item.text }
 
     /** Draws the widget as a launcher would. */
-    private fun shown(signedIn: Boolean = true): View {
-        val views = TodayWidget.views(app, 1, today, if (signedIn) rows() else emptyList(), signedIn)
+    private fun shown(signedIn: Boolean = true, look: Look = Look()): View {
+        val views = TodayWidget.views(app, 1, today, if (signedIn) rows() else emptyList(), signedIn, look)
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val home = AppWidgetHostView(activity) // lists are only for one of these
         home.setBackgroundColor(0xFF7A8CA3.toInt())
@@ -144,20 +152,81 @@ class TodayWidgetTest {
         assertTrue("Sign in to see today." in words(shown(signedIn = false)))
     }
 
-    private fun picture(name: String) {
+    private fun picture(name: String, look: Look = Look()): View {
         Demo.fill(journal)
         val boxes = journal.addCollection("Errands")
         add("Return the library books", log = "c/$boxes", f = arrayOf("date" to "2027-03-08", "by" to true))
-        val v = shown()
+        val v = shown(look = look)
         val list = v.findViewById<ListView>(R.id.list)
         assertTrue("${list.childCount} of ${list.adapter?.count}", list.childCount > 3)
         assertTrue("Return the library books" in words(v))
         v.captureRoboImage("../../screenshots/android-widget-$name.png")
+        return v
     }
 
-    @Test fun light() = picture("light")
+    @Test
+    fun light() {
+        val v = picture("light")
+        // As high as whole steps of the grid, or the entries under it would not fit between the dots.
+        val step = 64 // 24 dp in pixels, made even
+        val list = v.findViewById<ListView>(R.id.list)
+        for (n in 0 until list.childCount - 1) assertEquals(0, list.getChildAt(n).height % step)
+    }
 
-    @Test @Config(qualifiers = "w411dp-h891dp-night-420dpi") fun dark() = picture("dark")
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-night-420dpi")
+    fun dark() {
+        picture("dark")
+    }
+
+    private fun ink(v: View, id: Int) = v.findViewById<TextView>(id).currentTextColor
+
+    @Test
+    fun darkOnALightPhone() {
+        val v = picture("compact-dark", Look(Theme.dark, TextSize.small, dots = false, compact = true))
+        assertEquals(DarkPalette.ink.toArgb(), ink(v, R.id.day))
+        assertEquals(View.GONE, v.findViewById<View>(R.id.dots).visibility)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-night-420dpi")
+    fun lightOnADarkPhone() {
+        val v = picture("large-light", Look(Theme.light, TextSize.large))
+        assertEquals(LightPalette.ink.toArgb(), ink(v, R.id.day))
+        assertEquals(View.VISIBLE, v.findViewById<View>(R.id.dots).visibility)
+    }
+
+    @Test
+    fun eachWidgetHasItsOwnLook() {
+        val app = Look(Theme.light, compact = true)
+        val one = Look(Theme.dark, TextSize.large, dots = false)
+        session.lookLike(app)
+        session.widgetLooksLike(1, one)
+        val again = Session(this.app)
+        assertEquals(listOf(app, one, Look()), listOf(again.look, again.widgetLook(1), again.widgetLook(2)))
+        session.widgetIsGone(1)
+        assertEquals("Android may give its number to another one", Look(), session.widgetLook(1))
+        assertEquals(app, Session(this.app).look)
+    }
+
+    /** Nothing but the settings of the widget that it was opened for. */
+    @Test
+    @Config(application = App::class)
+    fun theLauncherOpensItsSettings() {
+        val manager = AppWidgetManager.getInstance(app)
+        val id = shadowOf(manager).createWidget(TodayWidget::class.java, R.layout.today)
+        fun open(id: Int) =
+            Robolectric.buildActivity(
+                    TodayLookActivity::class.java,
+                    Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
+                )
+                .create()
+                .get()
+        assertTrue(open(id + 1).isFinishing)
+        val settings = open(id)
+        assertFalse(settings.isFinishing)
+        assertEquals("going back still places it", Activity.RESULT_OK, shadowOf(settings).resultCode)
+    }
 
     @Test
     fun placedOnAHomeScreen() {

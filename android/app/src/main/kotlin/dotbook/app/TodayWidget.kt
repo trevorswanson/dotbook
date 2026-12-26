@@ -11,6 +11,8 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.RemoteViews
 import androidx.core.widget.RemoteViewsCompat
 import dotbook.core.*
@@ -23,6 +25,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** Today's page on the home screen, with tasks to tick off. */
 class TodayWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == AppWidgetManager.ACTION_APPWIDGET_DELETED)
+            return context.session.widgetIsGone(intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0))
         if (intent.action !in DRAW_ON) return
         val waiting = goAsync()
         worker.execute {
@@ -47,6 +51,7 @@ class TodayWidget : AppWidgetProvider() {
         private val DRAW_ON =
             setOf(
                 AppWidgetManager.ACTION_APPWIDGET_UPDATE,
+                AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED, // another size needs more or fewer dots
                 Intent.ACTION_TIME_CHANGED,
                 Intent.ACTION_TIMEZONE_CHANGED,
                 NEW_DAY,
@@ -95,7 +100,15 @@ class TodayWidget : AppWidgetProvider() {
             val rows = journal?.let { rows(it, today, session::dayOf) }.orEmpty()
             for (id in ids) manager.updateAppWidget(
                 id,
-                views(context, id, today, rows, journal != null),
+                views(
+                    context,
+                    id,
+                    today,
+                    rows,
+                    journal != null,
+                    session.widgetLook(id),
+                    manager.getAppWidgetOptions(id),
+                ),
             )
             atMidnight(context)
         }
@@ -106,10 +119,11 @@ class TodayWidget : AppWidgetProvider() {
             today: String,
             rows: List<Row>,
             signedIn: Boolean,
+            look: Look = Look(),
+            options: Bundle = Bundle.EMPTY,
         ): RemoteViews {
-            val views = RemoteViews(context.packageName, R.layout.today)
-            views.setTextViewText(R.id.day, weekdayName(today))
-            views.setTextViewText(R.id.date, dateLine(today, today))
+            val style = WidgetStyle(context, look)
+            val views = style.page(weekdayName(today), dateLine(today, today), options)
             val open = PendingIntent.getActivity(context, 0, open(context, ""), KEEP or PendingIntent.FLAG_IMMUTABLE)
             views.setOnClickPendingIntent(R.id.head, open)
             views.setOnClickPendingIntent(R.id.message, open)
@@ -128,8 +142,8 @@ class TodayWidget : AppWidgetProvider() {
             // Also when it is hidden: the list from before must not stay behind.
             val items = RemoteViewsCompat.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(1)
             if (message == null) {
-                rows.take(MOST).forEach { items.addItem(it.item.id.hashCode().toLong(), line(context, it)) }
-                if (rows.size > MOST) items.addItem(0, rest(context, rows.size - MOST))
+                rows.take(MOST).forEach { items.addItem(it.item.id.hashCode().toLong(), line(style, it)) }
+                if (rows.size > MOST) items.addItem(0, rest(style, rows.size - MOST))
             }
             RemoteViewsCompat.setRemoteAdapter(context, views, id, R.id.list, items.build())
             // The launcher fills in which entry was pressed, so this one has to be mutable.
@@ -141,9 +155,55 @@ class TodayWidget : AppWidgetProvider() {
 
         private const val KEEP = PendingIntent.FLAG_UPDATE_CURRENT
 
-        private fun line(context: Context, row: Row): RemoteViews {
+        /** Puts the widget with made-up entries in [into]. Not the list itself: that is only for a home screen. */
+        fun example(into: FrameLayout, look: Look) {
+            val context = into.context
+            val style = WidgetStyle(context, look)
+            fun text(id: Int) = context.getString(id)
+            fun row(kind: Kind, words: Int, time: Int? = null, done: Long? = null, star: Boolean = false) =
+                line(
+                    style,
+                    Row(
+                        Item(
+                            id = "",
+                            kind = kind,
+                            text = text(words),
+                            body = "",
+                            log = "",
+                            order = 0.0,
+                            date = null,
+                            time = null,
+                            by = false,
+                            parent = null,
+                            done = done,
+                            dropped = false,
+                            star = star,
+                            idea = false,
+                            created = 0,
+                        ),
+                        false,
+                        time?.let(::text).orEmpty(),
+                        false,
+                    ),
+                )
+            into.addView(
+                style.page(text(R.string.today_day), text(R.string.today_date), Bundle.EMPTY).apply(context, into)
+            )
+            val list = LinearLayout(context)
+            list.orientation = LinearLayout.VERTICAL
+            list.setPadding(0, style.head + style.above, 0, 0)
+            for (views in
+                listOf(
+                    row(Kind.task, R.string.today_task, star = true),
+                    row(Kind.event, R.string.today_event, R.string.today_when),
+                    row(Kind.task, R.string.today_done, done = 0),
+                )) list.addView(views.apply(context, list))
+            into.addView(list)
+        }
+
+        private fun line(style: WidgetStyle, row: Row): RemoteViews {
             val i = row.item
-            val views = RemoteViews(context.packageName, R.layout.today_row)
+            val views = style.row(listOf(i.star, i.idea).count { it }, row.done)
             fun show(id: Int, on: Boolean) = views.setViewVisibility(id, if (on) View.VISIBLE else View.GONE)
             fun write(id: Int, text: String, on: Boolean) {
                 show(id, on && text.isNotEmpty())
@@ -182,8 +242,8 @@ class TodayWidget : AppWidgetProvider() {
             return views
         }
 
-        private fun rest(context: Context, n: Int): RemoteViews {
-            val views = RemoteViews(context.packageName, R.layout.today_row)
+        private fun rest(style: WidgetStyle, n: Int): RemoteViews {
+            val views = style.row(0, false)
             for (id in listOf(R.id.nested, R.id.star, R.id.idea, R.id.text, R.id.date, R.id.late)) views
                 .setViewVisibility(id, View.GONE)
             views.setViewVisibility(R.id.text_done, View.VISIBLE)

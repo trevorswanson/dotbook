@@ -9,7 +9,7 @@
     <!-- Only its width counts. A widget can't have a plain View before Android 12. -->
     <TextView
         android:id="@+id/nested"
-        android:layout_width="24dp"
+        android:layout_width="wrap_content"
         android:layout_height="1dp"
         android:importantForAccessibility="no" />
 
@@ -25,10 +25,9 @@
             tools:src="@drawable/glyph_task" />
 
         <LinearLayout
-            android:layout_width="12dp"
+            android:id="@+id/signs"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="start|center_vertical"
-            android:layout_marginStart="2dp"
             android:orientation="vertical">
 
             <ImageView
@@ -47,7 +46,9 @@
         </LinearLayout>
     </FrameLayout>
 
-    <LinearLayout style="@style/Today.Words">
+    <LinearLayout
+        android:id="@+id/words"
+        style="@style/Today.Words">
 
         <!-- Two of each, because only Android 12 and later can change a color that follows dark mode. -->
         <TextView

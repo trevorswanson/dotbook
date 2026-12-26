@@ -98,5 +98,17 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
+
+        <!-- How one Today widget looks. The launcher opens it. -->
+        <activity
+            android:name="dotbook.app.TodayLookActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="Today widget"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

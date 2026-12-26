@@ -22,8 +22,6 @@ import dotbook.app.BuildConfig
 import dotbook.app.HomeNetwork
 import dotbook.app.Session
 import dotbook.app.SyncState
-import dotbook.app.TextSize
-import dotbook.app.Theme
 import dotbook.core.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -484,24 +482,7 @@ fun SettingsPage(session: Session, journal: Journal) {
                 else Btn("Sync now") { session.syncNow() }
             }
         }
-        Panel("Look", "Only on this phone.") {
-            val look = session.look
-            Setting("Theme", look.theme, Theme.entries.map { it to it.label }) {
-                session.lookLike(look.copy(theme = it))
-            }
-            Hairline()
-            Setting("Text size", look.size, TextSize.entries.map { it to it.label }) {
-                session.lookLike(look.copy(size = it))
-            }
-            Hairline()
-            Setting("Spacing", look.compact, listOf(false to "Comfortable", true to "Compact")) {
-                session.lookLike(look.copy(compact = it))
-            }
-            Hairline()
-            Setting("Paper", look.dots, listOf(true to "Dots", false to "Plain")) {
-                session.lookLike(look.copy(dots = it))
-            }
-        }
+        Panel("Look", "Only on this phone.") { LookSettings(session.look, session::lookLike) }
         Panel("Journal", "The same on all your devices.") {
             PickSetting("Week starts on", journal.firstWeekday, WEEKDAYS.mapIndexed { n, it -> n to it }) {
                 journal.setFirstWeekday(it)

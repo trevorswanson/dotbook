@@ -131,6 +131,22 @@ class ScreensTest(private val mode: String) {
         shot("settings-more")
     }
 
+    /** The widget has its own look, here the other one than the app's. */
+    @Test
+    fun widgetLook() {
+        session = Session(RuntimeEnvironment.getApplication())
+        session.lookLike(Look(if (mode == "dark") Theme.dark else Theme.light))
+        rule.setContent { WidgetLook(session, 7) {} }
+        shot("widget-look")
+        rule.onNodeWithText(if (mode == "dark") "Light" else "Dark").performClick()
+        rule.onNodeWithText("Compact").performClick()
+        rule.onNodeWithText("Plain").performClick()
+        shot("widget-look-changed")
+        val theme = if (mode == "dark") Theme.light else Theme.dark
+        assertEquals(Look(theme, dots = false, compact = true), session.widgetLook(7))
+        assertEquals("not the app's", Look(session.look.theme), session.look)
+    }
+
     /** The longest titles, on a narrow phone with larger text. */
     @Test
     @Config(qualifiers = "w360dp-h740dp-420dpi", fontScale = 1.15f)
