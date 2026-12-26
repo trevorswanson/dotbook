@@ -12,7 +12,9 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -65,7 +67,17 @@ class Stack(layers: List<Layer>) {
 
 private val ease = CubicBezierEasing(.1f, .1f, 0f, 1f)
 
-/** The page on top of [stack]. Swiping back shrinks it and shows the page that Back leads to, just as it was left. */
+/** How much smaller a page gets when swiped back. */
+private const val SHRINK = .4f
+
+/** The corners of a page that is swiped back, before it shrinks. */
+private val CORNER = 40.dp
+
+/**
+ * The page on top of [stack]. Swiping back shrinks it and shows the page that Back leads to, just as it was left. The
+ * page shrinks into the bottom corner on the side it is pushed to, because every page has its title at the top and
+ * starts its lines at the left: that is what tells one from another.
+ */
 @Composable
 fun PageStack(stack: Stack, page: @Composable (Route) -> Unit) {
     val saved = rememberSaveableStateHolder()
@@ -106,6 +118,7 @@ fun PageStack(stack: Stack, page: @Composable (Route) -> Unit) {
             }
     }
 
+    val edge = palette.line
     val all = stack.layers.toList()
     val gone = leaving?.takeIf { l -> all.none { it.id == l.id } }
     val swiping by remember { derivedStateOf { pull.value > 0f } }
@@ -123,16 +136,27 @@ fun PageStack(stack: Stack, page: @Composable (Route) -> Unit) {
                 .graphicsLayer {
                     if (!moves) return@graphicsLayer
                     val p = ease.transform(pull.value)
-                    scaleX = 1 - .1f * p
+                    scaleX = 1 - SHRINK * p
                     scaleY = scaleX
-                    translationX = side * (p * (size.width / 20 - 8.dp.toPx()) + exit.value * size.width / 10)
+                    val gap = 8.dp.toPx()
+                    translationX = side * (p * (size.width * SHRINK / 2 - gap) + exit.value * size.width / 10)
+                    translationY = p * (size.height * SHRINK / 2 - gap)
                     alpha = 1 - exit.value
-                    shape = RoundedCornerShape(28.dp * p)
+                    shape = RoundedCornerShape(CORNER * p)
                     clip = true
                 }
                 .drawWithContent {
                     drawContent()
-                    if (under) drawRect(Color.Black, alpha = .2f * (1 - exit.value))
+                    if (under) drawRect(Color.Black, alpha = .1f * (1 - exit.value))
+                    if (moves) {
+                        val p = ease.transform(pull.value)
+                        // Half of the line is cut off with the corners.
+                        drawRoundRect(
+                            edge,
+                            cornerRadius = CornerRadius((CORNER * p).toPx()),
+                            style = Stroke(4.dp.toPx() * p),
+                        )
+                    }
                 }
                 .paper()
                 .windowInsetsPadding(
