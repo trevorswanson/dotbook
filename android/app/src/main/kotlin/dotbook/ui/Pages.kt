@@ -34,8 +34,9 @@ import kotlinx.coroutines.flow.first
 /** What a page can do besides reading and writing the journal. */
 class Nav(val go: (Route) -> Unit, val open: (String) -> Unit)
 
-/** A page that scrolls. The logging box under it belongs to the [Shell]. */
 /**
+ * A page that scrolls. The logging box under it belongs to the [Shell].
+ *
  * [head] stays in place while the [content] scrolls. The content can wait, not [shown], until it has been scrolled to
  * its place.
  */

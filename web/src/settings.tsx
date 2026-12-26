@@ -79,7 +79,7 @@ export function SignIn({ again }: { again?: () => void }) {
           {problem}
         </p>
       )}
-      <button class="primary wide" disabled={busy}>
+      <button type="submit" class="primary wide" disabled={busy}>
         {busy ? 'Signing in' : 'Sign in'}
       </button>
     </form>
@@ -128,15 +128,18 @@ export function SettingsPage() {
   const [devices, setDevices] = useState<{ devices: Device[]; this: string } | null>(null)
   const [server, setServer] = useState('')
   const [leaving, setLeaving] = useState(false)
-  const load = () =>
-    http.call<{ devices: Device[]; this: string }>('GET', '/api/devices').then(setDevices, () => setDevices(null))
+  const load = useCallback(
+    () =>
+      http.call<{ devices: Device[]; this: string }>('GET', '/api/devices').then(setDevices, () => setDevices(null)),
+    [],
+  )
   useEffect(() => {
     void load()
     http.call<{ version: string }>('GET', '/api/me').then(
       (m) => setServer(m.version),
       () => {},
     )
-  }, [syncState.value])
+  }, [syncState.value, load])
   const pending = journal.store.pending.size
   return (
     <section class="page settings">

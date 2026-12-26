@@ -88,7 +88,7 @@ export function CollectionSheet({ onPick, onClose }: { onPick: (id: string) => v
           maxLength={120}
           autocomplete="off"
         />
-        <button>Add</button>
+        <button type="submit">Add</button>
       </form>
       <button type="button" class="wide" onClick={onClose}>
         Cancel

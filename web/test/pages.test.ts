@@ -43,7 +43,9 @@ class Book {
       today: () => {
         this.today = a
       },
-      undo: () => this.undo(),
+      undo: () => {
+        this.undo()
+      },
     }
     this.undo = run[what]() ?? (() => {})
   }
