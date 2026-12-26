@@ -1,16 +1,27 @@
 import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useState } from 'preact/hooks'
 import { AccountLine } from './account'
-import { dayLabel, dayOf } from './core/dates'
+import { dayLabel, dayOf, syncedLabel } from './core/dates'
 import { EncryptionLines } from './encryption'
 import { look, setLook } from './look'
 import { PasskeyLines } from './passkeys'
-import { hasKey, http, journal, say, signOut, syncer, syncState, today } from './state'
+import { hasKey, http, journal, say, signOut, syncedAt, syncer, syncState, today } from './state'
 import { Choice, Sheet } from './ui'
 
-const STATES = {
-  synced: 'Everything is on the server.',
-  syncing: 'Syncing now.',
+/** The first line about sync. Up to date is only said after an exchange with the server that left nothing here to send. */
+const standing = (pending: number) =>
+  pending > 0
+    ? `${pending} ${pending === 1 ? 'change' : 'changes'} waiting`
+    : syncState.value === 'synced'
+      ? 'Up to date'
+      : syncState.value === 'syncing'
+        ? 'Syncing now'
+        : 'No changes waiting'
+
+/** What keeps this browser from syncing. */
+const REASONS = {
+  synced: '',
+  syncing: '',
   offline: 'The server is out of reach. Changes are saved here and will be sent.',
   signin: 'This device needs to sign in again. Changes are saved here.',
   refused: 'The server refused a change. Update the server, then try again.',
@@ -18,6 +29,19 @@ const STATES = {
   locked: 'Your journal is encrypted, and this browser needs your password to open it. Changes are saved here.',
   opened: 'Your journal on the server is not encrypted any more, so nothing is sent there. Changes are saved here.',
 }
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+/** Counts the minutes while it is on screen. */
+function LastSynced() {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 10000)
+    return () => clearInterval(timer)
+  }, [])
+  if (!syncedAt.value) return null
+  return <small>{syncedLabel(syncedAt.value, now, journal.hours24)}</small>
+}
+
 interface Device {
   id: string
   name: string
@@ -74,8 +98,9 @@ export function SettingsPage() {
       <Group title="Sync">
         <div class="line">
           <p>
-            {STATES[syncState.value]}
-            {pending > 0 && ` ${pending} ${pending === 1 ? 'change' : 'changes'} waiting.`}
+            {standing(pending)}
+            <LastSynced />
+            {REASONS[syncState.value] && <small>{REASONS[syncState.value]}</small>}
           </p>
           <button type="button" onClick={() => syncer.nudge()}>
             Sync now
@@ -104,6 +129,15 @@ export function SettingsPage() {
           onPick={(v) => setLook({ size: v || undefined })}
         />
         <Setting
+          name="Spacing"
+          value={look.value.rows ?? ''}
+          options={[
+            { v: '', text: 'Comfortable' },
+            { v: 'compact', text: 'Compact' },
+          ]}
+          onPick={(v) => setLook({ rows: v || undefined })}
+        />
+        <Setting
           name="Paper"
           value={look.value.paper ?? ''}
           options={[
@@ -114,16 +148,16 @@ export function SettingsPage() {
         />
       </Group>
       <Group title="Journal" note="The same on all your devices.">
-        <Setting
-          name="Week starts on"
-          value={journal.firstWeekday}
-          options={[
-            { v: 6, text: 'Saturday' },
-            { v: 0, text: 'Sunday' },
-            { v: 1, text: 'Monday' },
-          ]}
-          onPick={(v) => journal.setFirstWeekday(v)}
-        />
+        <label class="setting pick">
+          Week starts on
+          <select value={journal.firstWeekday} onChange={(e) => journal.setFirstWeekday(Number(e.currentTarget.value))}>
+            {WEEKDAYS.map((name, day) => (
+              <option key={name} value={day}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
         <Setting
           name="Times"
           value={journal.hours24 ? 24 : 12}

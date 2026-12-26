@@ -30,6 +30,9 @@ export const version = signal(0)
 export const today = signal<Day>(dayOf(new Date()))
 export const path = signal(location.pathname)
 export const syncState = signal<SyncState>('syncing')
+const SYNCED = 'dotbook-synced'
+/** When this browser and the server last had the same journal. 0 before the first time. */
+export const syncedAt = signal(Number(localStorage.getItem(SYNCED) ?? 0))
 export const toast = signal<{ text: string; undo?: Undo; key: number } | null>(null)
 export const opened = signal<string | null>(null)
 export const ready = signal<'loading' | 'signin' | 'open' | 'broken'>('loading')
@@ -251,10 +254,18 @@ export async function openJournal() {
   store.subscribe(() => {
     version.value++
   })
-  syncer = new Syncer(store, link, (s) => {
-    syncState.value = s
-    if (s === 'synced') eraseOld()
-  })
+  syncer = new Syncer(
+    store,
+    link,
+    (s) => {
+      syncState.value = s
+      if (s === 'synced') eraseOld()
+    },
+    () => {
+      syncedAt.value = Date.now()
+      localStorage.setItem(SYNCED, String(syncedAt.value))
+    },
+  )
   syncer.start()
   ready.value = 'open'
   if (!account.value) void whoAmI()
@@ -405,6 +416,7 @@ export async function signOut() {
   await disk.erase()
   localStorage.removeItem(DEVICE)
   localStorage.removeItem(ACCOUNT)
+  localStorage.removeItem(SYNCED)
   location.href = '/'
 }
 

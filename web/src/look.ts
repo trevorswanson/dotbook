@@ -5,6 +5,7 @@ export interface Look {
   theme?: 'light' | 'dark'
   size?: 'small' | 'large'
   paper?: 'plain'
+  rows?: 'compact'
 }
 declare global {
   interface Window {

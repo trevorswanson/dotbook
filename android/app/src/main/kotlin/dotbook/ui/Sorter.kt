@@ -48,7 +48,7 @@ fun Sorter(
         }
     }
     if (item == null) {
-        Column(Modifier.padding(vertical = Space.m), Arrangement.spacedBy(Space.m)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Size.grid)) {
             Text(
                 done +
                     when (count) {
@@ -58,7 +58,8 @@ fun Sorter(
                     },
                 style = Type.body,
             )
-            if (skipped.isNotEmpty()) Btn("Go back to the ${skipped.size} you skipped") { skipped = emptyList() }
+            if (skipped.isNotEmpty())
+                Btn("Go back to the ${skipped.size} you skipped", Modifier.wholeSteps()) { skipped = emptyList() }
         }
         return
     }
@@ -93,17 +94,17 @@ fun Sorter(
             )
         }
     }
-    Column(Modifier.padding(vertical = Space.m), Arrangement.spacedBy(Space.s)) {
+    Column {
         Quiet(if (queue.size == 1) "Last one" else "${queue.size} to go")
         val shape = RoundedCornerShape(Radius.sheet)
         Row(
-            Modifier.padding(bottom = Space.xs)
+            Modifier.padding(bottom = Size.grid)
                 .fillMaxWidth()
                 .clip(shape)
                 .background(p.sheet)
                 .border(1.dp, p.line, shape)
                 .clickable(onClickLabel = "Open") { onOpen(item.id) }
-                .padding(Space.l),
+                .padding(Space.m, Size.grid / 2),
             Arrangement.spacedBy(Space.s),
         ) {
             GlyphIcon(item.kind.glyph)
@@ -115,19 +116,13 @@ fun Sorter(
                         .joinToString(" · ")
                 )
                 val moved = journal.timesMoved(item.id)
-                if (moved >= 2)
-                    Text(
-                        "Moved $moved times. Still worth writing down again?",
-                        Modifier.padding(top = Space.s),
-                        style = Type.body,
-                    )
+                if (moved >= 2) Text("Moved $moved times. Still worth writing down again?", style = Type.body)
             }
         }
-        for (pair in options.chunked(2)) Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(Space.s)) {
-            for (o in pair) Btn(o.name, Modifier.weight(1f).fillMaxHeight(), minHeight = 52.dp, onClick = o.run)
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
+        Pairs { for (o in options) Btn(o.name, onClick = o.run) }
+        Btn("Skip for now", Modifier.padding(top = Size.grid).fillMaxWidth(), quiet = true) {
+            skipped = skipped + item.id
         }
-        Btn("Skip for now", Modifier.fillMaxWidth(), quiet = true) { skipped = skipped + item.id }
     }
     if (later)
         LaterSheet("Schedule", today, onClose = { later = false }) { d, m ->

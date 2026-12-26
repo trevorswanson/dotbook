@@ -538,6 +538,7 @@ class FlowsTest {
         show(Route.Settings, Demo::fill)
         press("Dark")
         press("Large")
+        press("Compact")
         press("Plain")
         press("15:30")
         val bars =
@@ -545,7 +546,7 @@ class FlowsTest {
         assertFalse("Android's clock is light on the dark page", bars.isAppearanceLightStatusBars)
         assertEquals(
             "kept on the phone",
-            Look(Theme.dark, TextSize.large, dots = false),
+            Look(Theme.dark, TextSize.large, dots = false, compact = true),
             Session(RuntimeEnvironment.getApplication()).look,
         )
         tab("Today")

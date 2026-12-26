@@ -4,7 +4,7 @@ window.applyLook = () => {
   let look = {}
   try { look = JSON.parse(localStorage.getItem('dotbook-look')) ?? {} } catch { /* storage is blocked or damaged */ }
   const root = document.documentElement
-  for (const key of ['theme', 'size', 'paper']) {
+  for (const key of ['theme', 'size', 'paper', 'rows']) {
     if (look[key]) root.dataset[key] = look[key]
     else delete root.dataset[key]
   }

@@ -65,6 +65,18 @@ export function dayLabel(d: Day, today: Day): string {
   if (n === -1) return 'Yesterday'
   return Math.abs(n) > 300 ? shortYearF(d) : shortDayF(d)
 }
+/** When this device and the server were last known to be the same. Dates in the order that the person's own language has them. */
+export function syncedLabel(at: number, now: number, hours24 = false, locale?: string): string {
+  const minutes = Math.floor((now - at) / 60000)
+  if (minutes < 1 && minutes > -5) return 'Last synced just now' // a clock may have been set back a little
+  if (minutes > 0 && minutes < 5) return `Last synced ${minutes === 1 ? '1 minute' : `${minutes} minutes`} ago`
+  const time = { hour: hours24 ? '2-digit' : 'numeric', minute: '2-digit', hourCycle: hours24 ? 'h23' : 'h12' } as const
+  const sameDay = minutes > 0 && minutes < 24 * 60
+  const date = sameDay ? {} : ({ year: 'numeric', month: 'numeric', day: 'numeric' } as const)
+  const text = new Intl.DateTimeFormat(locale, { ...date, ...time }).format(at)
+  return `Last synced ${sameDay ? 'at' : 'on'} ${text}`
+}
+
 export function timeLabel(t: string, hours24 = false): string {
   if (hours24) return t
   const h = +t.slice(0, 2)

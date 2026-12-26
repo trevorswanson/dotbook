@@ -39,7 +39,7 @@ private fun tooWeak(password: String) =
 
 @Composable
 private fun Page(title: String, content: @Composable ColumnScope.() -> Unit) =
-    Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Size.grid)) {
         Text(title, Modifier.semantics { heading() }, style = Type.title)
         content()
     }
@@ -52,7 +52,7 @@ private fun Go(t: Trying, text: String, busy: String, onClick: () -> Unit) {
 
 @Composable
 private fun Line(text: String, button: String, enabled: Boolean = true, onClick: () -> Unit) =
-    Row(Modifier.padding(vertical = Space.m), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
+    Row(Modifier.padding(vertical = Size.grid / 2), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f), style = Type.body)
         Btn(button, enabled = enabled, onClick = onClick)
     }
@@ -71,7 +71,7 @@ fun EncryptionLines(session: Session) {
     val me = session.account
     var doing by remember { mutableStateOf<Doing?>(null) }
     if (me == null) {
-        Quiet("Shown when the server is in reach.", Modifier.padding(vertical = Space.m))
+        Quiet("Shown when the server is in reach.", Modifier.padding(vertical = Size.grid / 2))
         return
     }
     if (me.sealed) {
@@ -94,7 +94,7 @@ fun EncryptionLines(session: Session) {
         ) {
             doing = Doing.on
         }
-        if (me.username.isEmpty()) Quiet("Set up your account first.", Modifier.padding(bottom = Space.m))
+        if (me.username.isEmpty()) Quiet("Set up your account first.", Modifier.padding(bottom = Size.grid / 2))
     }
     if (me.shelved > 0) {
         Hairline()

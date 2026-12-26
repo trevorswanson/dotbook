@@ -158,7 +158,7 @@ internal fun Labeled(
     hint: String = "",
     go: (() -> Unit)? = null,
 ) = Column {
-    Text(label, Modifier.padding(bottom = Space.xs), style = Type.body)
+    Text(label, style = Type.body)
     Field(
         value,
         onChange,
@@ -174,7 +174,7 @@ internal fun Labeled(
             ),
         actions = if (go != null) KeyboardActions(onGo = { go() }) else KeyboardActions.Default,
     )
-    if (note.isNotEmpty()) Quiet(note, Modifier.padding(top = Space.xs))
+    if (note.isNotEmpty()) Quiet(note)
 }
 
 /** A new password, typed twice. */
@@ -248,7 +248,7 @@ fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
             onDone()
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Size.grid)) {
         Text(
             if (again) "Sign in again" else "Dotbook",
             Modifier.semantics { heading() },
@@ -272,8 +272,7 @@ fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
                 if (address.trim().startsWith("http://", ignoreCase = true))
                     Quiet(
                         "Without https, others on the network could read your journal.",
-                        Modifier.padding(top = Space.xs),
-                        palette.red,
+                        color = palette.red,
                     )
             }
             Trouble(t)
@@ -389,7 +388,7 @@ fun FromProvider(session: Session) {
             !new -> finish("")
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Size.grid)) {
         Text(if (new) "Create your account" else "Dotbook", Modifier.semantics { heading() }, style = Type.title)
         if (new) {
             Text("You are new here. You get a journal of your own on this server.", style = Type.body)
@@ -428,6 +427,7 @@ internal fun rememberBrowser(session: Session): (String) -> Unit {
     }
 }
 
+@Composable
 private fun signedInAs(before: String, username: String, after: String) = buildAnnotatedString {
     append(before)
     withStyle(Type.strong.toSpanStyle()) { append(username) }
@@ -456,7 +456,7 @@ private fun Claim(session: Session, address: String, t: Trying, onDone: () -> Un
                 onDone()
             }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Size.grid)) {
         Text("Set up your account", Modifier.semantics { heading() }, style = Type.title)
         Text(
             "Choose the username and password you will sign in with from now on. The journal and devices on this server stay as they are.",
@@ -489,10 +489,10 @@ fun AccountLine(session: Session, onChange: () -> Unit) {
     val me = session.account
     var open by remember { mutableStateOf(false) }
     if (me == null) {
-        Quiet("Shown when the server is in reach.", Modifier.padding(vertical = Space.m))
+        Quiet("Shown when the server is in reach.", Modifier.padding(vertical = Size.grid / 2))
         return
     }
-    Row(Modifier.padding(vertical = Space.m), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
+    Row(Modifier.padding(vertical = Size.grid / 2), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
         Text(
             if (me.username.isEmpty())
                 buildAnnotatedString {
@@ -507,7 +507,7 @@ fun AccountLine(session: Session, onChange: () -> Unit) {
     val browse = rememberBrowser(session)
     if (me.username.isNotEmpty()) {
         Hairline()
-        Row(Modifier.padding(vertical = Space.m), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
+        Row(Modifier.padding(vertical = Size.grid / 2), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
             Text(
                 "Sign in with a passkey instead of a password. Opens the browser, where you add them.",
                 Modifier.weight(1f),
@@ -518,7 +518,7 @@ fun AccountLine(session: Session, onChange: () -> Unit) {
     }
     if (me.admin && me.username.isNotEmpty()) {
         Hairline()
-        Row(Modifier.padding(vertical = Space.m), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
+        Row(Modifier.padding(vertical = Size.grid / 2), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
             Text(
                 "Invite people, and manage who has an account. Opens in the browser.",
                 Modifier.weight(1f),
@@ -566,7 +566,7 @@ private fun ChangePassword(session: Session, username: String, onDone: () -> Uni
                 onDone()
             }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Size.grid)) {
         Text("Change password", Modifier.semantics { heading() }, style = Type.title)
         Labeled("Current password", current, { current = it }, content = ContentType.Password, secret = true)
         FreshFields(fresh, go = ::go)

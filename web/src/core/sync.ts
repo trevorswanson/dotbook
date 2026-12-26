@@ -72,6 +72,8 @@ export class Syncer {
     private store: Store,
     private link: Link,
     private changed: (s: SyncState) => void,
+    /** This device and the server have the same journal now. */
+    private met: () => void = () => {},
   ) {}
 
   start() {
@@ -119,6 +121,7 @@ export class Syncer {
       if (this.store.pending.size) this.set('syncing')
       await exchange(this.store, this.link, signal)
       this.fails = 0
+      this.met()
       this.set('synced')
     } catch (e) {
       if (signal.aborted) return
@@ -160,7 +163,7 @@ export class Syncer {
         if (cursor !== this.store.meta.cursor && !signal.aborted) {
           this.soon(0)
           await pause(300)
-        }
+        } else if (!this.store.pending.size && !signal.aborted) this.met()
       } catch {
         if (!signal.aborted) {
           this.soon(1000)
