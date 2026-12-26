@@ -204,6 +204,13 @@ class Journal(val store: Store, private val now: () -> Long = System::currentTim
         val wrote = items().any { it.log >= "d/$last" && it.log < "d/" + addDays(last, 7) }
         return if (wrote && review("w:$last").done == null) Nudge(Nudge.What.week, 0, "w:$last") else null
     }
+    /** Last week and last month, if something was logged on their days and they haven't been reviewed. */
+    fun dueReviews(today: String): List<String> {
+        val week = weekStart(today, firstWeekday)
+        val month = monthOf(today)
+        return listOf(Triple("w:" + addDays(week, -7), addDays(week, -7), week), Triple("m:" + addMonths(month, -1), addMonths(month, -1) + "-01", "$month-01"))
+            .filter { (id, from, next) -> review(id).done == null && items().any { it.log >= "d/$from" && it.log < "d/$next" } }.map { it.first }
+    }
     fun search(query: String): List<Item> {
         val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (words.isEmpty()) return emptyList()

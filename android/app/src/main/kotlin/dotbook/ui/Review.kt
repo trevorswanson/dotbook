@@ -22,21 +22,17 @@ private val PROMPTS = mapOf(
     'm' to listOf("What am I glad I did?", "What do I want to stop carrying?", "What matters most next month?", "Anything else"),
 )
 fun reviewName(id: String): String = id.drop(2).let { if (id[0] == 'm') monthName(it) else "Week of " + longDay(it).substringAfter(", ") }
+fun reviewReady(id: String): String = (if (id[0] == 'm') monthName(id.drop(2)).substringBefore(' ') else "Last week") + " is ready to look back on"
 
+/** What still has to be done, if anything, and then every review there is. */
 @Composable
 fun ReviewHome(session: Session, journal: Journal, nav: Nav) {
     val today = session.today
-    val week = weekStart(today, journal.firstWeekday)
-    val offer = listOf("w:$week", "w:" + addDays(week, -7), "m:" + monthOf(today), "m:" + addMonths(monthOf(today), -1))
     PageFrame(session, journal) {
         Title("Review") { Btn("Settings") { nav.go(Route.Settings) } }
-        Heading("Daily migration", Modifier.offset(y = (-8).dp))
         val open = journal.leftOpen(today).size
-        ListLink(if (open > 0) "$open open ${if (open == 1) "task" else "tasks"} from earlier days" else "Earlier days are settled") { nav.go(Route.Migrate(false)) }
-        Heading("Look back and ahead")
-        offer.zip(listOf("This week", "Last week", "This month", "Last month")).forEach { (id, title) ->
-            ListLink(reviewName(id), journal.review(id).done?.let { "Done " + dayLabel(session.dayOf(it), today) }.orEmpty(), title) { nav.go(Route.Review(id)) }
-        }
+        if (open > 0) Banner("$open open ${if (open == 1) "task" else "tasks"} from earlier days", "Migrate") { nav.go(Route.Migrate(false)) }
+        for (id in journal.dueReviews(today)) Banner(reviewReady(id), "Review") { nav.go(Route.Review(id)) }
         AllReviews(session, journal, nav)
     }
 }
@@ -85,8 +81,8 @@ fun ReviewPage(session: Session, journal: Journal, id: String, nav: Nav) {
         Title(reviewName(id), "All reviews", { nav.go(Route.Reviews) }) {
             fun shift(n: Int) = nav.go(Route.Review(if (week) "w:" + addDays(period, 7 * n) else "m:" + addMonths(period, n)))
             val name = if (week) "week" else "month"
-            IconBtn(Icons.back, "Previous $name") { shift(-1) }
-            if (days.last() < today) IconBtn(Icons.next, "Next $name") { shift(1) } else Spacer(Modifier.width(Size.row))
+            IconBtn(Icons.back, "Previous $name", width = TURN) { shift(-1) }
+            if (days.last() < today) IconBtn(Icons.next, "Next $name", width = TURN) { shift(1) } else Spacer(Modifier.width(TURN))
         }
         review.done?.let { done ->
             Quiet("Reviewed " + dayLabel(session.dayOf(done), today))

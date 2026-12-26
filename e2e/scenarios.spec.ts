@@ -320,6 +320,17 @@ test('past reviews: a year at a time, then one after the other', async () => {
   await expect(page.getByRole('link', { name: 'Next week' })).toHaveCount(0)
 })
 
+test('the review tab asks only for what is due', async () => {
+  await tab('Review')
+  const due = page.locator('.nudge', { hasText: 'Last week is ready to look back on' })
+  await due.click()
+  await expect(page.getByRole('heading', { name: 'Week of March 1' })).toBeVisible()
+  await button('Finish review').click()
+  await tab('Review')
+  await expect(page.getByRole('link', { name: 'Week of March 1, reviewed' })).toBeVisible()
+  await expect(due).toHaveCount(0)
+})
+
 test('settings: first day of the week, devices, and a copy of everything', async () => {
   await goto('/settings')
   await button('Sunday').click()

@@ -4,6 +4,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -18,6 +19,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dotbook.app.Session
 import dotbook.core.*
 
@@ -36,15 +38,17 @@ fun PageFrame(session: Session, journal: Journal, log: String? = null, content: 
     }
 }
 
+/** Beside a title there are up to three of these. */
+val TURN = 38.dp
+
 @Composable
-fun Title(text: String, under: String = "", onUnder: (() -> Unit)? = null, zoom: String = "", onZoom: () -> Unit = {}, actions: @Composable RowScope.() -> Unit = {}) {
+fun Title(text: String, under: String = "", onUnder: (() -> Unit)? = null, onZoom: (() -> Unit)? = null, oneLine: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.padding(top = Space.s, bottom = Space.m).fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            Text(text, (if (zoom.isEmpty()) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = zoom, onClick = onZoom)).semantics { heading() }, style = Type.display)
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.l)) {
-                if (under.isNotEmpty()) Text(under, (if (onUnder != null) Modifier.clickable(role = Role.Button, onClick = onUnder) else Modifier).padding(vertical = Space.xs), color = if (onUnder != null) palette.pen else palette.ink2, style = Type.small)
-                if (zoom.isNotEmpty()) Text(zoom, Modifier.clickable(role = Role.Button, onClick = onZoom).padding(vertical = Space.xs), color = palette.pen, style = Type.small)
-            }
+            val head = (if (onZoom == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "Zoom out", onClick = onZoom)).semantics { heading() }
+            if (oneLine) Text(text, head, maxLines = 1, autoSize = TextAutoSize.StepBased(18.sp, Type.display.fontSize, 1.sp), style = Type.display)
+            else Text(text, head, style = Type.display)
+            if (under.isNotEmpty()) Text(under, if (onUnder != null) Modifier.clickable(role = Role.Button, onClick = onUnder).padding(vertical = Space.xs) else Modifier, color = if (onUnder != null) palette.pen else palette.ink2, style = Type.small)
         }
         actions()
     }
@@ -59,9 +63,10 @@ fun DayPage(session: Session, journal: Journal, day: String, nav: Nav) {
     fun to(d: String) = nav.go(Route.Day(d.takeIf { it != today }))
     if (far) Picker(session, journal, monthOf(day), day, onDay = { far = false; to(it) }) { far = false }
     PageFrame(session, journal, log) {
-        Title(dayTitle(day), if (isToday) "Today" else "Back to today", if (isToday) null else ({ nav.go(Route.Day(null)) }), "Calendar", { far = true }) {
-            IconBtn(Icons.back, "Previous day") { to(addDays(day, -1)) }
-            IconBtn(Icons.next, "Next day") { to(addDays(day, 1)) }
+        Title(dayTitle(day), if (isToday) "" else "Back to today", { nav.go(Route.Day(null)) }, { far = true }, oneLine = true) {
+            IconBtn(Icons.back, "Previous day", width = TURN) { to(addDays(day, -1)) }
+            IconBtn(Icons.calendar, "Calendar", width = TURN) { far = true }
+            IconBtn(Icons.next, "Next day", width = TURN) { to(addDays(day, 1)) }
         }
         if (isToday) NudgeBanner(session, journal, nav)
         val (also, lines) = journal.dayPage(day, today)
@@ -129,9 +134,10 @@ fun MonthPage(session: Session, journal: Journal, month: String, nav: Nav) {
     var far by rememberSaveable { mutableStateOf(false) }
     if (far) Picker(session, journal, month, onMonth = { m -> far = false; nav.go(Route.Month(m.takeIf { it != monthOf(today) })) }) { far = false }
     PageFrame(session, journal, "m/$month") {
-        Title(monthName(month), if (isNow) "This month" else "Back to this month", if (isNow) null else ({ nav.go(Route.Month(null)) }), "All months", { far = true }) {
-            IconBtn(Icons.back, "Previous month") { nav.go(Route.Month(addMonths(month, -1))) }
-            IconBtn(Icons.next, "Next month") { nav.go(Route.Month(addMonths(month, 1))) }
+        Title(monthName(month), if (isNow) "" else "Back to this month", { nav.go(Route.Month(null)) }, { far = true }, oneLine = true) {
+            IconBtn(Icons.back, "Previous month", width = TURN) { nav.go(Route.Month(addMonths(month, -1))) }
+            IconBtn(Icons.calendar, "All months", width = TURN) { far = true }
+            IconBtn(Icons.next, "Next month", width = TURN) { nav.go(Route.Month(addMonths(month, 1))) }
         }
         val (days, list) = journal.monthPage(month)
         for ((day, items) in days) {

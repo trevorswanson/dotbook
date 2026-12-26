@@ -8,10 +8,12 @@ import { Sorter } from './sorter'
 import { go, journal, opened, say, today } from './state'
 import { Choice, Glyph, Link, Sheet } from './ui'
 
-export function Turn({ back, next, label }: { back: string; next?: string; label: string }) {
+/** The way to the page before and the one after, and between them the way to all of them. */
+export function Turn({ back, next, label, all, onAll }: { back: string; next?: string; label: string; all?: string; onAll?: () => void }) {
   return (
     <span class="turn">
       <Link to={back} class="icon" aria-label={`Previous ${label}`}><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6l6 6" /></svg></Link>
+      {all && <button type="button" class="icon" aria-label={all} title={all} aria-haspopup="dialog" onClick={onAll}><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14v12H5zM5 11h14M9 4.5V8M15 4.5V8" /></svg></button>}
       {next && <Link to={next} class="icon" aria-label={`Next ${label}`}><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6l-6 6" /></svg></Link>}
     </span>
   )
@@ -47,9 +49,9 @@ export function DayPage({ day }: { day: Day }) {
         <header>
           <div>
             <ZoomTitle title={dayTitle(day)} onZoom={() => setFar(true)} />
-            <p class="quiet under">{isToday ? <span>Today</span> : <Link to="/">Back to today</Link>}<button type="button" class="link" aria-haspopup="dialog" onClick={() => setFar(true)}>Calendar</button></p>
+            {!isToday && <p class="quiet under"><Link to="/">Back to today</Link></p>}
           </div>
-          <Turn back={path(addDays(day, -1))} next={path(addDays(day, 1))} label="day" />
+          <Turn back={path(addDays(day, -1))} next={path(addDays(day, 1))} label="day" all="Calendar" onAll={() => setFar(true)} />
         </header>
         {isToday && <Nudge />}
         {also.length > 0 && <><h2>{!isToday ? 'Dated this day' : also.some((i) => i.date! < now) ? 'Dated today or due' : 'Dated today'}</h2><Elsewhere items={also} /></>}
@@ -110,9 +112,9 @@ function MonthBody({ month, compact }: { month: Month; compact?: boolean }) {
     <header>
       <div>{compact ? <h2 class="big"><Link to={'/month/' + month}>{monthName(month)}</Link></h2> : <>
         <ZoomTitle title={monthName(month)} onZoom={() => setFar(true)} />
-        <p class="quiet under">{month === monthOf(now) ? <span>This month</span> : <Link to="/month">Back to this month</Link>}<button type="button" class="link" aria-haspopup="dialog" onClick={() => setFar(true)}>All months</button></p>
+        {month !== monthOf(now) && <p class="quiet under"><Link to="/month">Back to this month</Link></p>}
       </>}</div>
-      {!compact && <Turn back={'/month/' + addMonths(month, -1)} next={'/month/' + addMonths(month, 1)} label="month" />}
+      {!compact && <Turn back={'/month/' + addMonths(month, -1)} next={'/month/' + addMonths(month, 1)} label="month" all="All months" onAll={() => setFar(true)} />}
     </header>
   )
   if (compact) return <>{heading}{calendar}<h2>Tasks for the month</h2><Rows lines={tasks} empty="No tasks set for this month." /></>

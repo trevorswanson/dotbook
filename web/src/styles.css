@@ -70,8 +70,10 @@ header { display: flex; justify-content: space-between; align-items: flex-start;
 
 button.zoom { min-height: 0; padding: 0; border: 0; background: none; font: inherit; text-align: left; }
 @media (hover: hover) { button.zoom:hover { color: var(--pen); } }
+header:has(.turn) h1 { font-size: clamp(1.15rem, 5.9vw, 1.75rem); } /* "Wednesday, Mar 30" on one line */
+.turn .icon { width: 36px; }
 .under { display: flex; flex-wrap: wrap; gap: 0 var(--space-l); }
-.under a, .under button.link { font: inherit; text-decoration: underline; padding: var(--space-xs) 0; }
+.under a { font: inherit; text-decoration: underline; padding: var(--space-xs) 0; }
 .under span { padding: var(--space-xs) 0; }
 
 /* ---- zoomed out ---- */

@@ -111,16 +111,14 @@ fun AllReviews(session: Session, journal: Journal, nav: Nav) {
         val state = when (stage) { Stage.done -> "reviewed"; Stage.begun -> "begun"; null -> "not reviewed" }
         Cell(text, "${reviewName(id)}, $state", modifier, filled = stage == Stage.done, lined = true) { nav.go(Route.Review(id)) }
     }
-    Row(Modifier.fillMaxWidth().padding(top = Space.xl).heightIn(min = Size.row), verticalAlignment = Alignment.CenterVertically) {
-        Text("All reviews", Modifier.weight(1f).semantics { heading() }, style = Type.title)
+    Row(Modifier.fillMaxWidth().heightIn(min = Size.row), verticalAlignment = Alignment.CenterVertically) {
+        Text("$year", Modifier.weight(1f).semantics { heading(); liveRegion = LiveRegionMode.Polite }, style = Type.title)
         if (first < last) {
             if (year > first) IconBtn(Icons.back, "Previous year") { picked = year - 1 } else Spacer(Modifier.width(Size.row))
-            Text("$year", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = Type.strong)
             if (year < last) IconBtn(Icons.next, "Next year") { picked = year + 1 } else Spacer(Modifier.width(Size.row))
         }
     }
-    CellKey(Triple("Reviewed", true, false), Triple("Not reviewed", false, false), lined = true)
-    Spacer(Modifier.height(Space.m))
+    Spacer(Modifier.height(Space.s))
     for ((month, weeks) in months.filter { it.month.startsWith("$year") }) key(month) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
         Row(Modifier.fillMaxWidth().padding(vertical = Space.s), Arrangement.spacedBy(Space.m)) {
@@ -133,4 +131,5 @@ fun AllReviews(session: Session, journal: Journal, nav: Nav) {
             }
         }
     }
+    CellKey(Triple("Reviewed", true, false), Triple("Not reviewed", false, false), lined = true)
 }

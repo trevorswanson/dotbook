@@ -82,11 +82,12 @@ everything.
 
 ### Zooming out
 
-Pressing a day's title, or Calendar under it, shows its month as a grid, and pressing the month shows the year. A day is
+Pressing a day's title, or the calendar between the arrows, shows its month as a grid, and pressing the month shows the year. A day is
 shaded when its page has something on it: written there, dated that day, or a mark for what left. A month is shaded when
 anything is on one of its days, in its list or in its part of the future log.
 
-The Review tab shows a year at a time, one row for each month with the weeks that start in it, back to the first page.
+The Review tab asks for what is due (open tasks from earlier days, and last week and last month if something was logged in
+them and they aren't reviewed) and otherwise starts with the reviews: a year at a time, one row for each month with the weeks that start in it, back to the first page.
 Reviews are kept by the first day of their week, so those from before a change of "Week starts on" stay in their row.
 
 ## Sync

@@ -232,7 +232,7 @@ class FlowsTest {
 
     @Test fun theCalendar() {
         show(fill = Demo::fill)
-        press("Calendar")
+        icon("Calendar")
         rule.onNodeWithContentDescription("Wednesday, March 10, now, open, has entries").assertExists()
         rule.onNodeWithContentDescription("Sunday, March 7, empty").assertExists()
         icon("Saturday, March 6, has entries")
@@ -243,7 +243,7 @@ class FlowsTest {
         icon("April 2027, has entries")
         icon("Thursday, April 22, has entries")
         assertEquals(1, shown("School concert"))
-        press("Calendar")
+        icon("Calendar")
         icon("Later month")
         press("Go to today")
         rule.onNodeWithText("Wednesday, Mar 10").assertExists()
@@ -251,7 +251,7 @@ class FlowsTest {
 
     @Test fun allMonths() {
         show(Route.Month(null), Demo::fill)
-        press("All months")
+        icon("All months")
         rule.onNodeWithContentDescription("March 2027, now, open, has entries").assertExists()
         icon("Later year")
         rule.onNodeWithText("2028").assertExists()
@@ -276,6 +276,19 @@ class FlowsTest {
         icon("Next week")
         rule.onNodeWithText("Week of March 8").assertExists()
         rule.onNodeWithContentDescription("Next week").assertDoesNotExist()
+    }
+
+    @Test fun reviewsShowWhatIsDueAndNothingElse() {
+        show(Route.Reviews) { add(Captured("Left over"), Kind.task, "d/2027-03-02", "2027-03-02") }
+        press("1 open task from earlier days")
+        press("Drop")
+        tab("Review")
+        assertEquals(0, shown("1 open task from earlier days"))
+        press("Last week is ready to look back on")
+        press("Finish review")
+        tab("Review")
+        assertEquals(0, shown("Last week is ready to look back on"))
+        rule.onNodeWithContentDescription("Week of March 1, reviewed").assertExists()
     }
 
     @Test fun twoVersions() {

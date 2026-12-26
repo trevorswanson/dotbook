@@ -1,5 +1,5 @@
 import { Capture } from './capture'
-import { addDays, addMonths, dayLabel, dayOf, daysIn, isDay, isMonth, longDay, monthName, monthOf, weekRange, weekStart } from './core/dates'
+import { addDays, addMonths, dayLabel, dayOf, daysIn, isDay, isMonth, longDay, monthName, weekRange } from './core/dates'
 import { dayOn, type Item } from './core/journal'
 import { plainLine, Row } from './item'
 import { Turn } from './pages'
@@ -19,23 +19,17 @@ export function reviewName(id: string): string {
 }
 const link = (id: string) => '/review/' + id.replace(':', '/')
 
+/** What still has to be done, if anything, and then every review there is. */
 export function ReviewHome() {
   const now = today.value
-  const week = weekStart(now, journal.firstWeekday)
-  const offer = [`w:${week}`, `w:${addDays(week, -7)}`, `m:${monthOf(now)}`, `m:${addMonths(monthOf(now), -1)}`]
-  const titles = ['This week', 'Last week', 'This month', 'Last month']
-  const row = (id: string, title?: string) => {
-    const { done } = journal.review(id)
-    return <Link key={id} to={link(id)}><span>{title && <strong>{title}</strong>} {reviewName(id)}</span><small>{done ? `Done ${dayLabel(dayOf(new Date(done)), now)}` : ''}</small></Link>
-  }
   const open = journal.leftOpen(now).length
   return (
     <section class="page">
       <header><h1>Review</h1></header>
-      <h2>Daily migration</h2>
-      <div class="list"><Link to="/migrate"><span>{open ? `${open} open ${open === 1 ? 'task' : 'tasks'} from earlier days` : 'Earlier days are settled'}</span></Link></div>
-      <h2>Look back and ahead</h2>
-      <div class="list">{offer.map((id, i) => row(id, titles[i]))}</div>
+      {open > 0 && <Link to="/migrate" class="nudge"><Glyph name="migrated" /><span>{open} open {open === 1 ? 'task' : 'tasks'} from earlier days</span><strong>Migrate</strong></Link>}
+      {journal.dueReviews(now).map((id) => (
+        <Link key={id} to={link(id)} class="nudge"><Glyph name="migrated" /><span>{id[0] === 'm' ? monthName(id.slice(2)).split(' ')[0] : 'Last week'} is ready to look back on</span><strong>Review</strong></Link>
+      ))}
       <AllReviews />
     </section>
   )
@@ -54,15 +48,15 @@ function AllReviews() {
   return (
     <>
       <div class="picker-head">
-        <h2>All reviews</h2>
-        {first < last && <span class="turn"><Turner label="Previous year" off={year === first} onStep={() => setYear(year - 1)} /><strong aria-live="polite">{year}</strong><Turner label="Next year" off={year === last} onStep={() => setYear(year + 1)} /></span>}
+        <h2 aria-live="polite">{year}</h2>
+        {first < last && <span class="turn"><Turner label="Previous year" off={year === first} onStep={() => setYear(year - 1)} /><Turner label="Next year" off={year === last} onStep={() => setYear(year + 1)} /></span>}
       </div>
-      <p class="quiet key"><i class="cell filled" />Reviewed<i class="cell" />Not reviewed</p>
       <ul class="reviews" aria-label={`Reviews of ${year}`}>
         {months.filter((m) => +m.month.slice(0, 4) === year).map(({ month, weeks }) => (
           <li key={month}>{cell('m:' + month, monthName(month).slice(0, 3))}<span>{weeks.map((w) => cell('w:' + w, weekRange(w)))}</span></li>
         ))}
       </ul>
+      <p class="quiet key"><i class="cell filled" />Reviewed<i class="cell" />Not reviewed</p>
     </>
   )
 }

@@ -262,6 +262,13 @@ export class Journal {
     if (wrote && !this.review('w:' + last).done) return { kind: 'week', count: 0, id: 'w:' + last }
     return null
   }
+  /** Last week and last month, if something was logged on their days and they haven't been reviewed. */
+  dueReviews(today: Day): string[] {
+    const week = weekStart(today, this.firstWeekday)
+    const month = monthOf(today)
+    return [['w:' + addDays(week, -7), addDays(week, -7), week], ['m:' + addMonths(month, -1), addMonths(month, -1) + '-01', month + '-01']]
+      .filter(([id, from, next]) => !this.review(id).done && this.items().some((i) => i.log >= 'd/' + from && i.log < 'd/' + next)).map(([id]) => id)
+  }
   search(query: string): Item[] {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean)
     if (!words.length) return []
