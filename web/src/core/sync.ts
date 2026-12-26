@@ -13,6 +13,8 @@ export class Refused extends Error {}
 export interface SyncReply {
   epoch: string
   now: number
+  /** When that was, on performance.now(). Unset if the request took too long to tell. */
+  at?: number
   cursor: number
   more: boolean
   reset: boolean
@@ -37,7 +39,6 @@ export async function exchange(store: Store, link: Link, signal: AbortSignal, wa
   let restamped = 0
   for (;;) {
     const changes = store.outgoing(BATCH)
-    const started = wall()
     let reply: SyncReply
     try {
       reply = await link.sync({ protocol: PROTOCOL, ...store.meta, changes }, signal)
@@ -50,8 +51,8 @@ export async function exchange(store: Store, link: Link, signal: AbortSignal, wa
       store.startOver(reply.epoch)
       continue
     }
-    const took = wall() - started
-    if (took < 5000) store.clock.offset = Math.round(reply.now - (started + took / 2))
+    // Only the request counts. Encrypting takes time too, and mostly after it, which would make this device's changes look old.
+    if (reply.at !== undefined) store.clock.offset = Math.round(reply.now - (wall() - (performance.now() - reply.at)))
     store.receive(reply.records, changes, { epoch: reply.epoch, cursor: reply.cursor })
     if (!reply.more && !store.pending.size) return
   }

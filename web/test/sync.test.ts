@@ -1,6 +1,7 @@
 // Two devices against the real server. Build it first: (cd server && go build -o ../build/dotbook .)
 import { type ChildProcess, spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -341,6 +342,30 @@ describe.each([false, true])('encrypted: %s', (sealed) => {
       await expect(old.sync()).rejects.toThrow(new Refused('sealed'))
       expect(old.store.pending.size).toBe(1)
     })
+})
+
+it('reads the server clock from the request alone, not from the encrypting around it', async () => {
+  const key = newJournalKey()
+  const pause = () => new Promise((r) => setTimeout(r, 400))
+  const server = createServer((_, res) =>
+    res.end(JSON.stringify({ epoch: 'e', now: Date.now(), cursor: 0, records: [] })),
+  )
+  await new Promise<void>((r) => server.listen(18437, '127.0.0.1', r))
+  const http = new Http('http://127.0.0.1:18437')
+  const slow: Link = {
+    // Opening a whole journal on a slow phone takes this long, and nothing takes as long before.
+    sync: async (body, signal) => {
+      const reply = await new SealedLink(http, await hold(key)).sync(body, signal)
+      await pause()
+      return reply
+    },
+    wait: () => Promise.reject(new Error()),
+  }
+  const store = new Store(new Clock('n'), new MemoryDisk())
+  await store.load()
+  await exchange(store, slow, signal)
+  server.close()
+  expect(Math.abs(store.clock.offset)).toBeLessThan(100)
 })
 
 describe('turning encryption on and off', () => {

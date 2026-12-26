@@ -22,6 +22,8 @@ class SyncReply(
     val more: Boolean,
     val reset: Boolean,
     val records: List<Rec>,
+    /** When the server's clock said [now], on System.nanoTime(). null if the request took too long to tell. */
+    val at: Long? = null,
 )
 
 interface Link {
@@ -40,7 +42,6 @@ fun exchange(store: Store, link: Link, wall: () -> Long = System::currentTimeMil
     var restamped = 0
     while (true) {
         val changes = store.outgoing(BATCH)
-        val started = wall()
         val reply =
             try {
                 link.sync(store.meta, changes)
@@ -53,8 +54,10 @@ fun exchange(store: Store, link: Link, wall: () -> Long = System::currentTimeMil
             store.startOver(reply.epoch)
             continue
         }
-        val took = wall() - started
-        if (took < 5000) store.clock.offset = reply.now - (started + took / 2)
+        // Only the request counts. Encrypting takes time too, and mostly after it, which would make this phone's
+        // changes
+        // look old.
+        if (reply.at != null) store.clock.offset = reply.now - (wall() - (System.nanoTime() - reply.at) / 1_000_000)
         store.receive(reply.records, changes, Meta(reply.epoch, reply.cursor))
         if (!reply.more && store.waiting == 0) return
     }
@@ -115,6 +118,7 @@ class Http(address: String, private val token: String = "") : Link {
         body: JsonElement? = null,
         readTimeout: Int = 30_000,
         hold: Boolean = false,
+        took: (from: Long, to: Long) -> Unit = { _, _ -> },
     ): JsonObject {
         val c = URI(base + path).toURL().openConnection() as HttpURLConnection
         if (hold) held = c
@@ -125,12 +129,15 @@ class Http(address: String, private val token: String = "") : Link {
             c.instanceFollowRedirects = false
             c.setRequestProperty("Accept", "application/json")
             if (token.isNotEmpty()) c.setRequestProperty("Authorization", "Bearer $token")
-            if (body != null) {
+            val sent = body?.toString()?.toByteArray()
+            val started = System.nanoTime()
+            if (sent != null) {
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json")
-                c.outputStream.use { it.write(body.toString().toByteArray()) }
+                c.outputStream.use { it.write(sent) }
             }
             val code = c.responseCode
+            took(started, System.nanoTime())
             val text =
                 (if (code < 400) c.inputStream else c.errorStream)?.use { it.readBytes().decodeToString() }.orEmpty()
             val out =
@@ -169,6 +176,7 @@ class Http(address: String, private val token: String = "") : Link {
     override fun sync(meta: Meta, changes: List<Pending>, sealed: Boolean) = sync("/api/sync", meta, changes, sealed)
 
     private fun sync(path: String, meta: Meta, changes: List<Pending>, sealed: Boolean): SyncReply {
+        var at: Long? = null
         val o =
             call(
                 "POST",
@@ -180,6 +188,7 @@ class Http(address: String, private val token: String = "") : Link {
                     put("sealed", sealed)
                     putJsonArray("changes") { changes.forEach { add(it.toJson()) } }
                 },
+                took = { from, to -> if (to - from < 5_000_000_000) at = from + (to - from) / 2 },
             )
         return SyncReply(
             o.text("epoch"),
@@ -188,6 +197,7 @@ class Http(address: String, private val token: String = "") : Link {
             o["more"]!!.jsonPrimitive.boolean,
             o["reset"]!!.jsonPrimitive.boolean,
             o["records"]!!.jsonArray.map { recFrom(it.jsonObject) },
+            at,
         )
     }
 

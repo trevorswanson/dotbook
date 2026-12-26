@@ -8,7 +8,13 @@ export class Http implements Link {
     private token = '',
   ) {}
 
-  async call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+    return this.timed<T>(method, path, body, signal).then((r) => r.out)
+  }
+  /** at is halfway between asking and the start of the answer. */
+  private async timed<T>(method: string, path: string, body?: unknown, signal?: AbortSignal) {
+    const sent = body === undefined ? undefined : JSON.stringify(body)
+    const started = performance.now()
     const res = await fetch(this.base + path, {
       method,
       signal,
@@ -19,22 +25,27 @@ export class Http implements Link {
         ...(body !== undefined && { 'Content-Type': 'application/json' }),
         ...(this.token && { Authorization: 'Bearer ' + this.token }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: sent,
     })
+    const took = performance.now() - started
     const out = await res.json()
-    if (res.ok) return out
+    if (res.ok) return { out: out as T, at: took < 5000 ? started + took / 2 : undefined }
     if (res.status === 401) throw new SignInNeeded(out.error)
     if (res.status === 409 && out.error === 'clock') throw new ClockRefused(out.now)
     if (res.status === 422 || res.status === 413) throw new Refused(out.error)
     throw new Error(out.error ?? String(res.status))
   }
   sync(body: Parameters<Link['sync']>[0], signal: AbortSignal) {
-    return this.call<SyncReply>('POST', '/api/sync', body, signal)
+    return this.syncAt('/api/sync', body, signal)
+  }
+  private async syncAt(path: string, body: unknown, signal: AbortSignal): Promise<SyncReply> {
+    const { out, at } = await this.timed<SyncReply>('POST', path, body, signal)
+    return { ...out, at }
   }
   /** The way to a new journal that will take the place of this one. */
   filling(journal: string): Link {
     return {
-      sync: (body, signal) => this.call<SyncReply>('POST', `/api/move/${journal}/sync`, body, signal),
+      sync: (body, signal) => this.syncAt(`/api/move/${journal}/sync`, body, signal),
       wait: () => Promise.reject(new Error('nobody else writes there')),
     }
   }
