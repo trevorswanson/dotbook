@@ -24,11 +24,13 @@ class SyncReply(
     val records: List<Rec>,
     /** When the server's clock said [now], on System.nanoTime(). null if the request took too long to tell. */
     val at: Long? = null,
+    /** The server has checked that this device has the key that the journal has now. */
+    val proven: Boolean = false,
 )
 
 interface Link {
-    /** With [sealed], the server only takes and gives what is encrypted. */
-    fun sync(meta: Meta, changes: List<Pending>, sealed: Boolean = false): SyncReply
+    /** With a [proof], which is made from the journal's key, the server only takes and gives what is encrypted. */
+    fun sync(meta: Meta, changes: List<Pending>, proof: String = ""): SyncReply
 
     /** Returns once the server has more than [meta] says, or after about 25 seconds. */
     fun wait(meta: Meta): Long
@@ -167,15 +169,15 @@ class Http(address: String, private val token: String = "") : Link {
     /** The way to a new journal that will take the place of this one. */
     fun filling(journal: String) =
         object : Link {
-            override fun sync(meta: Meta, changes: List<Pending>, sealed: Boolean) =
-                sync("/api/move/$journal/sync", meta, changes, sealed)
+            override fun sync(meta: Meta, changes: List<Pending>, proof: String) =
+                sync("/api/move/$journal/sync", meta, changes, proof)
 
             override fun wait(meta: Meta) = throw UnsupportedOperationException("nobody else writes there")
         }
 
-    override fun sync(meta: Meta, changes: List<Pending>, sealed: Boolean) = sync("/api/sync", meta, changes, sealed)
+    override fun sync(meta: Meta, changes: List<Pending>, proof: String) = sync("/api/sync", meta, changes, proof)
 
-    private fun sync(path: String, meta: Meta, changes: List<Pending>, sealed: Boolean): SyncReply {
+    private fun sync(path: String, meta: Meta, changes: List<Pending>, proof: String): SyncReply {
         var at: Long? = null
         val o =
             call(
@@ -185,7 +187,8 @@ class Http(address: String, private val token: String = "") : Link {
                     put("protocol", PROTOCOL)
                     put("epoch", meta.epoch)
                     put("cursor", meta.cursor)
-                    put("sealed", sealed)
+                    put("sealed", proof.isNotEmpty())
+                    if (proof.isNotEmpty()) put("proof", proof)
                     putJsonArray("changes") { changes.forEach { add(it.toJson()) } }
                 },
                 took = { from, to -> if (to - from < 5_000_000_000) at = from + (to - from) / 2 },
@@ -198,6 +201,7 @@ class Http(address: String, private val token: String = "") : Link {
             o["reset"]!!.jsonPrimitive.boolean,
             o["records"]!!.jsonArray.map { recFrom(it.jsonObject) },
             at,
+            o["proven"]?.jsonPrimitive?.boolean == true,
         )
     }
 

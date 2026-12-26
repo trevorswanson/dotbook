@@ -15,7 +15,10 @@ import kotlinx.serialization.json.*
 // The local copy stays as it is. spec/seal.json has cases that the web app must get the same answers for.
 
 /** What came from the server can't be decrypted: it was changed, or it is from a newer app or another key. */
-class Unreadable(what: String) : Refused(what)
+open class Unreadable(what: String) : Refused(what)
+
+/** Nothing in a record can be decrypted, as with one from another key. */
+private class OtherKey(what: String) : Unreadable(what)
 
 fun newJournalKey(): ByteArray = ByteArray(32).also(SecureRandom()::nextBytes)
 
@@ -33,6 +36,7 @@ private val SERVERS = Regex("c[0-9a-f]{20}")
 
 /** Encrypts and decrypts with a journal's key. Safe to use from any thread. */
 class Seal(journalKey: ByteArray) {
+    val proof = proofOf(journalKey)
     private val values = SecretKeySpec(hmac(journalKey, "dotbook values v1"), "AES")
     private val names = hmac(journalKey, "dotbook names v1")
     private val random = SecureRandom()
@@ -92,7 +96,7 @@ class Seal(journalKey: ByteArray) {
                 is SerializationException,
                 is IllegalArgumentException,
                 is IndexOutOfBoundsException,
-                is CharacterCodingException -> throw Unreadable("$record can't be decrypted")
+                is CharacterCodingException -> throw OtherKey("$record can't be decrypted")
                 else -> throw e
             }
         }
@@ -116,13 +120,32 @@ class Seal(journalKey: ByteArray) {
         if (r.type != "x") throw Unreadable("${r.id} is not encrypted")
         var whose: Opened? = null
         val f = LinkedHashMap<String, Cell>()
+        var failed: OtherKey? = null
         for ((field, c) in r.f) {
-            val o = open(c.v, r.id, field, c.ts)
+            val o =
+                try {
+                    open(c.v, r.id, field, c.ts)
+                } catch (e: OtherKey) {
+                    failed = e
+                    continue
+                }
             if (whose == null) whose = o
             f[o.field] = Cell(o.v, c.ts)
         }
+        if (failed != null) throw if (whose == null) failed else Unreadable("a part of ${r.id} can't be decrypted")
         return Rec(whose?.id ?: throw Unreadable("${r.id} is empty"), whose.type, f)
     }
+
+    /**
+     * null for what only another key opens. This is the right one, so that is something older apps could leave behind
+     * with the key from before. Whoever wrote it has sent it again with this one.
+     */
+    fun openOrNull(r: Rec): Rec? =
+        try {
+            open(r)
+        } catch (_: OtherKey) {
+            null
+        }
 
     private fun openConflict(r: Rec): Rec {
         fun of(name: String) = r.f[name] ?: throw Unreadable("${r.id} lacks $name")
@@ -160,9 +183,10 @@ class Seal(journalKey: ByteArray) {
 
 /** Sits between the sync engine and the network. */
 class SealedLink(private val link: Link, private val seal: Seal) : Link {
-    override fun sync(meta: Meta, changes: List<Pending>, sealed: Boolean): SyncReply {
-        val r = link.sync(meta, changes.map(seal::seal), sealed = true)
-        return SyncReply(r.epoch, r.now, r.cursor, r.more, r.reset, r.records.map(seal::open), r.at)
+    override fun sync(meta: Meta, changes: List<Pending>, proof: String): SyncReply {
+        val r = link.sync(meta, changes.map(seal::seal), seal.proof)
+        val records = if (r.proven) r.records.mapNotNull(seal::openOrNull) else r.records.map(seal::open)
+        return SyncReply(r.epoch, r.now, r.cursor, r.more, r.reset, records, r.at, r.proven)
     }
 
     override fun wait(meta: Meta) = link.wait(meta)
