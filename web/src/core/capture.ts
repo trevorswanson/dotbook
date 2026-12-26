@@ -1,5 +1,5 @@
 // Reads dates and times out of what was typed. The same rules exist in Kotlin; spec/capture.json holds both to them.
-import { addDays, addMonths, isDay, isMonth, makeDay, monthOf, weekday, weekStart, type Day, type Month } from './dates'
+import { addDays, addMonths, type Day, isDay, isMonth, type Month, makeDay, monthOf, weekday, weekStart } from './dates'
 
 export type Kind = 'task' | 'event' | 'note'
 export interface Captured {

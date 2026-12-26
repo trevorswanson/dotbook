@@ -1,6 +1,6 @@
 // Every feature by hand, one after the other, in one browser. The rules themselves are tested in web/test/pages.test.ts;
 // this checks that the screens follow them. The journal is shared, so each test uses its own words.
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 import { log, open, phone, row, synced } from './helpers'
 
 test.describe.configure({ mode: 'default' })

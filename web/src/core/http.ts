@@ -1,5 +1,5 @@
-import { ClockRefused, Refused, SignInNeeded, type Link, type SyncReply } from './sync'
 import type { Pending } from './store'
+import { ClockRefused, type Link, Refused, SignInNeeded, type SyncReply } from './sync'
 
 export class Http implements Link {
   /** The browser signs in with a cookie. Tests, which have none, pass a token. */

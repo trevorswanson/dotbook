@@ -1,5 +1,5 @@
 // The local copy of the journal, and the list of changes the server hasn't confirmed.
-import { Clock, stampMs, stampNode } from './clock'
+import { type Clock, stampMs, stampNode } from './clock'
 
 export type Value = string | number | boolean | null
 export type Fields = Record<string, [Value, string]>

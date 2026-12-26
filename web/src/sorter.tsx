@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { pageName } from './capture'
-import { addMonths, dayLabel, monthName, monthOf, type Month } from './core/dates'
+import { addMonths, dayLabel, type Month, monthName, monthOf } from './core/dates'
 import type { Item, Undo } from './core/journal'
 import { whenLabel } from './item'
 import { CollectionSheet, LaterSheet } from './later'

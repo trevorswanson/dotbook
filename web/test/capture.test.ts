@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { capture, place, reviewTarget } from '../src/core/capture'
 import captures from '../../spec/capture.json'
 import places from '../../spec/place.json'
+import { capture, place, reviewTarget } from '../src/core/capture'
 
 describe('capture', () => {
   for (const c of captures.cases) it(c.in, () => expect(capture(c.in, captures.today)).toEqual(c.out))

@@ -1,13 +1,13 @@
 // Where entries show: the shared cases, then thousands of random edits that must never break the rules.
 import { describe, expect, it } from 'vitest'
-import { Clock } from '../src/core/clock'
-import { addDays, monthOf, monthWeeks, weekRange, type Day } from '../src/core/dates'
-import { MemoryDisk } from '../src/core/disk'
-import { Journal, type Item, type Line, type Undo, type When } from '../src/core/journal'
+import spec from '../../spec/journal.json'
 import type { Kind } from '../src/core/capture'
+import { Clock } from '../src/core/clock'
+import { addDays, type Day, monthOf, monthWeeks, weekRange } from '../src/core/dates'
+import { MemoryDisk } from '../src/core/disk'
+import { type Item, Journal, type Line, type Undo, type When } from '../src/core/journal'
 import { Store } from '../src/core/store'
 import { dice, randomEdit, rules } from './rules'
-import spec from '../../spec/journal.json'
 
 class Book {
   wall = Date.parse('2026-12-25T12:00:00Z')
@@ -23,7 +23,7 @@ class Book {
   do([what, a, b, c, d]: any[]) {
     const j = this.journal
     const now = this.today
-    const run: Record<string, () => Undo | void> = {
+    const run: Record<string, () => Undo | undefined> = {
       add: () => j.add(j.read(c, now), b as Kind, this.log(a), now, d ?? {}).undo,
       raw: () =>
         j.store.edit([{ id: a, type: 'item', f: { text: a, kind: b, log: c, date: d, order: 1, created: 1 } }]),
@@ -43,7 +43,9 @@ class Book {
       today: () => {
         this.today = a
       },
-      undo: () => this.undo(),
+      undo: () => {
+        this.undo()
+      },
     }
     this.undo = run[what]() ?? (() => {})
   }

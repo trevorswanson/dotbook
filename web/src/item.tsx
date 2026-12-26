@@ -1,6 +1,6 @@
 import { useRef, useState } from 'preact/hooks'
 import { KINDS, pageName } from './capture'
-import { addDays, dayLabel, monthOf, timeLabel, type Day } from './core/dates'
+import { addDays, type Day, dayLabel, monthOf, timeLabel } from './core/dates'
 import type { Item, Line, When } from './core/journal'
 import type { GlyphName } from './glyphs'
 import { CollectionSheet, LaterSheet } from './later'

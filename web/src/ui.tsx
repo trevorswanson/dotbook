@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
-import { glyphs, type GlyphName } from './glyphs'
+import { type GlyphName, glyphs } from './glyphs'
 import { go } from './state'
 
 export function Glyph({ name, draw }: { name: GlyphName; draw?: boolean }) {
