@@ -4,8 +4,8 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -31,7 +31,13 @@ class Nav(val go: (Route) -> Unit, val open: (String) -> Unit)
 fun PageFrame(session: Session, journal: Journal, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.l).padding(bottom = Space.xl).widthIn(max = Size.column).align(Alignment.CenterHorizontally).fillMaxWidth(),
+            Modifier.weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Space.l)
+                .padding(bottom = Space.xl)
+                .widthIn(max = Size.column)
+                .align(Alignment.CenterHorizontally)
+                .fillMaxWidth(),
             content = content,
         )
     }
@@ -41,24 +47,61 @@ fun PageFrame(session: Session, journal: Journal, content: @Composable ColumnSco
 val LocalPageEnd = staticCompositionLocalOf<@Composable () -> Unit> { {} }
 
 /**
- * The title and its buttons on one line. What says more about the page has the whole line under it: [under], and a way to somewhere else.
- * [name] is what the title says in full, when it is short for something.
+ * The title and its buttons on one line. What says more about the page has the whole line under it: [under], and a way
+ * to somewhere else. [name] is what the title says in full, when it is short for something.
  */
 @Composable
-fun Title(text: String, under: String = "", link: String = "", onLink: () -> Unit = {}, name: String = text, big: Boolean = false, onZoom: (() -> Unit)? = null, oneLine: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) {
+fun Title(
+    text: String,
+    under: String = "",
+    link: String = "",
+    onLink: () -> Unit = {},
+    name: String = text,
+    big: Boolean = false,
+    onZoom: (() -> Unit)? = null,
+    oneLine: Boolean = false,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
     Column(Modifier.padding(top = Space.xs, bottom = Space.m).fillMaxWidth()) {
         Row(verticalAlignment = Alignment.Top) {
-            val head = Modifier.weight(1f).then(if (onZoom == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "Zoom out", onClick = onZoom))
-                .heightIn(min = Size.row).wrapContentHeight().semantics { heading(); if (name != text) contentDescription = name }
-            if (oneLine) Text(text, head, maxLines = 1, autoSize = TextAutoSize.StepBased(18.sp, Type.display.fontSize, 1.sp), style = Type.display)
+            val head =
+                Modifier.weight(1f)
+                    .then(
+                        if (onZoom == null) Modifier
+                        else Modifier.clickable(role = Role.Button, onClickLabel = "Zoom out", onClick = onZoom)
+                    )
+                    .heightIn(min = Size.row)
+                    .wrapContentHeight()
+                    .semantics {
+                        heading()
+                        if (name != text) contentDescription = name
+                    }
+            if (oneLine)
+                Text(
+                    text,
+                    head,
+                    maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(18.sp, Type.display.fontSize, 1.sp),
+                    style = Type.display,
+                )
             else Text(text, head, style = Type.display)
             actions()
             LocalPageEnd.current()
         }
-        if (under.isNotEmpty() || link.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.l), itemVerticalAlignment = Alignment.CenterVertically) {
-            if (under.isNotEmpty()) Text(under, color = palette.ink2, style = if (big) Type.body else Type.small)
-            if (link.isNotEmpty()) Text(link, Modifier.clickable(role = Role.Button, onClick = onLink).padding(vertical = Space.xs), color = palette.pen, style = Type.small)
-        }
+        if (under.isNotEmpty() || link.isNotEmpty())
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Space.l),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (under.isNotEmpty()) Text(under, color = palette.ink2, style = if (big) Type.body else Type.small)
+                if (link.isNotEmpty())
+                    Text(
+                        link,
+                        Modifier.clickable(role = Role.Button, onClick = onLink).padding(vertical = Space.xs),
+                        color = palette.pen,
+                        style = Type.small,
+                    )
+            }
     }
 }
 
@@ -68,9 +111,30 @@ fun DayPage(session: Session, journal: Journal, day: String, nav: Nav) {
     val isToday = day == today
     var far by rememberSaveable { mutableStateOf(false) }
     fun to(d: String) = nav.go(Route.Day(d.takeIf { it != today }))
-    if (far) Picker(session, journal, monthOf(day), day, onDay = { far = false; to(it) }) { far = false }
+    if (far)
+        Picker(
+            session,
+            journal,
+            monthOf(day),
+            day,
+            onDay = {
+                far = false
+                to(it)
+            },
+        ) {
+            far = false
+        }
     PageFrame(session, journal) {
-        Title(weekdayName(day), dateLine(day, today), if (isToday) "" else "Back to today", { nav.go(Route.Day(null)) }, longDay(day), big = true, onZoom = { far = true }, oneLine = true) {
+        Title(
+            weekdayName(day),
+            dateLine(day, today),
+            if (isToday) "" else "Back to today",
+            { nav.go(Route.Day(null)) },
+            longDay(day),
+            big = true,
+            onZoom = { far = true },
+            oneLine = true,
+        ) {
             IconBtn(Icons.back, "Previous day") { to(addDays(day, -1)) }
             IconBtn(Icons.calendar, "Calendar") { far = true }
             IconBtn(Icons.next, "Next day") { to(addDays(day, 1)) }
@@ -78,31 +142,61 @@ fun DayPage(session: Session, journal: Journal, day: String, nav: Nav) {
         if (isToday) NudgeBanner(session, journal, nav)
         val (also, lines) = journal.dayPage(day, today)
         if (also.isNotEmpty()) {
-            Heading(if (!isToday) "Dated this day" else if (also.any { it.date!! < today }) "Dated today or due" else "Dated today", Modifier.offset(y = (-8).dp))
+            Heading(
+                if (!isToday) "Dated this day"
+                else if (also.any { it.date!! < today }) "Dated today or due" else "Dated today",
+                Modifier.offset(y = (-8).dp),
+            )
             Elsewhere(session, journal, also, nav)
             if (lines.isNotEmpty()) Heading("Log")
         }
-        Bullets(session, journal, lines, if (also.isNotEmpty()) null else if (isToday) "Nothing yet. Write a line below and press Task, Event or Note." else "Nothing on this page.", nav.open)
+        Bullets(
+            session,
+            journal,
+            lines,
+            if (also.isNotEmpty()) null
+            else if (isToday) "Nothing yet. Write a line below and press Task, Event or Note."
+            else "Nothing on this page.",
+            nav.open,
+        )
         if (day <= today) HabitsOn(journal, day)
     }
 }
 
 /** Bullets that belong here by their date but live on another page, which the hint names. */
 @Composable
-private fun Elsewhere(session: Session, journal: Journal, items: List<Item>, nav: Nav) = Column(Modifier.offset(x = (-12).dp)) {
-    for (i in items) key(i.id) { Bullet(session, journal, plain(i), loose = true, hint = journal.pageName(i.log, session.today), onOpen = nav.open) }
-}
+private fun Elsewhere(session: Session, journal: Journal, items: List<Item>, nav: Nav) =
+    Column(Modifier.offset(x = (-12).dp)) {
+        for (i in items) key(i.id) {
+            Bullet(
+                session,
+                journal,
+                plain(i),
+                loose = true,
+                hint = journal.pageName(i.log, session.today),
+                onOpen = nav.open,
+            )
+        }
+    }
 
 @Composable
 private fun NudgeBanner(session: Session, journal: Journal, nav: Nav) {
     val n = journal.nudge(session.today) ?: return
     val month = monthName(monthOf(session.today)).substringBefore(' ')
     when (n.kind) {
-        Nudge.What.day -> Banner("${n.count} open ${if (n.count == 1) "task" else "tasks"} from earlier days", "Migrate") { nav.go(Route.Migrate(false)) }
+        Nudge.What.day ->
+            Banner("${n.count} open ${if (n.count == 1) "task" else "tasks"} from earlier days", "Migrate") {
+                nav.go(Route.Migrate(false))
+            }
         Nudge.What.month -> Banner("${n.count} waiting for $month", "Set up $month") { nav.go(Route.Migrate(true)) }
-        Nudge.What.conflict -> Banner(if (n.count == 1) "A bullet was changed on two devices" else "${n.count} bullets were changed on two devices", "Look") {
-            if (journal.item(n.id!!) != null) nav.open(n.id!!) else nav.go(Route.Review(n.id!!))
-        }
+        Nudge.What.conflict ->
+            Banner(
+                if (n.count == 1) "A bullet was changed on two devices"
+                else "${n.count} bullets were changed on two devices",
+                "Look",
+            ) {
+                if (journal.item(n.id!!) != null) nav.open(n.id!!) else nav.go(Route.Review(n.id!!))
+            }
         Nudge.What.review -> Banner(reviewReady(n.id!!), "Review") { nav.go(Route.Review(n.id!!)) }
     }
 }
@@ -120,12 +214,22 @@ private fun HabitsOn(journal: Journal, day: String) {
                 val on = journal.ticked(h.id, day)
                 val shape = RoundedCornerShape(Radius.control)
                 Row(
-                    Modifier.weight(1f).fillMaxHeight().clip(shape).background(if (on) p.penSoft else p.sheet).border(1.dp, if (on) p.pen else p.line, shape)
-                        .clickable(role = Role.Checkbox) { journal.tick(h.id, day, !on) }.semantics(mergeDescendants = true) { toggleableState = ToggleableState(on) }.padding(Space.m, Space.s),
-                    Arrangement.spacedBy(Space.s), Alignment.CenterVertically,
+                    Modifier.weight(1f)
+                        .fillMaxHeight()
+                        .clip(shape)
+                        .background(if (on) p.penSoft else p.sheet)
+                        .border(1.dp, if (on) p.pen else p.line, shape)
+                        .clickable(role = Role.Checkbox) { journal.tick(h.id, day, !on) }
+                        .semantics(mergeDescendants = true) { toggleableState = ToggleableState(on) }
+                        .padding(Space.m, Space.s),
+                    Arrangement.spacedBy(Space.s),
+                    Alignment.CenterVertically,
                 ) {
                     key(on) { GlyphIcon(if (on) Glyph.done else Glyph.task, draw = on) }
-                    Column { Text(h.name, style = Type.body); Quiet("${journal.ticks(h.id, week)} of ${h.goal} this week") }
+                    Column {
+                        Text(h.name, style = Type.body)
+                        Quiet("${journal.ticks(h.id, week)} of ${h.goal} this week")
+                    }
                 }
             }
             if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -139,9 +243,29 @@ fun MonthPage(session: Session, journal: Journal, month: String, nav: Nav) {
     val today = session.today
     val isNow = month == monthOf(today)
     var far by rememberSaveable { mutableStateOf(false) }
-    if (far) Picker(session, journal, month, onMonth = { m -> far = false; nav.go(Route.Month(m.takeIf { it != monthOf(today) })) }) { far = false }
+    if (far)
+        Picker(
+            session,
+            journal,
+            month,
+            onMonth = { m ->
+                far = false
+                nav.go(Route.Month(m.takeIf { it != monthOf(today) }))
+            },
+        ) {
+            far = false
+        }
     PageFrame(session, journal) {
-        Title(monthName(month).substringBefore(' '), month.take(4), if (isNow) "" else "Back to this month", { nav.go(Route.Month(null)) }, monthName(month), big = true, onZoom = { far = true }, oneLine = true) {
+        Title(
+            monthName(month).substringBefore(' '),
+            month.take(4),
+            if (isNow) "" else "Back to this month",
+            { nav.go(Route.Month(null)) },
+            monthName(month),
+            big = true,
+            onZoom = { far = true },
+            oneLine = true,
+        ) {
             IconBtn(Icons.back, "Previous month") { nav.go(Route.Month(addMonths(month, -1))) }
             IconBtn(Icons.calendar, "All months") { far = true }
             IconBtn(Icons.next, "Next month") { nav.go(Route.Month(addMonths(month, 1))) }
@@ -152,16 +276,33 @@ fun MonthPage(session: Session, journal: Journal, month: String, nav: Nav) {
             Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 val now = day == today
                 Row(
-                    Modifier.width(54.dp).clip(RoundedCornerShape(Radius.control)).background(if (now) p.pen else p.page.copy(alpha = 0f)).clickable(role = Role.Button) { nav.go(Route.Day(day.takeIf { it != today })) }
-                        .heightIn(min = 32.dp).padding(horizontal = Space.s).clearAndSetSemantics { contentDescription = longDay(day); role = Role.Button },
-                    Arrangement.SpaceBetween, Alignment.CenterVertically,
+                    Modifier.width(54.dp)
+                        .clip(RoundedCornerShape(Radius.control))
+                        .background(if (now) p.pen else p.page.copy(alpha = 0f))
+                        .clickable(role = Role.Button) { nav.go(Route.Day(day.takeIf { it != today })) }
+                        .heightIn(min = 32.dp)
+                        .padding(horizontal = Space.s)
+                        .clearAndSetSemantics {
+                            contentDescription = longDay(day)
+                            role = Role.Button
+                        },
+                    Arrangement.SpaceBetween,
+                    Alignment.CenterVertically,
                 ) {
                     val ink = if (now) p.onPen else p.ink2
                     Text(day.drop(8).trimStart('0'), color = ink, style = Type.body)
                     Text(weekdayLetter(day), color = ink, style = Type.body)
                 }
                 Column(Modifier.weight(1f)) {
-                    for (i in items) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.control)).clickable(onClickLabel = "Open") { nav.open(i.id) }.heightIn(min = 32.dp).padding(horizontal = Space.xs), Arrangement.spacedBy(Space.xs), Alignment.CenterVertically) {
+                    for (i in items) Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(Radius.control))
+                            .clickable(onClickLabel = "Open") { nav.open(i.id) }
+                            .heightIn(min = 32.dp)
+                            .padding(horizontal = Space.xs),
+                        Arrangement.spacedBy(Space.xs),
+                        Alignment.CenterVertically,
+                    ) {
                         val finished = i.done != null && i.kind == Kind.task
                         val ink = if (finished) p.ink2 else p.ink
                         GlyphIcon(if (finished) Glyph.done else i.kind.glyph, color = ink)
@@ -185,37 +326,67 @@ private fun HabitGrid(session: Session, journal: Journal, month: String) {
     var adding by remember { mutableStateOf(false) }
     val habits = journal.habits()
     Heading("Habits")
-    if (habits.isEmpty()) Quiet("Track something you want to do often, like reading or a walk.", Modifier.padding(vertical = Space.s))
+    if (habits.isEmpty())
+        Quiet("Track something you want to do often, like reading or a walk.", Modifier.padding(vertical = Space.s))
     val days = daysIn(month)
     val scroll = rememberScrollState()
     val cell = 36.dp
     val density = androidx.compose.ui.platform.LocalDensity.current
-    LaunchedEffect(month) { days.indexOf(today).takeIf { it > 5 }?.let { scroll.scrollTo(with(density) { (cell * (it - 5)).roundToPx() }) } }
-    if (habits.isNotEmpty()) Row {
-        Column(Modifier.width(110.dp)) {
-            Spacer(Modifier.height(24.dp))
-            for (h in habits) Box(Modifier.height(cell + 4.dp).fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Change") { editing = h }, Alignment.CenterStart) {
-                Text(h.name, color = p.pen, maxLines = 2, overflow = TextOverflow.Ellipsis, style = Type.small)
+    LaunchedEffect(month) {
+        days.indexOf(today).takeIf { it > 5 }?.let { scroll.scrollTo(with(density) { (cell * (it - 5)).roundToPx() }) }
+    }
+    if (habits.isNotEmpty())
+        Row {
+            Column(Modifier.width(110.dp)) {
+                Spacer(Modifier.height(24.dp))
+                for (h in habits) Box(
+                    Modifier.height(cell + 4.dp).fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Change") {
+                        editing = h
+                    },
+                    Alignment.CenterStart,
+                ) {
+                    Text(h.name, color = p.pen, maxLines = 2, overflow = TextOverflow.Ellipsis, style = Type.small)
+                }
             }
-        }
-        Column(Modifier.horizontalScroll(scroll)) {
-            Row(Modifier.height(24.dp)) { for (d in days) Text(d.drop(8).trimStart('0'), Modifier.width(cell), color = if (d == today) p.pen else p.ink2, textAlign = TextAlign.Center, style = Type.small) }
-            for (h in habits) Row(Modifier.height(cell + 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                for (d in days) {
-                    val on = journal.ticked(h.id, d)
-                    val shape = RoundedCornerShape(4.dp)
-                    Box(
-                        Modifier.size(cell).padding(1.dp).clip(shape).background(if (d > today) p.page else p.sheet).border(1.dp, if (on) p.pen else p.line, shape)
-                            .clickable(enabled = d <= today, role = Role.Checkbox) { journal.tick(h.id, d, !on) }
-                            .semantics { contentDescription = "${h.name}, ${dayLabel(d, today)}"; toggleableState = ToggleableState(on) },
-                        Alignment.Center,
-                    ) { if (on) GlyphIcon(Glyph.done, color = p.pen) }
+            Column(Modifier.horizontalScroll(scroll)) {
+                Row(Modifier.height(24.dp)) {
+                    for (d in days) Text(
+                        d.drop(8).trimStart('0'),
+                        Modifier.width(cell),
+                        color = if (d == today) p.pen else p.ink2,
+                        textAlign = TextAlign.Center,
+                        style = Type.small,
+                    )
+                }
+                for (h in habits) Row(Modifier.height(cell + 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    for (d in days) {
+                        val on = journal.ticked(h.id, d)
+                        val shape = RoundedCornerShape(4.dp)
+                        Box(
+                            Modifier.size(cell)
+                                .padding(1.dp)
+                                .clip(shape)
+                                .background(if (d > today) p.page else p.sheet)
+                                .border(1.dp, if (on) p.pen else p.line, shape)
+                                .clickable(enabled = d <= today, role = Role.Checkbox) { journal.tick(h.id, d, !on) }
+                                .semantics {
+                                    contentDescription = "${h.name}, ${dayLabel(d, today)}"
+                                    toggleableState = ToggleableState(on)
+                                },
+                            Alignment.Center,
+                        ) {
+                            if (on) GlyphIcon(Glyph.done, color = p.pen)
+                        }
+                    }
                 }
             }
         }
-    }
     Btn("Add a habit", Modifier.padding(top = Space.m)) { adding = true }
-    if (adding || editing != null) HabitSheet(session, journal, editing) { adding = false; editing = null }
+    if (adding || editing != null)
+        HabitSheet(session, journal, editing) {
+            adding = false
+            editing = null
+        }
 }
 
 @Composable
@@ -223,16 +394,34 @@ private fun HabitSheet(session: Session, journal: Journal, habit: Habit?, onClos
     var name by remember { mutableStateOf(habit?.name.orEmpty()) }
     var goal by remember { mutableIntStateOf(habit?.goal ?: 7) }
     Sheet(onClose) {
-        Text(if (habit == null) "Add a habit" else "Change habit", Modifier.padding(bottom = Space.m), style = Type.title)
-        Field(name, { name = it.take(60) }, "Name", hint = "Name", options = KeyboardOptions(KeyboardCapitalization.Sentences))
+        Text(
+            if (habit == null) "Add a habit" else "Change habit",
+            Modifier.padding(bottom = Space.m),
+            style = Type.title,
+        )
+        Field(
+            name,
+            { name = it.take(60) },
+            "Name",
+            hint = "Name",
+            options = KeyboardOptions(KeyboardCapitalization.Sentences),
+        )
         SubHeading("Days a week")
         Choice(goal, (1..7).map { Triple(it, "$it", null) }) { goal = it }
         Row(Modifier.fillMaxWidth().padding(top = Space.m), Arrangement.spacedBy(Space.s)) {
-            if (habit != null) Btn("Remove", danger = true) { session.say("Habit removed. Its past ticks are kept.", journal.changeHabit(habit.id, "archived" to true)); onClose() }
+            if (habit != null)
+                Btn("Remove", danger = true) {
+                    session.say(
+                        "Habit removed. Its past ticks are kept.",
+                        journal.changeHabit(habit.id, "archived" to true),
+                    )
+                    onClose()
+                }
             Spacer(Modifier.weight(1f))
             Btn("Cancel", onClick = onClose)
             Btn("Save", primary = true, enabled = name.isNotBlank()) {
-                if (habit == null) journal.addHabit(name.trim(), goal) else journal.changeHabit(habit.id, "name" to name.trim(), "goal" to goal)
+                if (habit == null) journal.addHabit(name.trim(), goal)
+                else journal.changeHabit(habit.id, "name" to name.trim(), "goal" to goal)
                 onClose()
             }
         }
@@ -246,7 +435,10 @@ fun FuturePage(session: Session, journal: Journal, nav: Nav) {
     PageFrame(session, journal) {
         Title("Future log")
         val early = journal.waitingFor(monthOf(today)).size
-        if (early > 0) Banner("$early waiting for ${monthName(monthOf(today)).substringBefore(' ')}", "Bring in") { nav.go(Route.Migrate(true)) }
+        if (early > 0)
+            Banner("$early waiting for ${monthName(monthOf(today)).substringBefore(' ')}", "Bring in") {
+                nav.go(Route.Migrate(true))
+            }
         for ((m, lines, also) in journal.futurePage(today)) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -272,15 +464,38 @@ fun CollectionsPage(session: Session, journal: Journal, nav: Nav) {
     val today = session.today
     var query by rememberSaveable { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
-    fun add() { if (name.isNotBlank()) { val id = journal.addCollection(name.trim()); name = ""; nav.go(Route.Topic(id)) } }
+    fun add() {
+        if (name.isNotBlank()) {
+            val id = journal.addCollection(name.trim())
+            name = ""
+            nav.go(Route.Topic(id))
+        }
+    }
     PageFrame(session, journal) {
         Title("Collections")
-        Field(query, { query = it }, "Search", hint = "Search the whole journal", options = KeyboardOptions(imeAction = ImeAction.Search))
+        Field(
+            query,
+            { query = it },
+            "Search",
+            hint = "Search the whole journal",
+            options = KeyboardOptions(imeAction = ImeAction.Search),
+        )
         if (query.isNotBlank()) {
             val found = journal.search(query)
             Spacer(Modifier.height(Space.m))
             if (found.isEmpty()) Quiet("Nothing with those words.")
-            Column(Modifier.offset(x = (-12).dp)) { for (i in found) key(i.id) { Bullet(session, journal, plain(i), loose = true, hint = journal.pageName(i.log, today), onOpen = nav.open) } }
+            Column(Modifier.offset(x = (-12).dp)) {
+                for (i in found) key(i.id) {
+                    Bullet(
+                        session,
+                        journal,
+                        plain(i),
+                        loose = true,
+                        hint = journal.pageName(i.log, today),
+                        onOpen = nav.open,
+                    )
+                }
+            }
             return@PageFrame
         }
         Spacer(Modifier.height(Space.s))
@@ -289,13 +504,28 @@ fun CollectionsPage(session: Session, journal: Journal, nav: Nav) {
             val open = journal.items().count { it.log == "c/${c.id}" && it.isOpen }
             ListLink(c.title, if (open > 0) "$open open" else "") { nav.go(Route.Topic(c.id)) }
         }
-        if (list.isEmpty()) Quiet("A page for anything that isn't one day: a project, a trip, books to read.", Modifier.padding(vertical = Space.s))
+        if (list.isEmpty())
+            Quiet(
+                "A page for anything that isn't one day: a project, a trip, books to read.",
+                Modifier.padding(vertical = Space.s),
+            )
         Row(Modifier.padding(top = Space.m), Arrangement.spacedBy(Space.s)) {
-            Field(name, { name = it.take(120) }, "New collection", Modifier.weight(1f), "New collection", options = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), actions = KeyboardActions(onDone = { add() }))
+            Field(
+                name,
+                { name = it.take(120) },
+                "New collection",
+                Modifier.weight(1f),
+                "New collection",
+                options = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                actions = KeyboardActions(onDone = { add() }),
+            )
             Btn("Add", onClick = ::add)
         }
         val old = journal.collections(archived = true)
-        if (old.isNotEmpty()) { Heading("Put away"); for (c in old) ListLink(c.title) { nav.go(Route.Topic(c.id)) } }
+        if (old.isNotEmpty()) {
+            Heading("Put away")
+            for (c in old) ListLink(c.title) { nav.go(Route.Topic(c.id)) }
+        }
     }
 }
 
@@ -303,10 +533,19 @@ fun CollectionsPage(session: Session, journal: Journal, nav: Nav) {
 fun TopicPage(session: Session, journal: Journal, id: String, nav: Nav) {
     val c = journal.collection(id)
     var editing by remember { mutableStateOf(false) }
-    if (c == null) { PageFrame(session, journal) { Title("Not found", link = "All collections", onLink = { nav.go(Route.Topics) }) }; return }
+    if (c == null) {
+        PageFrame(session, journal) { Title("Not found", link = "All collections", onLink = { nav.go(Route.Topics) }) }
+        return
+    }
     PageFrame(session, journal) {
         Title(c.title, if (c.archived) "Put away" else "") { IconBtn(Icons.edit, "Edit") { editing = true } }
-        Bullets(session, journal, journal.page("c/$id"), "Nothing here yet. Tasks you move to a day stay listed here, and get an X when they're done.", nav.open)
+        Bullets(
+            session,
+            journal,
+            journal.page("c/$id"),
+            "Nothing here yet. Tasks you move to a day stay listed here, and get an X when they're done.",
+            nav.open,
+        )
     }
     if (editing) {
         var name by remember { mutableStateOf(c.title) }
@@ -314,10 +553,19 @@ fun TopicPage(session: Session, journal: Journal, id: String, nav: Nav) {
             Text("Edit collection", Modifier.padding(bottom = Space.m), style = Type.title)
             Field(name, { name = it.take(120) }, "Name", options = KeyboardOptions(KeyboardCapitalization.Sentences))
             Row(Modifier.fillMaxWidth().padding(top = Space.xl), Arrangement.spacedBy(Space.s)) {
-                Btn(if (c.archived) "Bring back" else "Put away") { session.say(if (c.archived) "Brought back" else "Put away", journal.changeCollection(id, "archived" to !c.archived)); editing = false }
+                Btn(if (c.archived) "Bring back" else "Put away") {
+                    session.say(
+                        if (c.archived) "Brought back" else "Put away",
+                        journal.changeCollection(id, "archived" to !c.archived),
+                    )
+                    editing = false
+                }
                 Spacer(Modifier.weight(1f))
                 Btn("Cancel") { editing = false }
-                Btn("Save", primary = true, enabled = name.isNotBlank()) { journal.changeCollection(id, "title" to name.trim()); editing = false }
+                Btn("Save", primary = true, enabled = name.isNotBlank()) {
+                    journal.changeCollection(id, "title" to name.trim())
+                    editing = false
+                }
             }
         }
     }
@@ -331,7 +579,9 @@ fun MigratePage(session: Session, journal: Journal, month: Boolean, nav: Nav) {
     PageFrame(session, journal) {
         if (month) {
             Title("Set up $name", "From the future log and earlier months")
-            Sorter(session, journal, done = "$name is set up.", onOpen = nav.open) { journal.waitingFor(m) + journal.leftInMonths(m) }
+            Sorter(session, journal, done = "$name is set up.", onOpen = nav.open) {
+                journal.waitingFor(m) + journal.leftInMonths(m)
+            }
         } else {
             Title("Migrate", "Open tasks from earlier days")
             Sorter(session, journal, done = "Earlier days are settled.", onOpen = nav.open) { journal.leftOpen(today) }

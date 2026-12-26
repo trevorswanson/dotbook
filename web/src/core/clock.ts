@@ -10,7 +10,10 @@ export class Clock {
   private counter = 0
   /** Server time minus device time. */
   offset = 0
-  constructor(public node: string, private wall: () => number = Date.now) {}
+  constructor(
+    public node: string,
+    private wall: () => number = Date.now,
+  ) {}
 
   next(): string {
     const now = this.wall() + this.offset
@@ -37,6 +40,7 @@ export function randomId(length = 14): string {
   // Not randomUUID: browsers only offer that over https.
   let id = ''
   // 252 is the last multiple of 36 in a byte. Counting the four above it would make 0 to 3 come up more often.
-  while (id.length < length) for (const b of crypto.getRandomValues(new Uint8Array(length - id.length))) if (b < 252) id += ALPHABET[b % 36]
+  while (id.length < length)
+    for (const b of crypto.getRandomValues(new Uint8Array(length - id.length))) if (b < 252) id += ALPHABET[b % 36]
   return id
 }

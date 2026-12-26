@@ -33,13 +33,23 @@ import dotbook.app.Theme
 
 val LocalPalette = staticCompositionLocalOf { LightPalette }
 private val LocalLook = staticCompositionLocalOf { Look() }
-val palette @Composable get() = LocalPalette.current
+val palette
+    @Composable get() = LocalPalette.current
 
 @OptIn(ExperimentalTextApi::class)
-private val family = FontFamily(listOf(400, 600, 650, 700).map {
-    Font(R.font.atkinson_hyperlegible_next, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it)))
-})
-private fun TypeToken.style() = TextStyle(fontFamily = family, fontSize = size.sp, lineHeight = line.sp, fontWeight = FontWeight(weight))
+private val family =
+    FontFamily(
+        listOf(400, 600, 650, 700).map {
+            Font(
+                R.font.atkinson_hyperlegible_next,
+                FontWeight(it),
+                variationSettings = FontVariation.Settings(FontVariation.weight(it)),
+            )
+        }
+    )
+
+private fun TypeToken.style() =
+    TextStyle(fontFamily = family, fontSize = size.sp, lineHeight = line.sp, fontWeight = FontWeight(weight))
 
 object Type {
     val display = TypeTokens.display.style()
@@ -51,34 +61,80 @@ object Type {
 
 @Composable
 fun DotbookTheme(look: Look = Look(), content: @Composable () -> Unit) {
-    val dark = when (look.theme) { Theme.auto -> isSystemInDarkTheme(); Theme.light -> false; Theme.dark -> true }
+    val dark =
+        when (look.theme) {
+            Theme.auto -> isSystemInDarkTheme()
+            Theme.light -> false
+            Theme.dark -> true
+        }
     val p = if (dark) DarkPalette else LightPalette
     // Android draws the clock and the battery for its own theme, which may not be the one picked here.
     LocalActivity.current?.window?.let { w ->
-        SideEffect { WindowCompat.getInsetsController(w, w.decorView).run { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark } }
+        SideEffect {
+            WindowCompat.getInsetsController(w, w.decorView).run {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
     }
     // Material is only used for sheets and pickers. This gives them the same colors and type.
-    val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
-        primary = p.pen, onPrimary = p.onPen, primaryContainer = p.penSoft, onPrimaryContainer = p.ink, secondaryContainer = p.penSoft, onSecondaryContainer = p.ink,
-        tertiaryContainer = p.penSoft, onTertiaryContainer = p.ink, background = p.page, onBackground = p.ink, surface = p.sheet, onSurface = p.ink,
-        surfaceVariant = p.page, onSurfaceVariant = p.ink2, surfaceContainerLow = p.sheet, surfaceContainer = p.sheet, surfaceContainerHigh = p.sheet, surfaceContainerHighest = p.page,
-        outline = p.line, outlineVariant = p.line, error = p.red,
-    )
-    val type = Typography(
-        headlineLarge = Type.display, headlineMedium = Type.display, titleLarge = Type.title, titleMedium = Type.title, titleSmall = Type.strong,
-        bodyLarge = Type.body, bodyMedium = Type.body, bodySmall = Type.small, labelLarge = Type.strong, labelMedium = Type.small, labelSmall = Type.small,
-    )
+    val scheme =
+        (if (dark) darkColorScheme() else lightColorScheme()).copy(
+            primary = p.pen,
+            onPrimary = p.onPen,
+            primaryContainer = p.penSoft,
+            onPrimaryContainer = p.ink,
+            secondaryContainer = p.penSoft,
+            onSecondaryContainer = p.ink,
+            tertiaryContainer = p.penSoft,
+            onTertiaryContainer = p.ink,
+            background = p.page,
+            onBackground = p.ink,
+            surface = p.sheet,
+            onSurface = p.ink,
+            surfaceVariant = p.page,
+            onSurfaceVariant = p.ink2,
+            surfaceContainerLow = p.sheet,
+            surfaceContainer = p.sheet,
+            surfaceContainerHigh = p.sheet,
+            surfaceContainerHighest = p.page,
+            outline = p.line,
+            outlineVariant = p.line,
+            error = p.red,
+        )
+    val type =
+        Typography(
+            headlineLarge = Type.display,
+            headlineMedium = Type.display,
+            titleLarge = Type.title,
+            titleMedium = Type.title,
+            titleSmall = Type.strong,
+            bodyLarge = Type.body,
+            bodyMedium = Type.body,
+            bodySmall = Type.small,
+            labelLarge = Type.strong,
+            labelMedium = Type.small,
+            labelSmall = Type.small,
+        )
     MaterialTheme(scheme, typography = type) {
-        CompositionLocalProvider(LocalPalette provides p, LocalLook provides look, LocalContentColor provides p.ink) { TextScale(content) }
+        CompositionLocalProvider(LocalPalette provides p, LocalLook provides look, LocalContentColor provides p.ink) {
+            TextScale(content)
+        }
     }
 }
 
-/** Applies the text size from the settings, on top of Android's own. A sheet is a window of its own, which starts again from Android's. */
+/**
+ * Applies the text size from the settings, on top of Android's own. A sheet is a window of its own, which starts again
+ * from Android's.
+ */
 @Composable
 fun TextScale(content: @Composable () -> Unit) {
     val size = LocalLook.current.size
     if (size == TextSize.normal) return content()
-    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, LocalConfiguration.current.fontScale * size.scale), content = content)
+    CompositionLocalProvider(
+        LocalDensity provides Density(LocalDensity.current.density, LocalConfiguration.current.fontScale * size.scale),
+        content = content,
+    )
 }
 
 /** The dot grid every page is drawn on. */
@@ -94,7 +150,10 @@ fun Modifier.paper(): Modifier {
         var y = step / 2
         while (y < size.height) {
             var x = step / 2
-            while (x < size.width) { drawCircle(p.dot, r, Offset(x, y)); x += step }
+            while (x < size.width) {
+                drawCircle(p.dot, r, Offset(x, y))
+                x += step
+            }
             y += step
         }
     }

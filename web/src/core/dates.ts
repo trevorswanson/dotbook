@@ -11,7 +11,8 @@ export const makeDay = (y: number, m: number, d: number): Day | null => {
   const day = `${y}-${p2(m)}-${p2(d)}`
   return m >= 1 && m <= 12 && d >= 1 && fromUtc(Date.UTC(y, m - 1, d)) === day ? day : null
 }
-export const isDay = (s: string) => /^\d{4}-\d\d-\d\d$/.test(s) && makeDay(+s.slice(0, 4), +s.slice(5, 7), +s.slice(8)) === s
+export const isDay = (s: string) =>
+  /^\d{4}-\d\d-\d\d$/.test(s) && makeDay(+s.slice(0, 4), +s.slice(5, 7), +s.slice(8)) === s
 export const isMonth = (s: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(s)
 export const addDays = (d: Day, n: number): Day => fromUtc(utc(d) + n * 86400000)
 export const monthOf = (d: Day): Month => d.slice(0, 7)
