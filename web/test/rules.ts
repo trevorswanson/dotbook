@@ -13,6 +13,7 @@ export function rules(j: Journal, today: Day, merged = false): string[] {
   const future = j.futurePage(today)
   const inFuture = future.flatMap((s) => [...flat(s.lines).filter((l) => !l.sign).map((l) => l.item.id), ...s.also.map((i) => i.id)])
   for (const s of future) { const ids = [...flat(s.lines).map((l) => l.item.id), ...s.also.map((i) => i.id)]; if (new Set(ids).size !== ids.length) wrong.push('twice in future ' + s.month) }
+  for (const s of future) for (const l of flat(s.lines)) if (l.sign && !l.item.dropped && inFuture.includes(l.item.id)) wrong.push(`a mark in ${s.month} for what is still in the future log`)
   const months = new Map([...new Set(items.flatMap((i) => [i.date?.slice(0, 7), i.log.slice(2, 9)]).filter((m) => m && /^\d{4}-\d\d$/.test(m)) as string[])].map((m) => {
     const p = j.monthPage(m)
     return [m, { days: p.days, ids: [...[...p.days.values()].flat().map((i) => i.id), ...flat(p.list).map((l) => l.item.id)], list: flat(p.list) }]

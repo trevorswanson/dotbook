@@ -2,11 +2,10 @@
 // this checks that the screens follow them. The journal is shared, so each test uses its own words.
 import { expect, test, type Page } from '@playwright/test'
 import { log, open, phone, row, synced } from './helpers'
-import { seed } from './seed'
 
 test.describe.configure({ mode: 'default' })
 let page: Page
-test.beforeAll(async ({ browser }) => { await seed(); page = (await open(browser, phone, 'Scenarios')).page })
+test.beforeAll(async ({ browser }) => { page = (await open(browser, phone, 'Scenarios')).page })
 test.afterAll(async () => { await page.context().close() })
 test.beforeEach(async () => { await page.goto('/'); await synced(page) })
 

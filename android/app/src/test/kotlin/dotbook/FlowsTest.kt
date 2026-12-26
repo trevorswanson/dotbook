@@ -34,9 +34,15 @@ class FlowsTest {
         rule.onNodeWithContentDescription("New bullet").performTextInput(text)
         rule.onNodeWithText(pen).performClick()
     }
-    private fun press(text: String) = rule.onNode(hasText(text) and hasClickAction()).performScrollTo().performClick()
+    private val isTab = SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Tab)
+    private fun press(text: String) {
+        val node = rule.onNode(hasText(text) and hasClickAction() and !isTab)
+        if (node.fetchSemanticsNode().let { n -> generateSequence(n.parent) { it.parent }.any { androidx.compose.ui.semantics.SemanticsActions.ScrollBy in it.config } }) node.performScrollTo()
+        node.performClick()
+        rule.waitForIdle()
+    }
     private fun icon(label: String) = rule.onNodeWithContentDescription(label).performScrollTo().performClick()
-    private fun tab(name: String) = rule.onNode(hasText(name) and SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Tab)).performClick()
+    private fun tab(name: String) = rule.onNode(hasText(name) and isTab).performClick()
     private fun shown(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().size
     private fun pickDay(long: String) {
         rule.onNode(hasText(long, substring = true) and hasClickAction()).performClick()

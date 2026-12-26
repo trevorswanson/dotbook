@@ -105,7 +105,7 @@ describe('two devices, both offline', () => {
     const id = phone.log('Fix the gate')
     await both()
     phone.journal.move(id, 'd/2026-12-26', today)
-    await new Promise((r) => setTimeout(r, 5))
+    await new Promise((r) => setTimeout(r, 80)) // more than the error in reading the server clock
     laptop.journal.scheduleMonth(id, '2027-02', today)
     await both()
     for (const d of [phone, laptop]) {
@@ -120,7 +120,7 @@ describe('two devices, both offline', () => {
     const id = phone.log('Call plumber')
     await both()
     phone.journal.change(id, { text: 'Call plumber re boiler' })
-    await new Promise((r) => setTimeout(r, 5))
+    await new Promise((r) => setTimeout(r, 80)) // more than the error in reading the server clock
     laptop.journal.change(id, { text: 'Email plumber' })
     await both()
     for (const d of [phone, laptop]) {

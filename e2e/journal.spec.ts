@@ -2,9 +2,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import { desktop, log, open, phone, row, synced } from './helpers'
-import { seed } from './seed'
-
-test.beforeAll(async () => { await seed() })
 
 test('log a task, an event and a note, and send a date to the future log', async ({ browser }) => {
   const { context, page } = await open(browser, phone, 'Phone')

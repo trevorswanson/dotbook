@@ -17,6 +17,7 @@ object Rules {
         val future = j.futurePage(today)
         for (s in future) once(s.lines.flat().map { it.item.id } + s.also.map { it.id }, "in future ${s.month}")
         val ahead = future.flatMap { s -> s.lines.live() + s.also.map { it.id } }.groupingBy { it }.eachCount()
+        for (s in future) for (l in s.lines.flat()) if (l.sign != null && l.item.id in ahead && !l.item.dropped) out += "a mark in ${s.month} for what is still in the future log"
         val months = items.flatMap { listOf(it.date?.take(7), it.log.drop(2)) }.filterNotNull().filter { Regex("\\d{4}-\\d\\d").matches(it) }.distinct().associateWith(j::monthPage)
         for ((m, p) in months) once(p.days.values.flatten().map { it.id } + p.list.flat().map { it.item.id }, "in month $m")
         val days = (listOf(today) + items.flatMap { listOf(it.date, dayOfLog(it.log)) }.filterNotNull()).distinct().associateWith { j.dayPage(it, today) }

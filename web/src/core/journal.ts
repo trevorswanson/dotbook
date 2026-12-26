@@ -119,12 +119,13 @@ export class Journal {
       if (s && !i.dropped) by.set(s, [...(by.get(s) ?? []), i])
     }
     by.set('someday', by.get('someday') ?? [])
+    const ahead = new Set([...by.values()].flat().map((i) => i.id)) // a mark is only for what has left the future log
     return [...by.keys()].sort().map((month) => {
       const here = by.get(month)!
       const own = [...this.page('f/' + month), ...liveOnly(this.page('m/' + month))]
       const all = own.flatMap((l) => [l, ...l.children])
       const live = new Set(all.filter((l) => !l.sign).map((l) => l.item.id))
-      const elsewhere = all.filter((l) => (l.sign ? here.some((i) => i.id === l.item.id) && !live.has(l.item.id) : !l.item.dropped && section(l.item) !== month))
+      const elsewhere = all.filter((l) => (l.sign ? ahead.has(l.item.id) && !live.has(l.item.id) : !l.item.dropped && section(l.item) !== month))
       return { month, lines: once(own, new Set(elsewhere.map((l) => l.item.id))), also: here.filter((i) => !live.has(i.id)).sort(byDate) }
     })
   }

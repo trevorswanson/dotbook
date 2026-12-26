@@ -83,7 +83,7 @@ class SyncTest {
         val id = a.log("Call plumber")
         both()
         a.journal.change(id, "text" to "Call plumber re boiler")
-        Thread.sleep(5)
+        Thread.sleep(80)
         b.journal.change(id, "text" to "Email plumber")
         both()
         for (p in listOf(a, b)) {

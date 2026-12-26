@@ -110,12 +110,13 @@ class Journal(val store: Store, private val now: () -> Long = System::currentTim
             return (if (i.log == "f/someday") "someday" else i.log.drop(2).take(7)).takeIf { it > now }
         }
         val by = items().filter { !it.dropped }.groupBy(::section)
+        val ahead = by.filterKeys { it != null }.values.flatten().map { it.id }.toSet() // a mark is only for what has left the future log
         return ((1..12).map { addMonths(now, it) } + by.keys.filterNotNull() + "someday").distinct().sorted().map { month ->
             val here = by[month].orEmpty()
             val own = page("f/$month") + liveOnly(page("m/$month"))
             val live = own.flat().filter { it.sign == null }.map { it.item.id }.toSet()
             val elsewhere = own.flat().filter { l ->
-                if (l.sign != null) l.item.id !in live && here.any { it.id == l.item.id } else !l.item.dropped && section(l.item) != month
+                if (l.sign != null) l.item.id !in live && l.item.id in ahead else !l.item.dropped && section(l.item) != month
             }.map { it.item.id }.toSet()
             FutureSection(month, once(own, elsewhere), here.filter { it.id !in live }.sortedWith(byDate))
         }
