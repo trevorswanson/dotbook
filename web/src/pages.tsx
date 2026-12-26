@@ -316,6 +316,7 @@ function HabitGrid({ month }: { month: Month }) {
     <>
       <h2>Habits</h2>
       {habits.length > 0 && (
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the grid scrolls sideways, and this lets the arrow keys do it
         <div class="grid-wrap" tabIndex={0} role="region" aria-label="Habit grid">
           <table class="grid">
             <thead>
