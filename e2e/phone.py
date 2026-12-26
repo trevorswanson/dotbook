@@ -81,6 +81,25 @@ def write(field, text):
         wait(text, exact=True)
 
 
+def bounds(n):
+    return list(map(int, re.findall(r"\d+", n.get("bounds"))))
+
+
+def scroll_to(label, field=False):
+    """Scrolls down the page until all of it shows. Stays in the upper half, where no keyboard is."""
+    for i in range(12):
+        n = find(label, exact=True, field=field)
+        if n is not None and bounds(n)[3] - bounds(n)[1] > 45:
+            return
+        # From different heights, because a drag that starts in a text field may be for the field.
+        y = 1000 - 70 * (i % 4)
+        shell(f"input swipe 540 {y} 540 {y - 500} 400")
+        time.sleep(0.8)
+    shot("failed")
+    print([(t, bounds(n)) for n in nodes() for t in [n.get("text") or n.get("content-desc")] if t])
+    sys.exit(f"could not scroll to: {label}")
+
+
 def shot(name):
     with open(f"shots-phone/{name}.png", "wb") as f:
         f.write(adb("exec-out", "screencap", "-p"))
@@ -154,6 +173,37 @@ for tab in ("Month", "Future", "Collections", "Review", "Today"):
     tap(tab, exact=True)
     time.sleep(1)
     shot(tab.lower())
+# Finish a review while the keyboard is up. The notice has to end up right on the logging box.
+shell("settings put secure show_ime_with_hard_keyboard 1")
+tap("Review", exact=True)
+tap("Week of")
+scroll_to("What went well?", field=True)
+write("What went well?", "Painted")
+if find("New bullet", field=True) is not None:
+    shot("failed")
+    sys.exit("the logging box takes the room above the keyboard from the review")
+scroll_to("Finish review")
+lowest = max(bounds(n)[3] for n in nodes() if n.get("text"))
+shot("review")
+if lowest > 2000:
+    sys.exit(f"the keyboard is not up, the page goes down to {lowest}")
+tap("Finish review", exact=True)
+end = time.time() + 7
+where = None
+while time.time() < end:
+    now = nodes()
+    notice = [bounds(n) for n in now if n.get("text") == "Review done"]
+    box = [bounds(n) for n in now if n.get("content-desc") == "New bullet"]
+    tabs = [bounds(n) for n in now if n.get("text") == "Collections"]
+    if notice and box and tabs:
+        where = notice[0], box[0], tabs[0]
+        if 0 <= box[0][1] - notice[0][3] < 130 and tabs[0][1] - box[0][3] < 260:
+            break
+else:
+    shot("failed")
+    sys.exit(f"the notice is not on the logging box: {where}")
+shot("reviewed")
+
 crashes = shell("logcat -d -b crash", check=False)
 assert APP not in crashes, crashes
 print("The phone logged, shared, went offline, restarted and caught up.")

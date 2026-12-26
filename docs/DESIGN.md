@@ -76,6 +76,22 @@ that was only a change of plan.
 
 The place is shown before saving, and one tap keeps a dated line on the page where it was written.
 
+### Where the logging box writes
+
+The box is on every page except the settings, and what is typed stays in it on the way to another page. Without a date, an
+entry goes to:
+
+| On screen | Goes to |
+|---|---|
+| A day, a month or a collection | That page |
+| The future log | Next month |
+| Setting up a month | That month's list |
+| A monthly review | The list of the month after it, or this month if that one is over |
+| A weekly review | The first day of the week after it, or tomorrow if that week has begun |
+| Anything else | Today |
+
+When that isn't the page on screen, the box says so while typing, and a notice with Undo says it again after.
+
 `spec/journal.json` has these rules as cases that both apps and the Obsidian export must pass. The apps also make thousands of random edits, on one
 device and on two that sync, and check after each that every entry shows once where it belongs and that undo restores
 everything.

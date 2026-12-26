@@ -198,7 +198,8 @@ class FlowsTest {
     @Test fun futureLog() {
         show(Route.Future)
         icon("Add to August 2027")
-        log("Book the ferry", "Task")
+        rule.onNode(hasContentDescription("New bullet") and hasAnyAncestor(isDialog())).performTextInput("Book the ferry")
+        rule.onNode(hasText("Task") and hasAnyAncestor(isDialog())).performClick()
         press("Close")
         assertEquals("f/2027-08", item("Book the ferry").log)
         press("Book the ferry")
@@ -234,6 +235,39 @@ class FlowsTest {
         assertEquals("The kitchen moved along", journal.review("w:2027-03-01").answers[0])
         assertNotNull(journal.review("w:2027-03-01").done)
         assertEquals("back on today", 1, shown("Wednesday, Mar 10"))
+    }
+
+    @Test fun theLoggingBoxIsOnEveryPageAndFollowsIt() {
+        show { store.edit(listOf(Edit("trip", "collection", mapOf("title" to v("Trip"), "order" to v(1))))); add(Captured("Long ago"), Kind.note, "d/2027-02-10", "2027-02-10") }
+        fun logs(text: String, page: String, says: String? = null) {
+            log(text, "Task")
+            assertEquals(page, item(text).log)
+            says?.let { rule.onNodeWithText("Task put on $it").assertExists() }
+        }
+        logs("On today", "d/$today")
+        tab("Month"); logs("On the month", "m/2027-03")
+        tab("Future"); logs("Seed potatoes", "f/2027-04", "Future log, April 2027")
+        tab("Collections"); logs("From the list", "d/$today", "Today")
+        press("Trip"); logs("In the collection", "c/trip")
+        tab("Review"); logs("From the reviews", "d/$today", "Today")
+        icon("Week of March 8, not reviewed"); logs("Call the florist", "d/2027-03-15", "Mon, Mar 15")
+        tab("Review"); icon("Week of March 1, not reviewed"); logs("The week that has begun", "d/2027-03-11", "Tomorrow")
+        tab("Review"); icon("March 2027, not reviewed"); logs("Ahead", "m/2027-04", "April 2027 tasks")
+        tab("Review"); icon("February 2027, not reviewed"); logs("The month that has begun", "m/2027-03", "March 2027 tasks")
+        assertEquals("2027-03-15", item("Call the florist").date)
+        rule.onNodeWithContentDescription("Settings. Synced").performClick()
+        rule.onNodeWithContentDescription("New bullet").assertDoesNotExist()
+    }
+
+    @Test fun whatIsTypedStaysOnTheWayToAnotherPage() {
+        show()
+        rule.onNodeWithContentDescription("New bullet").performTextInput("Half a thought")
+        tab("Review")
+        rule.onNodeWithText("Goes to Today").assertExists()
+        rule.onNodeWithContentDescription("Settings. Synced").performClick()
+        tab("Month")
+        rule.onNodeWithText("Task").performClick()
+        assertEquals("m/2027-03", item("Half a thought").log)
     }
 
     @Test fun theCalendar() {

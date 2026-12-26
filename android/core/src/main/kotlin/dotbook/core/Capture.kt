@@ -158,3 +158,12 @@ fun place(c: Captured, from: String, today: String, keep: Boolean? = null): Plac
     return Place(log, day, c.time, c.by, leaving(log))
 }
 fun dayOfLog(log: String): String? = if (log.startsWith("d/")) log.drop(2) else null
+
+/**
+ * The page to write on while reviewing: the time that the review looks ahead to. For a month that is the next month's list.
+ * A week has no page of its own, so it is the first day of the next week. Neither is ever over: a review done late writes on
+ * this month, or on tomorrow.
+ */
+fun reviewTarget(id: String, today: String): String = id.drop(2).let { period ->
+    if (id[0] == 'm') "m/" + maxOf(addMonths(period, 1), monthOf(today)) else "d/" + maxOf(addDays(period, 7), addDays(today, 1))
+}

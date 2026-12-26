@@ -95,6 +95,30 @@ class ScreensTest(private val mode: String) {
         assertTrue(journal.items().none { it.text == "Dentist" })
     }
 
+    @Test fun theBoxGrowsToThreeLines() {
+        show(Route.Review("m:2027-02"))
+        val box = rule.onNodeWithContentDescription("New bullet")
+        fun height() = rule.waitForIdle().let { box.fetchSemanticsNode().size.height }
+        val one = height()
+        box.performTextInput("Ask the plumber whether the old pipe")
+        val two = height()
+        box.performTextInput(" under the kitchen sink can stay where it is")
+        val three = height()
+        shot("long")
+        box.performTextInput(" or has to be replaced before the new cabinets are put in, and what that would cost")
+        assertTrue("$one, $two, $three", one < two && two < three)
+        assertEquals(three, height())
+        rule.onNodeWithText("Goes to March 2027 tasks").assertIsDisplayed()
+    }
+
+    @Test fun theNoticeSitsOnTheLoggingBox() {
+        show(Route.Review("w:2027-03-01"))
+        rule.onNodeWithText("Finish review").performScrollTo().performClick()
+        val gap = rule.onNodeWithContentDescription("New bullet").getUnclippedBoundsInRoot().top - rule.onNodeWithText("Review done").getUnclippedBoundsInRoot().bottom
+        assertTrue("$gap", gap.value in 0f..48f)
+        shot("notice")
+    }
+
     @Test fun keepADateOnToday() {
         show()
         rule.onNodeWithContentDescription("New bullet").performTextInput("Plan the April 14 party")

@@ -5,7 +5,8 @@ import { render } from 'preact'
 import { flushSync } from 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import { Capture } from './capture'
-import { isMonth, monthOf } from './core/dates'
+import { reviewTarget } from './core/capture'
+import { addMonths, isMonth, monthOf } from './core/dates'
 import { ItemSheet } from './item'
 import { CollectionPage, CollectionsPage, dayFrom, DayPage, FuturePage, MigratePage, MonthPage } from './pages'
 import { ReviewHome, ReviewPage } from './review'
@@ -39,11 +40,28 @@ function Page() {
   return <DayPage day={today.value} />
 }
 
+/** The page that the logging box writes on, and whether that is another page than the one on screen. Nothing where there is no box. */
+function target(): { from: string; away: boolean } | null {
+  const now = today.value
+  const [, a, b, c] = path.value.split('/')
+  switch (a) {
+    case 'settings': case 'share': return null
+    case 'day': return { from: 'd/' + (dayFrom(b) ?? now), away: false }
+    case 'month': return { from: 'm/' + (isMonth(b ?? '') ? b : monthOf(now)), away: false }
+    case 'future': return { from: 'f/' + addMonths(monthOf(now), 1), away: true }
+    case 'c': return journal.collection(b) ? { from: 'c/' + b, away: false } : { from: 'd/' + now, away: true }
+    case 'migrate': return { from: b === 'month' ? 'm/' + monthOf(now) : 'd/' + now, away: true }
+    case 'review': return { from: reviewTarget(`${b}:${c}`, now), away: true }
+    case 'collections': return { from: 'd/' + now, away: true }
+  }
+  return { from: 'd/' + now, away: false }
+}
+
 /** Text shared from another app, or a quick capture shortcut. */
 function SharePage() {
   const q = new URLSearchParams(location.search)
   const text = [q.get('title'), q.get('text'), q.get('url')].filter(Boolean).join(' ')
-  return <section class="page"><header><h1>Quick log</h1></header><Capture from={'d/' + today.value} start={text} focus onDone={() => go('/', true)} /></section>
+  return <section class="page"><header><h1>Quick log</h1></header><Capture from={'d/' + today.value} start={text} focus inline onDone={() => go('/', true)} /></section>
 }
 
 const SETTINGS = 'M5 8h7M16 8h3M12 8a2 2 0 1 0 4 0a2 2 0 1 0-4 0M5 16h3M12 16h7M8 16a2 2 0 1 0 4 0a2 2 0 1 0-4 0'
@@ -53,6 +71,8 @@ function Shell() {
   const [asking, setAsking] = useState(false)
   const at = tabOf(path.value)
   const state = syncState.value
+  const to = target()
+  const onDay = at === '/' && !!to
   const onSync = () => (state === 'signin' ? setAsking(true) : go('/settings'))
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -85,9 +105,13 @@ function Shell() {
         </button>
       </div>
       <main><Page /></main>
+      <div class={`foot ${onDay ? 'on-left' : at === '/month' ? 'on-right' : ''}`}>
+        <Toast />
+        {/* Kept while hidden, so that a visit to the settings doesn't lose what was typed. */}
+        <div class="foot-box" hidden={!to}><Capture from={to?.from ?? 'd/' + today.value} away={to?.away} focus={onDay && matchMedia('(min-width: 1100px)').matches} /></div>
+      </div>
       <ItemSheet />
       {asking && <Sheet title="Sign in" onClose={() => setAsking(false)}><SignIn again={() => setAsking(false)} /></Sheet>}
-      <Toast />
     </div>
   )
 }

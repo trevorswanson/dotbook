@@ -37,7 +37,6 @@ function Nudge() {
 
 export function DayPage({ day }: { day: Day }) {
   const now = today.value
-  const log = 'd/' + day
   const isToday = day === now
   const { also, lines } = journal.dayPage(day, now)
   const path = (d: Day) => (d === now ? '/' : '/day/' + d)
@@ -58,7 +57,6 @@ export function DayPage({ day }: { day: Day }) {
         {also.length > 0 && lines.length > 0 && <h2>Log</h2>}
         <Rows lines={lines} empty={also.length ? undefined : isToday ? 'Nothing yet. Write a line below and press Task, Event or Note.' : 'Nothing on this page.'} />
         {day <= now && <HabitsToday day={day} />}
-        <Capture key={log} from={log} focus={matchMedia('(min-width: 1100px)').matches} />
       </section>
       <aside class="page facing"><MonthBody month={monthOf(day)} compact /></aside>
       {far && <Picker day={day} month={monthOf(day)} onClose={() => setFar(false)} onDay={(d) => { setFar(false); go(path(d)) }} />}
@@ -94,7 +92,6 @@ export function MonthPage({ month }: { month: Month }) {
 
 function MonthBody({ month, compact }: { month: Month; compact?: boolean }) {
   const now = today.value
-  const log = 'm/' + month
   const { days: cal, list: tasks } = journal.monthPage(month)
   const calendar = (
     <ol class="calendar">
@@ -126,7 +123,6 @@ function MonthBody({ month, compact }: { month: Month; compact?: boolean }) {
         <Rows lines={tasks} empty="What do you want to get done this month?" />
         <HabitGrid month={month} />
       </section>
-      <Capture key={log} from={log} />
       {far && <Picker month={month} onClose={() => setFar(false)} onMonth={(m) => { setFar(false); go(m === monthOf(now) ? '/month' : '/month/' + m) }} />}
     </>
   )
@@ -258,7 +254,6 @@ export function CollectionPage({ id }: { id: string }) {
         <button type="button" onClick={() => setEditing(true)}>Edit</button>
       </header>
       <Rows lines={journal.page('c/' + id)} empty="Nothing here yet. Tasks you move to a day stay listed here, and get an X when they're done." />
-      <Capture key={id} from={'c/' + id} />
       {editing && (
         <Sheet title="Collection" onClose={() => setEditing(false)}>
           <h2>Edit collection</h2>

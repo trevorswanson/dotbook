@@ -13,12 +13,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -32,23 +34,44 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
+private val LINE_ENDS = Regex("[\\r\\n]+")
+
 val Kind.glyph get() = when (this) { Kind.task -> Glyph.task; Kind.event -> Glyph.event; Kind.note -> Glyph.note }
 
-/** Type, then press one of three pens. Dates are read from the text and shown before anything is saved. */
+/** What is typed and picked but not logged yet. */
+class Draft(start: String) {
+    var text by mutableStateOf(start)
+    var plain by mutableStateOf(false) // the date in the text is only text
+    var date by mutableStateOf<String?>(null)
+    var month by mutableStateOf<String?>(null)
+    var keep by mutableStateOf<Boolean?>(null)
+    var star by mutableStateOf(false)
+    var idea by mutableStateOf(false)
+
+    fun reset() { text = ""; plain = false; date = null; month = null; keep = null; star = false; idea = false }
+
+    companion object {
+        val saver = listSaver<Draft, Any?>({ listOf(it.text, it.plain, it.date, it.month, it.keep, it.star, it.idea) }) { l ->
+            Draft(l[0] as String).apply { plain = l[1] as Boolean; date = l[2] as String?; month = l[3] as String?; keep = l[4] as Boolean?; star = l[5] as Boolean; idea = l[6] as Boolean }
+        }
+    }
+}
 @Composable
-fun CaptureBar(session: Session, journal: Journal, from: String, start: String = "", focus: Boolean = false, onDone: () -> Unit = {}) {
+fun rememberDraft(start: String = ""): Draft = rememberSaveable(saver = Draft.saver) { Draft(start) }
+
+/**
+ * Type, then press one of three pens. Dates are read from the text and shown before anything is saved.
+ * [away]: [from] is not the page on screen, so say where the bullet goes.
+ */
+@Composable
+fun CaptureBar(session: Session, journal: Journal, from: String, draft: Draft = rememberDraft(), away: Boolean = false, focus: Boolean = false, onDone: () -> Unit = {}) = with(draft) {
     val p = palette
     val today = session.today
-    var text by rememberSaveable(from) { mutableStateOf(start) }
-    var plain by rememberSaveable(from) { mutableStateOf(false) } // the date in the text is only text
-    var date by rememberSaveable(from) { mutableStateOf<String?>(null) }
-    var month by rememberSaveable(from) { mutableStateOf<String?>(null) }
-    var keep by rememberSaveable(from) { mutableStateOf<Boolean?>(null) }
-    var star by rememberSaveable(from) { mutableStateOf(false) }
-    var idea by rememberSaveable(from) { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     val focuser = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (focus) focuser.requestFocus() }
+    var page by rememberSaveable { mutableStateOf(from) }
+    LaunchedEffect(from) { if (page != from) { page = from; keep = null } } // that was a choice about the page before
 
     val picked = date != null || month != null
     val c = capture(text, today, !plain && !picked).let { if (picked) it.copy(date = date, month = month) else it }
@@ -56,16 +79,18 @@ fun CaptureBar(session: Session, journal: Journal, from: String, start: String =
     val at = place(c, from, today, keep)
     val dated = c.date != null || c.month != null || c.time != null
 
-    fun reset() { text = ""; plain = false; date = null; month = null; keep = null; star = false; idea = false }
     fun log(kind: Kind) {
         if (c.text.isEmpty()) { focuser.requestFocus(); return }
         val added = journal.add(c, kind, from, today, keep, star, idea)
-        if (added.at.log != from) session.say("${kind.label} put on ${journal.pageName(added.at.log, today)}", added.undo)
+        if (added.at.log != from || away) session.say("${kind.label} put on ${journal.pageName(if (dated) added.at.log else from, today)}", added.undo)
         reset()
         onDone()
     }
 
     Column(Modifier.fillMaxWidth()) {
+        if (!dated && away && c.text.isNotEmpty()) {
+            Quiet("Goes to ${journal.pageName(from, today)}", Modifier.padding(bottom = Space.s).fillMaxWidth().clip(RoundedCornerShape(Radius.control)).background(p.penSoft).padding(Space.m, Space.s).semantics { liveRegion = LiveRegionMode.Polite })
+        }
         if (dated && text.isNotBlank()) {
             val whenText = listOfNotNull(
                 c.date?.let { (if (c.by) "Due " else "") + dayLabel(it, today) }, c.month?.let(::monthName),
@@ -84,16 +109,21 @@ fun CaptureBar(session: Session, journal: Journal, from: String, start: String =
                             (if (moves) "Goes to ${journal.pageName(at.log, today)}" else "Stays on ${journal.pageName(from, today)}") + " · change",
                             Modifier.clickable(role = Role.Button) { keep = moves }.padding(vertical = Space.xs), color = p.pen, style = Type.small,
                         )
-                    } else if (moves) Quiet("Goes to ${journal.pageName(at.log, today)}")
+                    } else if (moves || away) Quiet("Goes to ${journal.pageName(at.log, today)}")
                 }
                 IconBtn(Icons.close, "Not a date") { date = null; month = null; plain = true; keep = null }
             }
         }
         val shape = RoundedCornerShape(Radius.control)
         Column(Modifier.fillMaxWidth().clip(shape).background(p.sheet).border(1.dp, p.line, shape)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.Bottom) {
                 Field(
-                    text, { text = it; if (it.isEmpty()) { plain = false; keep = null } }, "New bullet", Modifier.weight(1f).focusRequester(focuser), "Log to ${journal.pageName(from, today)}", bare = true,
+                    text, { text = it.replace(LINE_ENDS, " "); if (it.isEmpty()) { plain = false; keep = null } }, "New bullet", Modifier.weight(1f).focusRequester(focuser).onPreviewKeyEvent {
+                        val enter = it.key == Key.Enter || it.key == Key.NumPadEnter
+                        if (enter && it.type == KeyEventType.KeyDown) log(suggested)
+                        enter
+                    },
+                    "Log to ${journal.pageName(from, today)}", single = false, most = 3, bare = true,
                     options = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), actions = KeyboardActions(onSend = { log(suggested) }),
                 )
                 IconBtn(Glyph.star.path, if (star) "Starred" else "Star", color = if (star) p.red else p.ink2, width = 40.dp) { star = !star }

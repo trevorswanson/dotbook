@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.ImeAction
@@ -73,12 +74,27 @@ fun Root(session: Session) = DotbookTheme {
     }
 }
 
+/** The page that the logging box writes on, and whether that is [away]: another page than the one on screen. */
+private class Target(val log: String, val away: Boolean)
+private fun target(route: Route, journal: Journal, today: String): Target? = when (route) {
+    is Route.Day -> Target("d/" + (route.day ?: today), false)
+    is Route.Month -> Target("m/" + (route.month ?: monthOf(today)), false)
+    Route.Future -> Target("f/" + addMonths(monthOf(today), 1), true)
+    is Route.Topic -> if (journal.collection(route.id) != null) Target("c/" + route.id, false) else Target("d/$today", true)
+    is Route.Review -> Target(reviewTarget(route.id, today), true)
+    is Route.Migrate -> Target(if (route.month) "m/" + monthOf(today) else "d/$today", true)
+    Route.Topics, Route.Reviews -> Target("d/$today", true)
+    Route.Settings -> null
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Shell(session: Session, journal: Journal, start: Route = Route.Day(null)) {
     val stack = rememberSaveable(saver = Saver({ s -> ArrayList(s.map { it.name }) }, { l: ArrayList<String> -> l.map(Route::parse).toMutableStateList() })) { mutableStateListOf(start) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var signing by remember { mutableStateOf(false) }
+    val draft = rememberDraft() // kept here, so that what was typed is still there on the next page
+    var writingOnPage by remember { mutableStateOf(false) }
     val route = stack.last()
     val nav = remember {
         Nav({ to ->
@@ -95,7 +111,7 @@ fun Shell(session: Session, journal: Journal, start: Route = Route.Day(null)) {
     LaunchedEffect(session.goTo) { session.goTo?.let { opened = null; nav.go(Route.Review(it)); session.goTo = null } }
 
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f)) {
+        Box(Modifier.weight(1f).onFocusChanged { writingOnPage = it.hasFocus }) {
             PageStack(stack) { shown ->
                 CompositionLocalProvider(LocalPageEnd provides { if (shown != Route.Settings) SettingsBtn(session, onSync) }) {
                     Column {
@@ -115,6 +131,11 @@ fun Shell(session: Session, journal: Journal, start: Route = Route.Day(null)) {
                 }
             }
             NoticeBar(session, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)))
+        }
+        // A field on the page needs the room above the keyboard more than the logging box does.
+        val to = target(route, journal, session.today)
+        if (to != null && !(writingOnPage && WindowInsets.isImeVisible)) Box(Modifier.align(Alignment.CenterHorizontally).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).widthIn(max = Size.column).padding(horizontal = Space.s).padding(bottom = Space.s)) {
+            CaptureBar(session, journal, to.log, draft, to.away)
         }
         // The keyboard needs the room more than the tabs do. A floating or real keyboard takes none, so keep clear of the system bar too.
         if (WindowInsets.isImeVisible) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime.union(WindowInsets.navigationBars))) else Tabs(route, nav)
@@ -166,7 +187,7 @@ fun NoticeBar(session: Session, modifier: Modifier = Modifier) {
     val p = palette
     LaunchedEffect(n) { delay(if (n.undo != null) 7000 else 4000); if (session.notice === n) session.notice = null }
     Row(
-        modifier.padding(Space.m).padding(bottom = 120.dp).clip(RoundedCornerShape(Radius.control)).background(p.ink).heightIn(min = 48.dp).padding(horizontal = Space.l).semantics { liveRegion = LiveRegionMode.Polite },
+        modifier.padding(Space.m).clip(RoundedCornerShape(Radius.control)).background(p.ink).heightIn(min = 48.dp).padding(horizontal = Space.l).semantics { liveRegion = LiveRegionMode.Polite },
         Arrangement.spacedBy(Space.l), Alignment.CenterVertically,
     ) {
         Text(n.text, Modifier.weight(1f, fill = false), color = p.page, style = Type.body)
@@ -180,7 +201,7 @@ fun QuickCapture(session: Session, start: String, onDone: () -> Unit) = DotbookT
     val journal = session.journal
     Box(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClickLabel = "Close", onClick = onDone).safeDrawingPadding(), Alignment.BottomCenter) {
         if (journal != null) Box(Modifier.padding(Space.s).widthIn(max = Size.column).clip(RoundedCornerShape(Radius.sheet)).background(palette.sheet).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}.padding(Space.m)) {
-            CaptureBar(session, journal, "d/" + session.today, start, focus = true, onDone = onDone)
+            CaptureBar(session, journal, "d/" + session.today, rememberDraft(start), focus = true, onDone = onDone)
         }
     }
 }

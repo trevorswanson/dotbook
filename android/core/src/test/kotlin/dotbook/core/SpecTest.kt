@@ -27,5 +27,6 @@ class SpecTest {
             val typed = Captured("", null, i.opt("date"), i.opt("month"), i.opt("time"), i.opt("by") == "true")
             assertEquals(c.toString(), want, place(typed, c.text("from"), s.text("today"), c.opt("keep")?.toBoolean()))
         }
+        for (c in s["reviews"]!!.jsonArray.map { it.jsonObject }) assertEquals(c.text("id"), c.text("out"), reviewTarget(c.text("id"), s.text("today")))
     }
 }

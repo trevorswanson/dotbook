@@ -1,5 +1,5 @@
 // Reads dates and times out of what was typed. The same rules exist in Kotlin; spec/capture.json holds both to them.
-import { addDays, addMonths, makeDay, monthOf, weekday, weekStart, type Day, type Month } from './dates'
+import { addDays, addMonths, isDay, isMonth, makeDay, monthOf, weekday, weekStart, type Day, type Month } from './dates'
 
 export type Kind = 'task' | 'event' | 'note'
 export interface Captured {
@@ -141,4 +141,17 @@ export function place(c: Omit<Captured, 'text' | 'kind'>, from: string, today: D
   if (day <= today) return { log: 'd/' + day, ...dated }
   const log = monthOf(day) === monthOf(today) ? 'd/' + day : 'f/' + monthOf(day)
   return { log, ...dated, ...leaving(log) }
+}
+
+/**
+ * The page to write on while reviewing: the time that the review looks ahead to. For a month that is the next month's list.
+ * A week has no page of its own, so it is the first day of the next week. Neither is ever over: a review done late writes on
+ * this month, or on tomorrow.
+ */
+export function reviewTarget(id: string, today: Day): string {
+  const [kind, period] = id.split(':')
+  const later = (a: string, b: string) => (a > b ? a : b)
+  if (kind === 'm' && isMonth(period)) return 'm/' + later(addMonths(period, 1), monthOf(today))
+  if (kind === 'w' && isDay(period)) return 'd/' + later(addDays(period, 7), addDays(today, 1))
+  return 'd/' + today
 }
