@@ -61,7 +61,8 @@ source" set to "Version from release title". You can also download the APK from
 
 From Android 17, allow "nearby devices" when it asks: that is how an app may reach a server on your home network. To log
 without opening the app, long-press its icon, or add the "Log a bullet" quick settings tile or widget. You can also share
-text to it from other apps.
+text to it from other apps. The Review page offers a notification when a week or month is ready to review; change when it
+comes in Settings.
 
 ## Keys in the browser
 

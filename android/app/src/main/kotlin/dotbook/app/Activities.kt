@@ -20,8 +20,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Not again when the screen turns, or when it is opened from the recent apps.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) follow(intent)
         setContent { Root(session) }
     }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); follow(intent) }
+    private fun follow(intent: Intent) { Reminders.reviewIn(intent)?.let { session.goTo = it } }
     override fun onStart() { super.onStart(); session.shown() }
     override fun onStop() { super.onStop(); session.hidden() }
 }
