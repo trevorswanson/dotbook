@@ -111,8 +111,8 @@ fun Shell(session: Session, journal: Journal, start: Route = Route.Day(null)) {
             }
             NoticeBar(session, Modifier.align(Alignment.BottomCenter))
         }
-        // The keyboard needs the room more than the tabs do.
-        if (WindowInsets.isImeVisible) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime)) else Tabs(route, nav)
+        // The keyboard needs the room more than the tabs do. A floating or real keyboard takes none, so keep clear of the system bar too.
+        if (WindowInsets.isImeVisible) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime.union(WindowInsets.navigationBars))) else Tabs(route, nav)
     }
     opened?.let { ItemSheet(session, journal, it) { opened = null } }
     if (signing) Sheet({ signing = false }) { SignIn(session, again = true) { signing = false } }

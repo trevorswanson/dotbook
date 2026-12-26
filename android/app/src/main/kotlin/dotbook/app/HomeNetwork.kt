@@ -1,6 +1,7 @@
 package dotbook.app
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -13,6 +14,7 @@ import java.net.URI
 
 /** From Android 17, an app can't reach a server on the home network until the person allows it. Until then, connections just time out. */
 object HomeNetwork {
+    @SuppressLint("InlinedApi") // Only a name, and only used from Android 17.
     const val PERMISSION = Manifest.permission.ACCESS_LOCAL_NETWORK
 
     fun allowed(context: Context) = Build.VERSION.SDK_INT < 37 || context.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED
