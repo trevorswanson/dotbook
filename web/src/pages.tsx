@@ -3,18 +3,18 @@ import { Capture, pageName } from './capture'
 import {
   addDays,
   addMonths,
+  type Day,
   dateLine,
   dayLabel,
   daysIn,
   isDay,
   longDay,
+  type Month,
   monthName,
   monthOf,
   weekday,
   weekdayName,
   weekStart,
-  type Day,
-  type Month,
 } from './core/dates'
 import type { Habit, Item } from './core/journal'
 import { plainLine, Row, Rows, whenLabel } from './item'
@@ -316,18 +316,17 @@ function HabitGrid({ month }: { month: Month }) {
     <>
       <h2>Habits</h2>
       {habits.length > 0 && (
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the grid scrolls sideways, and this lets the arrow keys do it
         <div class="grid-wrap" tabIndex={0} role="region" aria-label="Habit grid">
           <table class="grid">
             <thead>
               <tr>
                 <th />
-                <>
-                  {days.map((d) => (
-                    <th key={d} scope="col" class={d === now ? 'now' : ''}>
-                      {+d.slice(8)}
-                    </th>
-                  ))}
-                </>
+                {days.map((d) => (
+                  <th key={d} scope="col" class={d === now ? 'now' : ''}>
+                    {+d.slice(8)}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -417,7 +416,9 @@ function HabitSheet({ habit, onClose }: { habit: Habit | null; onClose: () => vo
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button class="primary">Save</button>
+          <button type="submit" class="primary">
+            Save
+          </button>
         </div>
       </form>
     </Sheet>
@@ -531,7 +532,7 @@ export function CollectionsPage() {
               maxLength={120}
               autocomplete="off"
             />
-            <button>Add</button>
+            <button type="submit">Add</button>
           </form>
           {old.length > 0 && (
             <>
@@ -615,7 +616,9 @@ export function CollectionPage({ id }: { id: string }) {
               <button type="button" onClick={() => setEditing(false)}>
                 Cancel
               </button>
-              <button class="primary">Save</button>
+              <button type="submit" class="primary">
+                Save
+              </button>
             </div>
           </form>
         </Sheet>

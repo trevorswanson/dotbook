@@ -1,5 +1,5 @@
 // What always holds for the pages, and random edits to try to break it.
-import { addDays, monthOf, type Day } from '../src/core/dates'
+import { addDays, type Day, monthOf } from '../src/core/dates'
 import type { Item, Journal, Line, Undo } from '../src/core/journal'
 
 const flat = (lines: Line[]) => lines.flatMap((l) => [l, ...l.children])

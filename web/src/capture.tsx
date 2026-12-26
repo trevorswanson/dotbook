@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { place, type Captured, type Kind } from './core/capture'
-import { dayLabel, monthName, type Day } from './core/dates'
+import { type Captured, type Kind, place } from './core/capture'
+import { type Day, dayLabel, monthName } from './core/dates'
 import { LaterSheet } from './later'
 import { clock, journal, say, today } from './state'
 import { Glyph, keepFocus, typing } from './ui'

@@ -1,6 +1,6 @@
-import { signal, effect } from '@preact/signals'
+import { effect, signal } from '@preact/signals'
 import { Clock, randomId } from './core/clock'
-import { dayOf, timeLabel, type Day } from './core/dates'
+import { type Day, dayOf, timeLabel } from './core/dates'
 import { IdbDisk } from './core/disk'
 import { Http } from './core/http'
 import { Journal, type Undo } from './core/journal'
@@ -16,7 +16,7 @@ export const toast = signal<{ text: string; undo?: Undo; key: number } | null>(n
 export const opened = signal<string | null>(null)
 export const ready = signal<'loading' | 'signin' | 'open' | 'broken'>('loading')
 
-let disk = new IdbDisk()
+const disk = new IdbDisk()
 export let journal: Journal
 export let syncer: Syncer
 

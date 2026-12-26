@@ -1,7 +1,7 @@
 // What the pages show and what the buttons do, on top of the store.
-import { capture, place, type Captured, type Kind, type Place } from './capture'
+import { type Captured, capture, type Kind, type Place, place } from './capture'
 import { randomId } from './clock'
-import { addDays, addMonths, daysIn, monthOf, weekday, weekStart, type Day, type Month } from './dates'
+import { addDays, addMonths, type Day, daysIn, type Month, monthOf, weekday, weekStart } from './dates'
 import type { Edit, Rec, Store, Value } from './store'
 
 export interface Item {
@@ -143,7 +143,8 @@ export class Journal {
   }
   items(): Item[] {
     this.onRead()
-    return (this.cache ??= [...this.all('item')].map((r) => this.toItem(r)))
+    this.cache ??= [...this.all('item')].map((r) => this.toItem(r))
+    return this.cache
   }
 
   page(log: string): Line[] {

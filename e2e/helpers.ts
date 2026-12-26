@@ -1,4 +1,4 @@
-import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import { type Browser, type BrowserContext, expect, type Page } from '@playwright/test'
 import { NOW, PASSWORD } from './seed'
 
 export const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }

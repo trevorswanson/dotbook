@@ -1,3 +1,4 @@
+import { useState } from 'preact/hooks'
 import {
   addDays,
   addMonths,
@@ -18,7 +19,6 @@ import { Step as Turner } from './picker'
 import { Sorter } from './sorter'
 import { go, journal, say, today } from './state'
 import { Glyph, Link } from './ui'
-import { useState } from 'preact/hooks'
 
 export const PROMPTS = {
   w: ['What went well?', 'What got in the way?', 'What matters most next week?', 'Anything else'],

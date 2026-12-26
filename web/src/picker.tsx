@@ -2,14 +2,14 @@ import { useState } from 'preact/hooks'
 import {
   addDays,
   addMonths,
+  type Day,
   longDay,
+  type Month,
   monthName,
   monthOf,
   monthWeeks,
   weekdayName,
   weekStart,
-  type Day,
-  type Month,
 } from './core/dates'
 import { journal, today } from './state'
 import { Sheet } from './ui'

@@ -1,4 +1,4 @@
-import { addDays, addMonths, dayLabel, isDay, monthName, monthOf, weekStart, type Day } from './core/dates'
+import { addDays, addMonths, type Day, dayLabel, isDay, monthName, monthOf, weekStart } from './core/dates'
 import { journal, today } from './state'
 import { Glyph, Sheet } from './ui'
 
@@ -88,7 +88,7 @@ export function CollectionSheet({ onPick, onClose }: { onPick: (id: string) => v
           maxLength={120}
           autocomplete="off"
         />
-        <button>Add</button>
+        <button type="submit">Add</button>
       </form>
       <button type="button" class="wide" onClick={onClose}>
         Cancel
