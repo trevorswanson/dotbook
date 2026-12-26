@@ -287,3 +287,18 @@ func TestGoingOnWithoutTheJournal(t *testing.T) {
 	robin.refused("/api/shelf", obj{"current": one("1")}, 409, "shelved")
 	robin.ok("/api/sync", obj{"sealed": true})
 }
+
+func TestSyncWithAnOldKey(t *testing.T) {
+	srv, _ := startWith(t)
+	robin := owner{t, srv, claimed(t, srv)}
+	robin.encrypt()
+	// This device has shown that it has the key, but another tab of it may still have the one from before.
+	robin.refused("/api/sync", obj{"sealed": true, "proof": one("9"), "changes": []any{sealedItem}}, 422, "sealed")
+	if out := robin.ok("/api/sync", obj{"sealed": true, "proof": one("d")}); out["proven"] != true || len(out["records"].([]any)) != 1 {
+		t.Fatal(out)
+	}
+	// Apps from before this don't say.
+	if out := robin.ok("/api/sync", obj{"sealed": true}); out["proven"] != false {
+		t.Fatal(out)
+	}
+}

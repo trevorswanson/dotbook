@@ -18,11 +18,13 @@ export interface SyncReply {
   cursor: number
   more: boolean
   reset: boolean
+  /** The server has checked that this device has the key that the journal has now. */
+  proven?: boolean
   records: Rec[]
 }
 export interface Link {
   sync(
-    body: { protocol: number; epoch: string; cursor: number; changes: Pending[]; sealed?: boolean },
+    body: { protocol: number; epoch: string; cursor: number; changes: Pending[]; sealed?: boolean; proof?: string },
     signal: AbortSignal,
   ): Promise<SyncReply>
   wait(meta: Meta, signal: AbortSignal): Promise<number>

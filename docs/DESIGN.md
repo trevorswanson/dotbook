@@ -271,7 +271,8 @@ server merges encrypted values as it merges any other, by their stamps.
   can be read without anything else. Spaces fill it up to a multiple of 128 bytes, which hides whether a value is a tick
   or a date.
 - **It is tied to its place.** The record, the field and the stamp are authenticated with it, so the server can't move a
-  value, give it another time or change it unnoticed. A device that meets such a value stops syncing and says so.
+  value, give it another time or change it unnoticed. A device that meets such a value in a record that it can otherwise
+  read stops syncing and says so. A record of which it can read nothing is left out, see below.
 - **Ids and field names are codes,** made with HMAC-SHA256, because an id like `tick:<habit>:2026-12-25` says enough. The
   same field of two records has two codes, and every record has the same type.
 - **Conflicts.** The server can't tell words from other values, so it keeps every value that lost to an edit made without
@@ -297,6 +298,11 @@ has to be allowed again.
 
 **A device proves that it has the key** once, before it may sync an encrypted journal. Without that, a signed-in device
 without the key could fill the journal with values that no other device can read.
+
+**Every sync says which key it uses,** with the same proof, and the server refuses any but the one the journal has
+now. To have shown a key once isn't enough: when it is replaced, another tab of the same browser or a sync that was
+under way still has the old one. Apps from the first days of encryption don't say it, and could leave records behind
+that nothing can read. A device whose key the server has checked leaves those out. The next new key drops them.
 
 **Turning it on or off writes a new journal.** The device sends all of it, in the new form, to a new file next to the old
 one. Then the server switches the account over, but only if nothing was written to the old journal since; otherwise the

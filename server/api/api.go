@@ -162,6 +162,7 @@ type syncRequest struct {
 	Cursor   int64          `json:"cursor"`
 	Changes  []store.Change `json:"changes"`
 	Sealed   bool           `json:"sealed"` // the device encrypts, and takes nothing that isn't
+	Proof    string         `json:"proof"`  // made from the key that it encrypts with. Older apps leave it out
 }
 
 type wireRecord struct {
@@ -176,6 +177,7 @@ type syncResponse struct {
 	Cursor  int64        `json:"cursor"`
 	More    bool         `json:"more"`
 	Reset   bool         `json:"reset"`
+	Proven  bool         `json:"proven"` // the device has the key that this journal has now
 	Records []wireRecord `json:"records"`
 }
 
@@ -209,7 +211,16 @@ func (s *Server) sync(w http.ResponseWriter, r *http.Request) {
 		fail(w, 422, map[bool]string{true: "sealed", false: "not_sealed"}[st.Sealed])
 		return
 	}
-	out := syncResponse{Epoch: st.Epoch, Now: time.Now().UnixMilli(), Records: []wireRecord{}}
+	// A device that has shown a key may still have an older one in another tab, or in a sync that was under way when the key
+	// was replaced. What that sends could never be read again.
+	proven := false
+	if in.Sealed && in.Proof != "" && r.PathValue("journal") == "" {
+		if proven = s.Accounts.IsKey(account(r).ID, in.Proof); !proven {
+			fail(w, 422, "sealed")
+			return
+		}
+	}
+	out := syncResponse{Epoch: st.Epoch, Now: time.Now().UnixMilli(), Proven: proven, Records: []wireRecord{}}
 	if (in.Epoch != "" && in.Epoch != st.Epoch) || in.Cursor > st.Cursor {
 		out.Reset = true // a restored or replaced database: the device starts again and sends everything
 		reply(w, 200, out)

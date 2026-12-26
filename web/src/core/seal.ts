@@ -11,6 +11,8 @@ export interface Keys {
 
 /** What came from the server can't be decrypted: it was changed, or it is from a newer app or another key. */
 export class Unreadable extends Refused {}
+/** Nothing in a record can be decrypted, as with one from another key. */
+class OtherKey extends Unreadable {}
 
 export type Bytes = Uint8Array<ArrayBuffer>
 const FORMAT = '1'
@@ -78,7 +80,7 @@ export async function open(keys: Keys, v: Value, record: string, field: string, 
     const [id, type, name, value] = JSON.parse(words.decode(plain))
     return { id, type, field: name, v: value }
   } catch {
-    throw new Unreadable(`${record} can't be decrypted`)
+    throw new OtherKey(`${record} can't be decrypted`)
   }
 }
 
@@ -113,11 +115,17 @@ export async function openRecord(keys: Keys, r: Rec): Promise<Rec> {
   if (r.type !== 'x') throw new Unreadable(`${r.id} is not encrypted`)
   const f: Fields = {}
   let whose: Sealed | undefined
+  let failed: unknown
   for (const [field, [v, ts]] of Object.entries(r.f)) {
-    const o = await open(keys, v, r.id, field, ts)
+    const o = await open(keys, v, r.id, field, ts).catch((e) => {
+      if (!(e instanceof OtherKey)) throw e
+      failed = e
+    })
+    if (!o) continue
     whose ??= o
     f[o.field] = [o.v, ts]
   }
+  if (failed) throw whose ? new Unreadable(`a part of ${r.id} can't be decrypted`) : failed
   if (!whose) throw new Unreadable(`${r.id} is empty`)
   return { id: whose.id, type: whose.type, f }
 }
@@ -144,12 +152,22 @@ async function openConflict(keys: Keys, r: Rec): Promise<Rec> {
 export class SealedLink implements Link {
   constructor(
     private link: Link,
-    private keys: Keys,
+    private keys: Keys & { proof: string },
   ) {}
   async sync(body: Parameters<Link['sync']>[0], signal: AbortSignal): Promise<SyncReply> {
     const changes = await Promise.all(body.changes.map((p) => sealChange(this.keys, p)))
-    const reply = await this.link.sync({ ...body, changes, sealed: true }, signal)
-    return { ...reply, records: await Promise.all(reply.records.map((r) => openRecord(this.keys, r))) }
+    const reply = await this.link.sync({ ...body, changes, sealed: true, proof: this.keys.proof }, signal)
+    const records = await Promise.all(
+      reply.records.map((r) =>
+        openRecord(this.keys, r).catch((e) => {
+          // This is the right key, so that is something older apps could leave behind with the key from before. Whoever wrote
+          // it has sent it again with this one.
+          if (!reply.proven || !(e instanceof OtherKey)) throw e
+          console.warn(`${e.message}, so it was left out`)
+        }),
+      ),
+    )
+    return { ...reply, records: records.filter((r) => !!r) }
   }
   wait(meta: Meta, signal: AbortSignal) {
     return this.link.wait(meta, signal)
