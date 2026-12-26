@@ -10,20 +10,37 @@ import (
 	"testing/fstest"
 	"time"
 
+	"dotbook/accounts"
 	"dotbook/store"
 )
 
 const pass = "correct horse battery"
 
 func start(t *testing.T) *httptest.Server {
-	st, err := store.Open(t.TempDir())
+	srv, _ := startWith(t)
+	return srv
+}
+
+func startWith(t *testing.T) (*httptest.Server, *accounts.Accounts) {
+	t.Helper()
+	dir := t.TempDir()
+	acc, err := accounts.Open(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
+	journals := accounts.NewJournals(dir)
+	first, done, err := journals.Use(accounts.FirstJournal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := acc.Begin(first); err != nil {
+		t.Fatal(err)
+	}
+	done()
 	web := fstest.MapFS{"index.html": {Data: []byte("<app>")}, "assets/a.js": {Data: []byte("1")}}
-	srv := httptest.NewServer(New(st, pass, "test", web, func() {}))
-	t.Cleanup(func() { srv.Close(); st.Close() })
-	return srv
+	srv := httptest.NewServer(New(Config{Accounts: acc, Journals: journals, Password: pass, Version: "test", Web: web, Changed: func(string) {}}))
+	t.Cleanup(func() { srv.Close(); journals.Close(); acc.Close() })
+	return srv, acc
 }
 
 func call(t *testing.T, method, url, token string, body any) (int, map[string]any, *http.Response) {

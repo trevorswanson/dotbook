@@ -3,10 +3,7 @@ package api
 
 import (
 	"context"
-	"crypto/pbkdf2"
 	"crypto/rand"
-	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"dotbook/accounts"
 	"dotbook/store"
 )
 
@@ -28,32 +26,47 @@ const (
 	waitLimit = 25 * time.Second
 )
 
+// Config is what the server is made of.
+type Config struct {
+	Accounts *accounts.Accounts
+	Journals *accounts.Journals
+	Password string // proves who may claim the first account. Empty once that is done
+	Version  string
+	Web      fs.FS
+	Changed  func(journal string)
+}
+
 type Server struct {
-	store    *store.Store
+	Config
 	salt     []byte
 	password []byte // hashed, and only kept in memory
-	version  string
-	changed  func()
 	mux      *http.ServeMux
 	limit    limiter
 }
 
-func New(st *store.Store, password, version string, web fs.FS, changed func()) *Server {
-	s := &Server{store: st, salt: make([]byte, 16), version: version, changed: changed, mux: http.NewServeMux(),
-		limit: limiter{from: map[string]*tries{}}}
+func New(c Config) *Server {
+	s := &Server{Config: c, salt: make([]byte, 16), mux: http.NewServeMux(), limit: newLimiter()}
 	rand.Read(s.salt)
-	s.password = s.hash(password)
+	if c.Password != "" {
+		s.password = s.hash(c.Password)
+	}
 	s.mux.HandleFunc("GET /healthz", s.health)
+	s.mux.HandleFunc("GET /api/server", s.about)
+	s.mux.HandleFunc("POST /api/kdf", s.kdf)
 	s.mux.HandleFunc("POST /api/login", s.login)
+	s.mux.HandleFunc("POST /api/claim", s.claim)
+	s.mux.HandleFunc("POST /api/reset/check", s.resetCheck)
+	s.mux.HandleFunc("POST /api/reset", s.reset)
+	s.mux.HandleFunc("POST /api/password", s.auth(s.changePassword))
 	s.mux.HandleFunc("POST /api/logout", s.auth(s.logout))
 	s.mux.HandleFunc("GET /api/me", s.auth(s.me))
-	s.mux.HandleFunc("POST /api/sync", s.auth(s.sync))
-	s.mux.HandleFunc("GET /api/wait", s.auth(s.wait))
+	s.mux.HandleFunc("POST /api/sync", s.journal(s.sync))
+	s.mux.HandleFunc("GET /api/wait", s.journal(s.wait))
 	s.mux.HandleFunc("GET /api/devices", s.auth(s.devices))
 	s.mux.HandleFunc("DELETE /api/devices/{id}", s.auth(s.removeDevice))
-	s.mux.HandleFunc("GET /api/export", s.auth(s.export))
+	s.mux.HandleFunc("GET /api/export", s.journal(s.export))
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, 404, "not_found") })
-	s.mux.Handle("/", static(web))
+	s.mux.Handle("/", static(c.Web))
 	return s
 }
 
@@ -77,125 +90,11 @@ func fail(w http.ResponseWriter, code int, reason string) {
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	if _, _, _, err := s.store.Since(s.store.State().Cursor); err != nil {
+	if err := s.Accounts.Ping(); err != nil {
 		fail(w, 503, "database")
 		return
 	}
-	reply(w, 200, map[string]any{"ok": true, "version": s.version, "protocol": Protocol})
-}
-
-// ---- sign-in ----
-
-// hash is slow on purpose. It takes a few hundredths of a second.
-func (s *Server) hash(password string) []byte {
-	key, err := pbkdf2.Key(sha256.New, password, s.salt, 200_000, 32)
-	if err != nil {
-		panic(err) // only for a key length that can't be made
-	}
-	return key
-}
-
-func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Password string `json:"password"`
-		Device   string `json:"device"`
-		Cookie   bool   `json:"cookie"`
-	}
-	// JSON only: a form on another site can't send it without a preflight request.
-	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-		fail(w, 415, "json_only")
-		return
-	}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) != nil {
-		fail(w, 400, "bad_request")
-		return
-	}
-	from := client(r)
-	ok, wait := s.limit.try(from, time.Now(), func() bool {
-		return subtle.ConstantTimeCompare(s.hash(in.Password), s.password) == 1
-	})
-	if wait > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-		fail(w, 429, "too_many_tries")
-		return
-	}
-	if !ok {
-		slog.Warn("sign-in failed", "from", from)
-		fail(w, 401, "wrong_password")
-		return
-	}
-	d, token, err := s.store.AddDevice(in.Device)
-	if err != nil {
-		s.oops(w, err)
-		return
-	}
-	out := map[string]any{"device": d, "now": time.Now().UnixMilli()}
-	if in.Cookie {
-		setCookie(w, r, token, 400*24*3600)
-	} else {
-		out["token"] = token
-	}
-	reply(w, 200, out)
-}
-
-func setCookie(w http.ResponseWriter, r *http.Request, token string, maxAge int) {
-	http.SetCookie(w, &http.Cookie{Name: cookie, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode,
-		Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", MaxAge: maxAge})
-}
-
-type deviceKey struct{}
-
-func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		token, bearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !bearer {
-			c, err := r.Cookie(cookie)
-			// A page on another site can't add this header, so a stray cookie alone does nothing.
-			if err != nil || r.Header.Get("X-Dotbook") == "" {
-				fail(w, 401, "sign_in")
-				return
-			}
-			token = c.Value
-		}
-		d, ok := s.store.DeviceByToken(token)
-		if !ok {
-			fail(w, 401, "sign_in")
-			return
-		}
-		next(w, r.WithContext(context.WithValue(r.Context(), deviceKey{}, d)))
-	}
-}
-
-func device(r *http.Request) store.Device { return r.Context().Value(deviceKey{}).(store.Device) }
-
-func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
-	if err := s.store.RemoveDevice(device(r).ID); err != nil {
-		s.oops(w, err)
-		return
-	}
-	setCookie(w, r, "", -1)
-	reply(w, 200, map[string]any{"ok": true})
-}
-
-func (s *Server) me(w http.ResponseWriter, r *http.Request) {
-	reply(w, 200, map[string]any{"device": device(r), "version": s.version, "protocol": Protocol, "now": time.Now().UnixMilli()})
-}
-
-func (s *Server) devices(w http.ResponseWriter, r *http.Request) {
-	list, err := s.store.Devices()
-	if err != nil {
-		s.oops(w, err)
-		return
-	}
-	reply(w, 200, map[string]any{"devices": list, "this": device(r).ID})
-}
-
-func (s *Server) removeDevice(w http.ResponseWriter, r *http.Request) {
-	if err := s.store.RemoveDevice(r.PathValue("id")); err != nil {
-		s.oops(w, err)
-		return
-	}
-	reply(w, 200, map[string]any{"ok": true})
+	reply(w, 200, map[string]any{"ok": true, "version": s.Version, "protocol": Protocol})
 }
 
 // ---- sync ----
@@ -237,14 +136,15 @@ func (s *Server) sync(w http.ResponseWriter, r *http.Request) {
 		fail(w, 413, "too_large")
 		return
 	}
-	st := s.store.State()
+	journal := journalOf(r)
+	st := journal.State()
 	out := syncResponse{Epoch: st.Epoch, Now: time.Now().UnixMilli(), Records: []wireRecord{}}
 	if (in.Epoch != "" && in.Epoch != st.Epoch) || in.Cursor > st.Cursor {
 		out.Reset = true // a restored or replaced database: the device starts again and sends everything
 		reply(w, 200, out)
 		return
 	}
-	if err := s.store.Push(in.Changes); err != nil {
+	if err := journal.Push(in.Changes); err != nil {
 		var bad store.BadChange
 		switch {
 		case errors.Is(err, store.ErrClock):
@@ -257,7 +157,7 @@ func (s *Server) sync(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	recs, next, more, err := s.store.Since(in.Cursor)
+	recs, next, more, err := journal.Since(in.Cursor)
 	if err != nil {
 		s.oops(w, err)
 		return
@@ -271,7 +171,7 @@ func (s *Server) sync(w http.ResponseWriter, r *http.Request) {
 		out.Records = append(out.Records, wireRecord{rec.ID, rec.Type, f})
 	}
 	if len(in.Changes) > 0 {
-		s.changed()
+		s.Changed(account(r).Journal)
 	}
 	reply(w, 200, out)
 }
@@ -284,11 +184,11 @@ func (s *Server) wait(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), waitLimit)
 	defer cancel()
-	reply(w, 200, map[string]any{"cursor": s.store.Wait(ctx, cursor)})
+	reply(w, 200, map[string]any{"cursor": journalOf(r).Wait(ctx, cursor)})
 }
 
 func (s *Server) export(w http.ResponseWriter, r *http.Request) {
-	recs, err := s.store.All()
+	recs, err := journalOf(r).All()
 	if err != nil {
 		s.oops(w, err)
 		return

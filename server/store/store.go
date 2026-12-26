@@ -4,22 +4,15 @@ package store
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"log/slog"
-	"os"
-	"path/filepath"
 	"regexp"
-	"slices"
-	"strings"
 	"sync"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"dotbook/db"
 )
 
 // Each entry runs once, in order, in its own transaction. Never edit one that has shipped: add another.
@@ -29,13 +22,14 @@ var migrations = []string{
 	 CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 	 CREATE TABLE devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, token TEXT NOT NULL UNIQUE,
 	   created INTEGER NOT NULL, seen INTEGER NOT NULL);`,
+	// Sign-ins moved to the accounts package. Their old list waits here until the server has copied it.
+	`ALTER TABLE devices RENAME TO old_devices;`,
 }
 
 const (
-	maxAhead  = 5 * time.Minute
-	pageSize  = 1000
-	MaxPush   = 1000
-	keepDaily = 14
+	maxAhead = 5 * time.Minute
+	pageSize = 1000
+	MaxPush  = 1000
 )
 
 var (
@@ -49,8 +43,7 @@ type BadChange struct{ Reason string }
 func (e BadChange) Error() string { return e.Reason }
 
 type Store struct {
-	db     *sql.DB
-	dir    string
+	db     *db.DB
 	clock  clock
 	now    func() time.Time
 	mu     sync.Mutex
@@ -60,70 +53,41 @@ type Store struct {
 }
 
 func Open(dir string) (*Store, error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
-	path := filepath.Join(dir, "dotbook.db")
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_pragma=busy_timeout(5000)&_txlock=immediate")
+	conn, err := db.Open(db.File{Dir: dir, Name: "dotbook.db", Backups: "backups", Migrations: migrations, Clean: newEpoch}, time.Now())
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
-	s := &Store{db: db, dir: dir, now: time.Now, change: make(chan struct{})}
-	if err := s.migrate(); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if err := db.QueryRow(`SELECT v FROM meta WHERE k='epoch'`).Scan(&s.epoch); errors.Is(err, sql.ErrNoRows) {
-		s.epoch = randomID(12)
-		_, err = db.Exec(`INSERT INTO meta VALUES('epoch',?)`, s.epoch)
-		if err != nil {
-			return nil, err
-		}
-	} else if err != nil {
-		return nil, err
-	}
-	if err := db.QueryRow(`SELECT COALESCE(MAX(seq),0) FROM records`).Scan(&s.seq); err != nil {
+	s := &Store{db: conn, now: time.Now, change: make(chan struct{})}
+	if err := s.load(); err != nil {
+		conn.Close()
 		return nil, err
 	}
 	return s, nil
 }
 
-func (s *Store) Close() error { return s.db.Close() }
+// A copy gets an epoch of its own, which makes devices send everything again if it is ever restored.
+func newEpoch(c *sql.DB) error {
+	_, err := c.Exec(`UPDATE meta SET v=? WHERE k='epoch'`, randomID(12))
+	return err
+}
 
-func (s *Store) migrate() error {
-	var have int
-	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&have); err != nil {
-		return fmt.Errorf("open database: %w", err)
-	}
-	if have > len(migrations) {
-		return fmt.Errorf("the database is version %d and this server only knows version %d: run a newer server", have, len(migrations))
-	}
-	if have > 0 && have < len(migrations) {
-		name := fmt.Sprintf("before-v%d-%s.db", len(migrations), s.now().UTC().Format("20060102-150405"))
-		if err := s.backupTo(name); err != nil {
-			return fmt.Errorf("backup before upgrade: %w", err)
-		}
-		slog.Info("saved a copy before upgrading the database", "file", name)
-	}
-	for v := have; v < len(migrations); v++ {
-		tx, err := s.db.Begin()
+func (s *Store) load() error {
+	if err := s.db.QueryRow(`SELECT v FROM meta WHERE k='epoch'`).Scan(&s.epoch); errors.Is(err, sql.ErrNoRows) {
+		s.epoch = randomID(12)
+		_, err = s.db.Exec(`INSERT INTO meta VALUES('epoch',?)`, s.epoch)
 		if err != nil {
 			return err
 		}
-		if _, err = tx.Exec(migrations[v]); err == nil {
-			_, err = tx.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, v+1))
-		}
-		if err != nil {
-			tx.Rollback()
-			return fmt.Errorf("upgrade to version %d: %w", v+1, err)
-		}
-		if err = tx.Commit(); err != nil {
-			return err
-		}
+	} else if err != nil {
+		return err
+	}
+	if err := s.db.QueryRow(`SELECT COALESCE(MAX(seq),0) FROM records`).Scan(&s.seq); err != nil {
+		return err
 	}
 	return nil
 }
+
+func (s *Store) Close() error { return s.db.Close() }
 
 func randomID(n int) string {
 	b := make([]byte, n)
@@ -302,57 +266,24 @@ func (s *Store) All() ([]Record, error) {
 	}
 }
 
-// ---- devices ----
+// Backup writes today's copy, once a day, and keeps the last two weeks.
+func (s *Store) Backup() (string, error) { return s.db.Backup(s.now()) }
 
-type Device struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Created int64  `json:"created"`
-	Seen    int64  `json:"seen"`
+// OldDevice is a sign-in from before there were accounts.
+type OldDevice struct {
+	ID, Name, Token string
+	Created, Seen   int64
 }
 
-func hashToken(t string) string {
-	h := sha256.Sum256([]byte(t))
-	return hex.EncodeToString(h[:])
-}
-
-func (s *Store) AddDevice(name string) (Device, string, error) {
-	name = strings.TrimSpace(name)
-	if r := []rune(name); len(r) > 60 {
-		name = string(r[:60])
-	}
-	if name == "" {
-		name = "Unnamed device"
-	}
-	now := s.now().UnixMilli()
-	d, token := Device{randomID(4), name, now, now}, randomID(32)
-	_, err := s.db.Exec(`INSERT INTO devices VALUES(?,?,?,?,?)`, d.ID, d.Name, hashToken(token), now, now)
-	return d, token, err
-}
-
-func (s *Store) DeviceByToken(token string) (Device, bool) {
-	var d Device
-	err := s.db.QueryRow(`SELECT id,name,created,seen FROM devices WHERE token=?`, hashToken(token)).Scan(&d.ID, &d.Name, &d.Created, &d.Seen)
-	if err != nil {
-		return d, false
-	}
-	// Once an hour is enough for "last seen", and saves a disk write on every request.
-	if now := s.now().UnixMilli(); now-d.Seen > time.Hour.Milliseconds() {
-		s.db.Exec(`UPDATE devices SET seen=? WHERE id=?`, now, d.ID)
-	}
-	return d, true
-}
-
-func (s *Store) Devices() ([]Device, error) {
-	rows, err := s.db.Query(`SELECT id,name,created,seen FROM devices ORDER BY seen DESC`)
+func (s *Store) OldDevices() (list []OldDevice, err error) {
+	rows, err := s.db.Query(`SELECT id,name,token,created,seen FROM old_devices`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	list := []Device{}
 	for rows.Next() {
-		var d Device
-		if err := rows.Scan(&d.ID, &d.Name, &d.Created, &d.Seen); err != nil {
+		var d OldDevice
+		if err := rows.Scan(&d.ID, &d.Name, &d.Token, &d.Created, &d.Seen); err != nil {
 			return nil, err
 		}
 		list = append(list, d)
@@ -360,57 +291,8 @@ func (s *Store) Devices() ([]Device, error) {
 	return list, rows.Err()
 }
 
-func (s *Store) RemoveDevice(id string) error {
-	_, err := s.db.Exec(`DELETE FROM devices WHERE id=?`, id)
+// ForgetOldDevices empties the old list, so that it can't bring back a device that is signed out later.
+func (s *Store) ForgetOldDevices() error {
+	_, err := s.db.Exec(`DELETE FROM old_devices`)
 	return err
-}
-
-// ---- backups ----
-
-func (s *Store) backupTo(name string) error {
-	dir := filepath.Join(s.dir, "backups")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	path := filepath.Join(dir, name)
-	tmp := path + ".tmp"
-	os.Remove(tmp)
-	if _, err := s.db.Exec(`VACUUM INTO ?`, tmp); err != nil {
-		return err
-	}
-	// A new epoch in the copy makes devices send everything again if it is ever restored.
-	c, err := sql.Open("sqlite", "file:"+tmp)
-	if err != nil {
-		return err
-	}
-	_, err = c.Exec(`UPDATE meta SET v=? WHERE k='epoch'`, randomID(12))
-	if cerr := c.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
-}
-
-// Backup writes today's copy, once a day, and keeps the last two weeks.
-func (s *Store) Backup() (string, error) {
-	name := "daily-" + s.now().UTC().Format("2006-01-02") + ".db"
-	dir := filepath.Join(s.dir, "backups")
-	if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
-		return "", nil
-	}
-	if err := s.backupTo(name); err != nil {
-		return "", err
-	}
-	old, err := filepath.Glob(filepath.Join(dir, "daily-*.db"))
-	if err != nil {
-		return name, err
-	}
-	slices.Sort(old)
-	for len(old) > keepDaily {
-		os.Remove(old[0])
-		old = old[1:]
-	}
-	return name, nil
 }

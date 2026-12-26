@@ -225,14 +225,14 @@ describe('when things go wrong', () => {
     const before = phone.log('Before the backup')
     await phone.sync()
     await s.stop()
-    for (const f of readdirSync(join(s.dir, 'backups'))) rmSync(join(s.dir, 'backups', f))
+    rmSync(join(s.dir, 'backups'), { recursive: true })
     await s.start() // writes today's backup at start
     await new Promise((r) => setTimeout(r, 300))
     const after = phone.log('After the backup')
     phone.journal.setDone(before, true)
     await phone.sync()
     await s.stop()
-    const [copy] = readdirSync(join(s.dir, 'backups'))
+    const copy = readdirSync(join(s.dir, 'backups')).find((f) => f.startsWith('daily-'))!
     for (const f of readdirSync(s.dir)) if (f.startsWith('dotbook.db')) rmSync(join(s.dir, f))
     cpSync(join(s.dir, 'backups', copy), join(s.dir, 'dotbook.db'))
     await s.start()

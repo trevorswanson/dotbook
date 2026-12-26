@@ -8,35 +8,38 @@ import (
 )
 
 func TestOneGuesserDoesNotLockOutTheOwner(t *testing.T) {
-	l := limiter{from: map[string]*tries{}}
+	l := newLimiter()
 	now := time.Now()
 	wrong, right := func() bool { return false }, func() bool { return true }
 	for range 300 { // a guess every second for five minutes
 		now = now.Add(time.Second)
-		l.try("guesser", now, wrong)
+		l.try("guesser", "trevor", now, wrong)
 	}
-	if ok, wait := l.try("guesser", now, right); ok || wait == 0 {
+	if ok, wait := l.try("guesser", "trevor", now, right); ok || wait == 0 {
 		t.Error("the guesser isn't slowed down")
 	}
-	if ok, _ := l.try("owner", now, right); !ok {
+	if ok, _ := l.try("owner", "trevor", now, right); !ok {
 		t.Error("the owner can't sign in")
 	}
 }
 
 func TestGuessingFromEverywhereIsSlowedDownToo(t *testing.T) {
-	l := limiter{from: map[string]*tries{}}
+	l := newLimiter()
 	now := time.Now()
 	checked := 0
 	for n := range 1000 {
-		l.try(fmt.Sprint(n), now, func() bool { checked++; return false })
+		l.try(fmt.Sprint(n), "trevor", now, func() bool { checked++; return false })
 	}
-	if checked != allTries {
+	if checked != accountTries {
 		t.Error("checked", checked)
 	}
-	if ok, _ := l.try("owner", now.Add(time.Minute), func() bool { return true }); !ok {
+	if ok, _ := l.try("neighbor", "someone else", now, func() bool { return true }); !ok {
+		t.Error("guessing at one account keeps others out")
+	}
+	if ok, _ := l.try("owner", "trevor", now.Add(time.Minute), func() bool { return true }); !ok {
 		t.Error("still closed a minute later")
 	}
-	l.try("x", now.Add(2*forgetAfter), func() bool { return false })
+	l.try("x", "trevor", now.Add(2*forgetAfter), func() bool { return false })
 	if len(l.from) != 1 {
 		t.Error("remembers", len(l.from))
 	}
