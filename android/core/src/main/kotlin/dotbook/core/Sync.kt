@@ -62,7 +62,8 @@ fun exchange(store: Store, link: Link, wall: () -> Long = System::currentTimeMil
 
 /**
  * Whose journal a device has. The username is empty until the first account has been set up. An account that was made
- * at the sign-in provider has no [password]. The journal is encrypted when it is [sealed].
+ * at the sign-in provider has no [password]. The journal is encrypted when it is [sealed]. [shelved] says when an
+ * encrypted journal that nobody could open is deleted, or is 0.
  */
 data class Account(
     val id: String,
@@ -70,6 +71,7 @@ data class Account(
     val admin: Boolean,
     val password: Boolean = true,
     val sealed: Boolean = false,
+    val shelved: Long = 0,
 ) {
     /**
      * Whether a device that has the journal of [had] may sign in to this account. If not, that journal would be sent
@@ -296,7 +298,7 @@ class Http(address: String, private val token: String = "") : Link {
     fun kdfOf(username: String) =
         kdfFrom(call("POST", "/api/kdf", buildJsonObject { put("username", username) })["kdf"]!!.jsonObject)
 
-    private fun secretFor(username: String, password: String) = signInSecret(password, kdfOf(username))
+    fun secretFor(username: String, password: String) = signInSecret(password, kdfOf(username))
 
     private fun JsonObjectBuilder.putLogin(password: String) {
         val kdf = newKdf()
@@ -329,6 +331,7 @@ class Http(address: String, private val token: String = "") : Link {
                 it["admin"]!!.jsonPrimitive.boolean,
                 it["password"]?.jsonPrimitive?.boolean != false,
                 it["sealed"]?.jsonPrimitive?.boolean == true,
+                it["shelved"]?.jsonPrimitive?.long ?: 0,
             )
         }
 

@@ -42,6 +42,7 @@ private val REFUSED =
         "provider_no_account" to
             "Nobody here is linked to that sign-in. If you have an account, sign in with your password, and link it in the browser under Settings. If not, ask whoever runs this server.",
         "behind" to "The journal kept changing meanwhile. Try again in a moment.",
+        "shelved" to "You did this less than 30 days ago. Only one old journal can be kept.",
         "moved" to "Another device did the same at this moment. Try again.",
         "claimed" to "This server already has its first account. Go back to the address to sign in.",
         "bad_login" to

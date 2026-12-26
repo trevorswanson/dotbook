@@ -109,7 +109,10 @@ Without this, whoever runs the server can read every journal on it. Turn it on u
 or the app. Your devices then encrypt everything before they send it. Each account chooses for itself.
 
 - **Nobody can get it back for you.** You write down a recovery code, which opens the journal if you forget your password.
-  If you lose the password, the code and every device that is unlocked, the journal is gone for good.
+  If you lose the password, the code and every device that is unlocked, the journal is gone for good. You can then start an
+  empty one. The old one is kept for 30 days, in case the code turns up.
+- **If you lose a device,** sign it out, and then choose Replace key under Settings, Encryption, on another one. The lost
+  device keeps what it has, but can't read anything new.
 - Your password needs at least 14 characters, because someone with a copy of the server's files can guess for as long as
   they like. If you only use single sign-on, you choose a password for the journal alone.
 - Update the app on all your devices first. Each asks for the password once, and then stays unlocked.
@@ -117,7 +120,8 @@ or the app. Your devices then encrypt everything before they send it. Each accou
 - The server deletes its readable copies, including its own backups. It can't delete copies that you made elsewhere, such
   as a backup of the data folder. The Markdown files for Obsidian are removed and not written any more.
 - After a password reset, the journal still opens only with the password from before or the recovery code. Dotbook then
-  asks for it, and moves the journal to the new password.
+  asks for it, and moves the journal to the new password. If you have neither, choose Replace key on a device where the
+  journal is still open.
 - The server still sees how much you write, when, and from which device. In the browser it also delivers the app itself, so
   a server that was taken over could send one that gives your password away. The Android app doesn't have that weakness.
 

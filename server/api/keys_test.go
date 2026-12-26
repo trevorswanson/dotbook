@@ -188,3 +188,93 @@ func TestRecoveringAnAccount(t *testing.T) {
 	in.ok("/api/key/proof", obj{"proof": one("d")})
 	in.ok("/api/sync", obj{"sealed": true})
 }
+
+func TestReplacingTheKey(t *testing.T) {
+	srv, acc := startWith(t)
+	robin := owner{t, srv, claimed(t, srv)}
+	robin.encrypt()
+	thief := owner{t, srv, robin.ok("/api/login", with("1", obj{"username": "robin"}))["token"].(string)}
+	thief.ok("/api/key/proof", obj{"proof": one("d")})
+	replace := func(o owner, current, login string) (int, obj) {
+		was := o.ok("/api/sync", obj{"sealed": true})
+		id := o.ok("/api/move", obj{})["journal"].(string)
+		o.ok("/api/move/"+id+"/sync", obj{"sealed": true, "changes": []any{sealedItem}})
+		keys := keysWith(login)
+		keys["proof"] = one("e")
+		return o.post("/api/move/"+id+"/finish", obj{"epoch": was["epoch"], "cursor": was["cursor"], "current": one(current), "keys": keys})
+	}
+	if code, out := replace(thief, "9", "9"); code != 401 {
+		t.Fatal("a device can replace the key without a password:", code, out)
+	}
+	if code, out := replace(robin, "1", "1"); code != 200 {
+		t.Fatal(code, out)
+	}
+	thief.refused("/api/sync", obj{"sealed": true}, 422, "sealed")
+	thief.refused("/api/key/proof", obj{"proof": one("d")}, 401, "wrong_password")
+	robin.ok("/api/sync", obj{"sealed": true})
+
+	// The password was reset, and nobody knows the one from before. A device that has the journal open is enough.
+	code, err := acc.ResetCode("robin", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	robin.token = robin.ok("/api/reset", with("2", obj{"code": code}))["token"].(string)
+	robin.refused("/api/move", obj{}, 422, "sealed")
+	robin.ok("/api/key/proof", obj{"proof": one("e")})
+	if code, out := replace(robin, "2", "2"); code != 200 {
+		t.Fatal(code, out)
+	}
+	if _, out, _ := call(t, "GET", srv.URL+"/api/key", robin.token, nil); out["own"] != false {
+		t.Fatal(out)
+	}
+}
+
+func TestGoingOnWithoutTheJournal(t *testing.T) {
+	srv, _ := startWith(t)
+	robin := owner{t, srv, claimed(t, srv)}
+	robin.refused("/api/shelf", obj{"current": one("1")}, 401, "wrong_code")
+	robin.encrypt()
+	me := func() obj {
+		_, out, _ := call(t, "GET", srv.URL+"/api/me", robin.token, nil)
+		return out["account"].(obj)
+	}
+	robin.refused("/api/shelf", obj{"current": one("9")}, 401, "wrong_password")
+	robin.ok("/api/shelf", obj{"current": one("1")})
+	if a := me(); a["sealed"] != false || a["shelved"].(float64) < float64(time.Now().Add(29*24*time.Hour).UnixMilli()) {
+		t.Fatal(a)
+	}
+	was := robin.ok("/api/sync", obj{"changes": []any{plainItem}})
+	if n := len(was["records"].([]any)); n != 1 {
+		t.Fatal("the new journal isn't empty:", was)
+	}
+
+	// The code turns up.
+	robin.refused("/api/shelf/key", obj{"recovery": one("9")}, 401, "wrong_password")
+	if out := robin.ok("/api/shelf/key", obj{"recovery": one("c")}); out["lock"] != lockOf("r") {
+		t.Fatal(out)
+	}
+	back := func(recovery, login, proof string, cursor any) obj {
+		return obj{"epoch": was["epoch"], "cursor": cursor, "recovery": one(recovery), "proof": one(proof), "new": with(login, obj{"lock": lockOf("n")})}
+	}
+	path := "/api/shelf/restore"
+	robin.refused(path, back("9", "1", "d", was["cursor"]), 401, "wrong_password")
+	robin.refused(path, back("c", "9", "d", was["cursor"]), 401, "wrong_password")
+	robin.refused(path, back("c", "1", "9", was["cursor"]), 400, "bad_login")
+	robin.refused(path, back("c", "1", "d", 0), 409, "behind")
+	robin.ok(path, back("c", "1", "d", was["cursor"]))
+	if out := robin.ok("/api/sync", obj{"sealed": true}); len(out["records"].([]any)) != 1 || out["epoch"] == was["epoch"] {
+		t.Fatal(out)
+	}
+	if out := robin.ok("/api/key", obj{"secret": one("1")}); out["lock"] != lockOf("n") {
+		t.Fatal(out)
+	}
+	if a := me(); a["sealed"] != true || a["shelved"] != nil {
+		t.Fatal(a)
+	}
+
+	// Whoever is in the account can't push the journal off the shelf with another one.
+	robin.ok("/api/shelf", obj{"current": one("1")})
+	robin.encrypt()
+	robin.refused("/api/shelf", obj{"current": one("1")}, 409, "shelved")
+	robin.ok("/api/sync", obj{"sealed": true})
+}

@@ -228,3 +228,44 @@ fun Http.move(store: Store, link: Link, current: String, to: NewKey?) {
 }
 
 fun NewKey.secret() = keys.text("secret")
+
+// ---- when nothing opens the journal any more ----
+
+/** Goes on with an empty journal. The server keeps the encrypted one for a month. [current] is from the password. */
+fun Http.shelve(current: String) {
+    call("POST", "/api/shelf", buildJsonObject { put("current", current) })
+}
+
+/** The key of the journal that was set aside. */
+fun Http.shelvedKey(code: String): Got {
+    val s = fromCode(code)
+    val lock = call("POST", "/api/shelf/key", buildJsonObject { put("recovery", s.secret) }).text("lock")
+    return Got(openLock(s.unlock, By.recovery, lock), s.secret)
+}
+
+/**
+ * Goes back to that journal. The device then adds what it has from the one in between, so it gets all of that first.
+ */
+fun Http.unshelve(store: Store, link: Link, got: Got, password: String, kdf: Kdf) {
+    val new = newLock(password, got.key, kdf)
+    var tries = 0
+    while (true) {
+        exchange(store, link)
+        try {
+            call(
+                "POST",
+                "/api/shelf/restore",
+                buildJsonObject {
+                    put("epoch", store.meta.epoch)
+                    put("cursor", store.meta.cursor)
+                    put("recovery", got.secret)
+                    put("proof", proofOf(got.key))
+                    put("new", new)
+                },
+            )
+            return
+        } catch (e: Refused) {
+            if (e.reason != "behind" || tries++ > 4) throw e
+        }
+    }
+}
