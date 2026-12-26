@@ -1,7 +1,7 @@
 // Where entries show: the shared cases, then thousands of random edits that must never break the rules.
 import { describe, expect, it } from 'vitest'
 import { Clock } from '../src/core/clock'
-import { addDays, monthOf, type Day } from '../src/core/dates'
+import { addDays, monthOf, monthWeeks, weekRange, type Day } from '../src/core/dates'
 import { MemoryDisk } from '../src/core/disk'
 import { Journal, type Item, type Line, type Undo, type When } from '../src/core/journal'
 import type { Kind } from '../src/core/capture'
@@ -72,6 +72,36 @@ describe('where entries show', () => {
         expect(got, what).toMatchObject(w)
       } else expect(got, what).toEqual(want)
     }
+  })
+})
+
+describe('looking back', () => {
+  const at = (first = 1) => {
+    const j = new Book().journal
+    j.setFirstWeekday(first)
+    return j
+  }
+  it('starts at the first page and offers no week to come', () => {
+    const j = at()
+    expect(j.reviewMonths('2026-12-25')).toEqual([{ month: '2026-12', weeks: ['2026-12-07', '2026-12-14', '2026-12-21'] }])
+    j.add(j.read('Older', '2026-11-20'), 'note', 'd/2026-11-20', '2026-11-20')
+    expect(j.reviewMonths('2026-12-25').map((m) => m.month)).toEqual(['2026-12', '2026-11'])
+  })
+  it('has the week that began last month, on the first days of a month', () => {
+    expect(at().reviewMonths('2027-01-02')).toEqual([{ month: '2027-01', weeks: [] }, { month: '2026-12', weeks: ['2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28'] }])
+  })
+  it('keeps reviews from when weeks began on another day, and tells begun from done', () => {
+    const j = at(0)
+    j.finishReview('w:2026-12-07')
+    j.answer('w:2026-12-13', 0, 'Well')
+    j.answer('w:2026-12-14', 0, '')
+    expect(j.reviewMonths('2026-12-25')[0].weeks).toEqual(['2026-12-06', '2026-12-07', '2026-12-13', '2026-12-20'])
+    expect(['w:2026-12-07', 'w:2026-12-13', 'w:2026-12-14'].map((id) => j.reviewState(id))).toEqual(['done', 'begun', null])
+  })
+  it('lays a month out in weeks', () => {
+    expect(monthWeeks('2027-02', 1)).toHaveLength(4)
+    expect(monthWeeks('2027-03', 0)[0]).toEqual([null, '2027-03-01', '2027-03-02', '2027-03-03', '2027-03-04', '2027-03-05', '2027-03-06'])
+    expect(weekRange('2026-12-28')).toBe('28–3')
   })
 })
 

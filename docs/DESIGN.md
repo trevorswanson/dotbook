@@ -80,6 +80,15 @@ The place is shown before saving, and one tap keeps a dated line on the page whe
 device and on two that sync, and check after each that every entry shows once where it belongs and that undo restores
 everything.
 
+### Zooming out
+
+Pressing a day's title, or Calendar under it, shows its month as a grid, and pressing the month shows the year. A day is
+shaded when its page has something on it: written there, dated that day, or a mark for what left. A month is shaded when
+anything is on one of its days, in its list or in its part of the future log.
+
+The Review tab shows a year at a time, one row for each month with the weeks that start in it, back to the first page.
+Reviews are kept by the first day of their week, so those from before a change of "Week starts on" stay in their row.
+
 ## Sync
 
 **Per-field last write wins, ordered by a hybrid logical clock, through one server.**

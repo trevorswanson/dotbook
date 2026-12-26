@@ -1,7 +1,9 @@
 import { Capture } from './capture'
-import { addDays, addMonths, dayLabel, dayOf, daysIn, isDay, isMonth, longDay, monthName, monthOf, weekStart } from './core/dates'
+import { addDays, addMonths, dayLabel, dayOf, daysIn, isDay, isMonth, longDay, monthName, monthOf, weekRange, weekStart } from './core/dates'
 import { dayOn, type Item } from './core/journal'
 import { plainLine, Row } from './item'
+import { Turn } from './pages'
+import { Step as Turner } from './picker'
 import { Sorter } from './sorter'
 import { go, journal, say, today } from './state'
 import { Glyph, Link } from './ui'
@@ -21,7 +23,6 @@ export function ReviewHome() {
   const now = today.value
   const week = weekStart(now, journal.firstWeekday)
   const offer = [`w:${week}`, `w:${addDays(week, -7)}`, `m:${monthOf(now)}`, `m:${addMonths(monthOf(now), -1)}`]
-  const past = journal.reviews().filter((r) => !offer.includes(r.id))
   const titles = ['This week', 'Last week', 'This month', 'Last month']
   const row = (id: string, title?: string) => {
     const { done } = journal.review(id)
@@ -35,8 +36,34 @@ export function ReviewHome() {
       <div class="list"><Link to="/migrate"><span>{open ? `${open} open ${open === 1 ? 'task' : 'tasks'} from earlier days` : 'Earlier days are settled'}</span></Link></div>
       <h2>Look back and ahead</h2>
       <div class="list">{offer.map((id, i) => row(id, titles[i]))}</div>
-      {past.length > 0 && <><h2>Earlier reviews</h2><div class="list">{past.map((r) => row(r.id))}</div></>}
+      <AllReviews />
     </section>
+  )
+}
+
+/** A year of reviews at a time, newest month first: the month itself, then the weeks that start in it. */
+function AllReviews() {
+  const months = journal.reviewMonths(today.value)
+  const [first, last] = [+months[months.length - 1].month.slice(0, 4), +months[0].month.slice(0, 4)]
+  const [picked, setYear] = useState(last)
+  const year = Math.min(last, Math.max(first, picked))
+  const cell = (id: string, text: string) => {
+    const state = journal.reviewState(id)
+    return <Link key={id} to={link(id)} class={'cell' + (state === 'done' ? ' filled' : '')} aria-label={`${reviewName(id)}, ${state === 'done' ? 'reviewed' : state ? 'begun' : 'not reviewed'}`}>{text}</Link>
+  }
+  return (
+    <>
+      <div class="picker-head">
+        <h2>All reviews</h2>
+        {first < last && <span class="turn"><Turner label="Previous year" off={year === first} onStep={() => setYear(year - 1)} /><strong aria-live="polite">{year}</strong><Turner label="Next year" off={year === last} onStep={() => setYear(year + 1)} /></span>}
+      </div>
+      <p class="quiet key"><i class="cell filled" />Reviewed<i class="cell" />Not reviewed</p>
+      <ul class="reviews" aria-label={`Reviews of ${year}`}>
+        {months.filter((m) => +m.month.slice(0, 4) === year).map(({ month, weeks }) => (
+          <li key={month}>{cell('m:' + month, monthName(month).slice(0, 3))}<span>{weeks.map((w) => cell('w:' + w, weekRange(w)))}</span></li>
+        ))}
+      </ul>
+    </>
   )
 }
 
@@ -72,11 +99,15 @@ export function ReviewPage({ kind, period }: { kind: 'w' | 'm'; period: string }
     : [...journal.leftOpen(cutoff), ...journal.leftInMonths(target!), ...journal.waitingFor(target!)]
   const ahead = journal.comingUp(next > now ? next : now, nextTo)
   const habits = journal.habits()
+  const shift = (n: number) => `/review/${kind}/${kind === 'w' ? addDays(period, 7 * n) : addMonths(period, n)}`
+  const wrote = done ? PROMPTS[kind].map((q, n) => [q, answers[n].trim()]).filter(([, a]) => a) : []
   let step = 0
   const Step = ({ children }: { children: string }) => <h2 class="step"><span>{++step}</span>{children}</h2>
   return (
     <section class="page">
-      <header><div><h1>{reviewName(id)}</h1><p class="quiet">{done ? `Reviewed ${dayLabel(dayOf(new Date(done)), now)}` : <Link to="/review">All reviews</Link>}</p></div></header>
+      <header><div><h1>{reviewName(id)}</h1><p class="quiet under">{done && <span>Reviewed {dayLabel(dayOf(new Date(done)), now)}</span>}<Link to="/review">All reviews</Link></p></div>
+        <Turn back={shift(-1)} next={to < now ? shift(1) : undefined} label={kind === 'w' ? 'week' : 'month'} /></header>
+      {wrote.length > 0 && <dl class="wrote" aria-label="What you wrote">{wrote.map(([q, a]) => <div key={q}><dt>{q}</dt><dd>{a}</dd></div>)}</dl>}
 
       <Step>Look back</Step>
       {!finished.length && !events.length && !ideas.length && <p class="empty">Nothing was finished or logged in this time.</p>}

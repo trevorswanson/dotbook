@@ -1,7 +1,7 @@
 // What the pages show and what the buttons do, on top of the store.
 import { capture, place, type Captured, type Kind, type Place } from './capture'
 import { randomId } from './clock'
-import { addDays, addMonths, daysIn, monthOf, weekStart, type Day, type Month } from './dates'
+import { addDays, addMonths, daysIn, monthOf, weekday, weekStart, type Day, type Month } from './dates'
 import type { Edit, Rec, Store, Value } from './store'
 
 export interface Item {
@@ -161,6 +161,19 @@ export class Journal {
     for (const list of out.values()) list.sort((a, b) => (a.time ?? '').localeCompare(b.time ?? '') || byOrder(a, b))
     return out
   }
+  /** The days and months that have something on their page, for the pickers. */
+  filled(): { days: Set<Day>; months: Set<Month> } {
+    const [days, months] = [new Set<Day>(), new Set<Month>()]
+    const see = (log: string) => { if (log.startsWith('d/')) days.add(log.slice(2)); else if (log.startsWith('m/')) months.add(log.slice(2)) }
+    for (const i of this.items()) {
+      see(i.log)
+      if (isFuture(i.log) && i.log !== 'f/someday') months.add(i.log.slice(2))
+      if (i.date && !i.dropped) days.add(i.date)
+    }
+    for (const m of this.all('mark')) if (this.item(str(m.f.item?.[0]))) see(str(m.f.log?.[0]))
+    for (const d of days) months.add(monthOf(d))
+    return { days, months }
+  }
   comingUp(from: Day, to: Day): Item[] {
     return this.items().filter((i) => i.date && i.date >= from && i.date <= to && !i.dropped && !i.done)
       .sort((a, b) => (a.date! + (a.time ?? '')).localeCompare(b.date! + (b.time ?? '')))
@@ -214,6 +227,24 @@ export class Journal {
   }
   reviews(): { id: string; done: number | null }[] {
     return [...this.all('review')].map((r) => ({ id: r.id, done: num(r.f.done?.[0]) || null })).sort((a, b) => b.id.slice(2).localeCompare(a.id.slice(2)))
+  }
+  /** How far a review has come: finished, begun or not touched. */
+  reviewState(id: string): 'done' | 'begun' | null {
+    const { answers, done } = this.review(id)
+    return done ? 'done' : answers.some((a) => a.trim()) ? 'begun' : null
+  }
+  /** The months that can be looked back on, newest first, each with the weeks that start in it. It goes back to the first page or review. */
+  reviewMonths(today: Day): { month: Month; weeks: Day[] }[] {
+    const kept = this.reviews().map((r) => r.id).filter((id) => this.reviewState(id))
+    const weeks = kept.filter((id) => id.startsWith('w:')).map((id) => id.slice(2)) // also those from when weeks began on another day
+    const now = weekStart(today, this.firstWeekday)
+    const first = [monthOf(now), ...this.filled().months, ...kept.map((id) => id.slice(2, 9))].sort()[0]
+    const out: { month: Month; weeks: Day[] }[] = []
+    for (let month = monthOf(today); month >= first; month = addMonths(month, -1)) {
+      const own = daysIn(month).filter((d) => weekday(d) === this.firstWeekday && d <= now)
+      out.push({ month, weeks: [...new Set([...own, ...weeks.filter((d) => monthOf(d) === month)])].sort() })
+    }
+    return out
   }
   get firstWeekday() { const v = this.get('settings', 'weekStart'); return typeof v === 'number' ? v : 1 }
 

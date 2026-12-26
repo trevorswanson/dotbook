@@ -230,6 +230,54 @@ class FlowsTest {
         assertEquals("back on today", 1, shown("Wednesday, Mar 10"))
     }
 
+    @Test fun theCalendar() {
+        show(fill = Demo::fill)
+        press("Calendar")
+        rule.onNodeWithContentDescription("Wednesday, March 10, now, open, has entries").assertExists()
+        rule.onNodeWithContentDescription("Sunday, March 7, empty").assertExists()
+        icon("Saturday, March 6, has entries")
+        rule.onNodeWithText("Saturday, Mar 6").assertExists()
+        assertEquals(1, shown("Dinner at Lena and Jo"))
+        press("Saturday, Mar 6") // the title does the same
+        press("March 2027")
+        icon("April 2027, has entries")
+        icon("Thursday, April 22, has entries")
+        assertEquals(1, shown("School concert"))
+        press("Calendar")
+        icon("Later month")
+        press("Go to today")
+        rule.onNodeWithText("Wednesday, Mar 10").assertExists()
+    }
+
+    @Test fun allMonths() {
+        show(Route.Month(null), Demo::fill)
+        press("All months")
+        rule.onNodeWithContentDescription("March 2027, now, open, has entries").assertExists()
+        icon("Later year")
+        rule.onNodeWithText("2028").assertExists()
+        icon("Earlier year")
+        icon("July 2027, has entries")
+        rule.onNodeWithText("July 2027").assertExists()
+        assertEquals(1, shown("Lake trip"))
+        press("Back to this month")
+        rule.onNodeWithText("March 2027").assertExists()
+    }
+
+    @Test fun pastReviews() {
+        show(Route.Reviews, Demo::fill)
+        rule.onNodeWithContentDescription("Week of February 15, not reviewed").assertExists()
+        rule.onNodeWithContentDescription("Week of March 15, not reviewed").assertDoesNotExist()
+        icon("Previous year")
+        icon("December 2026, reviewed")
+        assertEquals("at the top and in its field", 2, shown("Two weeks with everyone in one house"))
+        press("All reviews")
+        icon("Week of February 22, reviewed")
+        icon("Next week")
+        icon("Next week")
+        rule.onNodeWithText("Week of March 8").assertExists()
+        rule.onNodeWithContentDescription("Next week").assertDoesNotExist()
+    }
+
     @Test fun twoVersions() {
         show {
             val id = add(Captured("Call the landlord"), Kind.task, "d/$today", today).id

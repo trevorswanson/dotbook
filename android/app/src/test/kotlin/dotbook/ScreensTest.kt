@@ -45,6 +45,9 @@ class ScreensTest(private val mode: String) {
     @Test fun collection() { show(Route.Topic("kitchen")); shot("collection") }
     @Test fun reviews() { show(Route.Reviews); shot("reviews") }
     @Test fun week() { show(Route.Review("w:2027-03-01")); shot("week") }
+    @Test fun reviewed() { show(Route.Review("w:2027-02-22")); shot("reviewed") }
+    @Test fun calendar() { show(); rule.onNodeWithText("Calendar").performClick(); shot("calendar") }
+    @Test fun months() { show(Route.Month(null)); rule.onNodeWithText("All months").performClick(); shot("months") }
     @Test fun settings() { show(Route.Settings); shot("settings") }
 
     @Test fun bullet() {

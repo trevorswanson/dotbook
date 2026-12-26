@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -36,8 +37,7 @@ fun ReviewHome(session: Session, journal: Journal, nav: Nav) {
         offer.zip(listOf("This week", "Last week", "This month", "Last month")).forEach { (id, title) ->
             ListLink(reviewName(id), journal.review(id).done?.let { "Done " + dayLabel(session.dayOf(it), today) }.orEmpty(), title) { nav.go(Route.Review(id)) }
         }
-        val past = journal.reviews().filter { it.first !in offer }
-        if (past.isNotEmpty()) { Heading("Earlier reviews"); for ((id, _) in past) ListLink(reviewName(id)) { nav.go(Route.Review(id)) } }
+        AllReviews(session, journal, nav)
     }
 }
 
@@ -61,6 +61,16 @@ private fun Group(session: Session, journal: Journal, title: String, items: List
     if (!all && items.size > 8) Btn("Show all ${items.size}") { all = true }
 }
 
+/** What a finished review says, at the top, for whoever comes back to read it. */
+@Composable
+private fun Wrote(answers: List<Pair<String, String>>) {
+    if (answers.isEmpty()) return
+    val shape = RoundedCornerShape(Radius.sheet)
+    Column(Modifier.padding(top = Space.m).fillMaxWidth().background(palette.sheet, shape).border(1.dp, palette.line, shape).padding(Space.l, Space.m), Arrangement.spacedBy(Space.m)) {
+        for ((prompt, answer) in answers) Column { Quiet(prompt); Text(answer, style = Type.body) }
+    }
+}
+
 @Composable
 fun ReviewPage(session: Session, journal: Journal, id: String, nav: Nav) {
     val today = session.today
@@ -72,7 +82,16 @@ fun ReviewPage(session: Session, journal: Journal, id: String, nav: Nav) {
     val cutoff = minOf(next, today)
     val review = journal.review(id)
     PageFrame(session, journal) {
-        Title(reviewName(id), review.done?.let { "Reviewed " + dayLabel(session.dayOf(it), today) } ?: "All reviews", if (review.done == null) ({ nav.go(Route.Reviews) }) else null)
+        Title(reviewName(id), "All reviews", { nav.go(Route.Reviews) }) {
+            fun shift(n: Int) = nav.go(Route.Review(if (week) "w:" + addDays(period, 7 * n) else "m:" + addMonths(period, n)))
+            val name = if (week) "week" else "month"
+            IconBtn(Icons.back, "Previous $name") { shift(-1) }
+            if (days.last() < today) IconBtn(Icons.next, "Next $name") { shift(1) } else Spacer(Modifier.width(Size.row))
+        }
+        review.done?.let { done ->
+            Quiet("Reviewed " + dayLabel(session.dayOf(done), today))
+            Wrote(PROMPTS[id[0]]!!.zip(review.answers.map { it.trim() }).filter { it.second.isNotEmpty() })
+        }
 
         var n = 1
         Step(n++, "Look back")
