@@ -9,7 +9,7 @@ Android app both work offline and sync through it.
 2. **Migration as a daily decision.** Open tasks do not roll over by themselves. Each one is carried forward,
    scheduled, moved to a collection, finished or dropped, one at a time.
 3. **Dates decide where a bullet belongs.** A bullet with a later date leaves today for the page it belongs to,
-   and today's page keeps a `<` mark that says where it went.
+   and today's page keeps a mark that says where it went.
 
 ## Data model
 
@@ -50,15 +50,35 @@ screen shows.
 
 The cost: rewording a task rewords it on its old pages too.
 
-### Where a dated bullet goes
+### Where an entry shows
 
-- Written on a day, dated later this month: goes to that day's page.
-- Dated in a later month: goes to that month in the future log.
-- "by Friday" is a deadline. The bullet stays where it was written and shows the due date.
-- Written in a collection: stays there and shows up on Today when the date arrives.
-- The place is shown before saving, and one tap keeps it on today's page instead.
+An entry lives on one page. Its date decides which, and it makes no difference whether the date was typed, picked or
+added later:
 
-A bullet dated today always shows on Today, whichever page it lives on, so a skipped monthly review can't hide it.
+| Entry | Lives on |
+|---|---|
+| No date | The page it was written on: a day, the month's list, a month of the future log, a collection |
+| Dated this month | That day's page |
+| Dated in a later month | That month in the future log |
+| Due by a date (tasks only) | Where it was written. The date is when it's due, not where it goes |
+| Dated, in a collection | The collection |
+
+Every page then shows what belongs there by date, wherever it lives, and shows it once:
+
+- **A day** shows what was written there, and under "Dated" anything dated that day from another page. Today adds what
+  is overdue.
+- **A month** shows each dated entry on its day and everything else in the list. Nothing is in both.
+- **The future log** shows each entry in the month of its date, or in the month it was put in.
+
+Taking the date away puts an entry back in the month's list. Moving an entry to a day dates it if it had a date or if the
+day is still to come. A page that has been written on keeps a mark for what left it. A day still to come doesn't, because
+that was only a change of plan.
+
+The place is shown before saving, and one tap keeps a dated line on the page where it was written.
+
+`spec/journal.json` has these rules as cases that both apps must pass. Both also make thousands of random edits, on one
+device and on two that sync, and check after each that every entry shows once where it belongs and that undo restores
+everything.
 
 ## Sync
 
@@ -127,7 +147,7 @@ for Obsidian draw as symbols. The server only rewrites files whose content chang
 | Server | Go, one static binary, SQLite | A small image with no shell and no second container for a database. Writes are a few pages per sync. |
 | Browser | TypeScript, Preact, IndexedDB, service worker | Installable, and works offline. |
 | Android | Kotlin, Jetpack Compose, SQLite | Native. The sync engine and page logic are plain Kotlin, tested on the JVM against the real server. |
-| Shared rules | `spec/*.json` | The date reader, clock and merge exist in two or three languages. All of them run the same test cases. |
+| Shared rules | `spec/*.json` | The date reader, page rules, clock and merge exist in two or three languages. All of them run the same test cases. |
 
 ## Sign-in
 

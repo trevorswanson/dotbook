@@ -64,5 +64,6 @@ cd web && npm ci && npm test && npm run build                   # writes into se
 cd android && ./gradlew :core:test :app:testDebugUnitTest       # needs the Android SDK
 ```
 
-`spec/*.json` holds the cases that the browser and Android versions must both pass. After changing `design/tokens.json`,
+`spec/*.json` holds the cases that the browser and Android versions must both pass. A bug in where entries show starts with
+a new case in `spec/journal.json`. After changing `design/tokens.json`,
 run `node design/build.mjs`. Releases: [docs/RELEASING.md](docs/RELEASING.md).
