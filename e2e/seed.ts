@@ -60,6 +60,10 @@ export async function seed() {
     rows.push({ id, type: 'habit', f: { name, goal, order: ++n } })
     for (let d = 1; d <= 10; d++) if ((d * (goal + n)) % 3) rows.push({ id: `tick:${id}:2027-03-${String(d).padStart(2, '0')}`, type: 'tick', f: { habit: id, date: `2027-03-${String(d).padStart(2, '0')}`, on: true } })
   }
+  const review = (id: string, day: string, ...a: string[]) => rows.push({ id, type: 'review', f: { ...Object.fromEntries(a.map((t, n) => ['a' + (n + 1), t])), done: at(day) } })
+  review('m:2026-12', '2027-01-02', 'Two weeks with everyone in one house', 'Saying yes to every invitation')
+  review('w:2027-02-08', '2027-02-15', 'Swam twice')
+  review('w:2027-02-22', '2027-03-01', 'The cabinets are ordered', 'Too many calls in the mornings', 'Pick the tiles')
   const post = async (path: string, body: unknown, token = '') => {
     const res = await fetch(url + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body) })
     if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`)

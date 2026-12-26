@@ -23,6 +23,9 @@ object Rules {
         val days = (listOf(today) + items.flatMap { listOf(it.date, dayOfLog(it.log)) }.filterNotNull()).distinct().associateWith { j.dayPage(it, today) }
         for ((d, p) in days) once(p.also.map { it.id } + p.lines.flat().map { it.item.id }, "on day $d")
         fun onDay(day: String, id: String) = days[day]!!.let { p -> p.also.any { it.id == id } || id in p.lines.live() }
+        val filled = j.filled()
+        for ((d, p) in days) if (d != today && (d in filled.days) != (p.also.isNotEmpty() || p.lines.isNotEmpty())) out += "the picker is wrong about $d"
+        for ((m, p) in months) if (m !in filled.months && (p.list.isNotEmpty() || p.days.values.any { it.isNotEmpty() })) out += "the picker misses $m"
         for (i in items) {
             val page = i.log.drop(2)
             when (i.log[0]) {

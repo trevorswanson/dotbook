@@ -26,6 +26,13 @@ export const daysIn = (m: Month): Day[] => {
   for (let d = m + '-01'; monthOf(d) === m; d = addDays(d, 1)) out.push(d)
   return out
 }
+/** The days of a month in weeks of seven, with null where a week begins or ends in another month. */
+export const monthWeeks = (m: Month, first = 1): (Day | null)[][] => {
+  const days: (Day | null)[] = daysIn(m)
+  const cells = [...Array<null>((weekday(m + '-01') - first + 7) % 7).fill(null), ...days]
+  while (cells.length % 7) cells.push(null)
+  return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7))
+}
 export const daysBetween = (a: Day, b: Day) => Math.round((utc(b) - utc(a)) / 86400000)
 
 const fmt = (o: Intl.DateTimeFormatOptions) => {
@@ -40,6 +47,9 @@ const shortDayF = fmt({ weekday: 'short', month: 'short', day: 'numeric' })
 const shortYearF = fmt({ month: 'short', day: 'numeric', year: 'numeric' })
 const monthF = fmt({ month: 'long', year: 'numeric' })
 export const monthName = (m: Month) => (m === 'someday' ? 'Someday' : monthF(m + '-01'))
+
+/** A week in as few letters as will do: 21–27, or 28–3 where a month ends. */
+export const weekRange = (from: Day) => `${+from.slice(8)}–${+addDays(from, 6).slice(8)}`
 
 export function dayLabel(d: Day, today: Day): string {
   const n = daysBetween(today, d)

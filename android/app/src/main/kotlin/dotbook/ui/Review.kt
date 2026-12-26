@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -24,27 +25,21 @@ private val PROMPTS = mapOf(
 fun reviewName(id: String): String = id.drop(2).let { if (id[0] == 'm') monthName(it) else "Week of " + longDay(it).substringAfter(", ") }
 fun reviewReady(id: String): String = (if (id[0] == 'm') monthName(id.drop(2)).substringBefore(' ') else "Last week") + " is ready to look back on"
 
+/** What still has to be done, if anything, and then every review there is. */
 @Composable
 fun ReviewHome(session: Session, journal: Journal, nav: Nav) {
     val today = session.today
     val setReminders = rememberReminders(session)
-    val week = weekStart(today, journal.firstWeekday)
-    val offer = listOf("w:$week", "w:" + addDays(week, -7), "m:" + monthOf(today), "m:" + addMonths(monthOf(today), -1))
     PageFrame(session, journal) {
         Title("Review")
-        Heading("Daily migration", Modifier.offset(y = (-8).dp))
         val open = journal.leftOpen(today).size
-        ListLink(if (open > 0) "$open open ${if (open == 1) "task" else "tasks"} from earlier days" else "Earlier days are settled") { nav.go(Route.Migrate(false)) }
-        Heading("Look back and ahead")
-        offer.zip(listOf("This week", "Last week", "This month", "Last month")).forEach { (id, title) ->
-            ListLink(reviewName(id), journal.review(id).done?.let { "Done " + dayLabel(session.dayOf(it), today) }.orEmpty(), title) { nav.go(Route.Review(id)) }
-        }
+        if (open > 0) Banner("$open open ${if (open == 1) "task" else "tasks"} from earlier days", "Migrate") { nav.go(Route.Migrate(false)) }
+        for (id in journal.dueReviews(today)) Banner(reviewReady(id), "Review") { nav.go(Route.Review(id)) }
         if (session.remind == null) {
-            Quiet("Get a notification when a week or month is ready to review?", Modifier.padding(top = Space.l, bottom = Space.s))
-            Chips { Btn("Remind me") { setReminders(Remind.morning) }; Btn("No thanks", quiet = true) { setReminders(Remind.off) } }
+            Quiet("Get a notification when a week or month is ready to review?", Modifier.padding(bottom = Space.s))
+            Chips(Modifier.padding(bottom = Space.m)) { Btn("Remind me") { setReminders(Remind.morning) }; Btn("No thanks", quiet = true) { setReminders(Remind.off) } }
         }
-        val past = journal.reviews().filter { it.first !in offer }
-        if (past.isNotEmpty()) { Heading("Earlier reviews"); for ((id, _) in past) ListLink(reviewName(id)) { nav.go(Route.Review(id)) } }
+        AllReviews(session, journal, nav)
     }
 }
 
@@ -68,6 +63,16 @@ private fun Group(session: Session, journal: Journal, title: String, items: List
     if (!all && items.size > 8) Btn("Show all ${items.size}") { all = true }
 }
 
+/** What a finished review says, at the top, for whoever comes back to read it. */
+@Composable
+private fun Wrote(answers: List<Pair<String, String>>) {
+    if (answers.isEmpty()) return
+    val shape = RoundedCornerShape(Radius.sheet)
+    Column(Modifier.padding(top = Space.m).fillMaxWidth().background(palette.sheet, shape).border(1.dp, palette.line, shape).padding(Space.l, Space.m), Arrangement.spacedBy(Space.m)) {
+        for ((prompt, answer) in answers) Column { Quiet(prompt); Text(answer, style = Type.body) }
+    }
+}
+
 @Composable
 fun ReviewPage(session: Session, journal: Journal, id: String, nav: Nav) {
     val today = session.today
@@ -79,7 +84,16 @@ fun ReviewPage(session: Session, journal: Journal, id: String, nav: Nav) {
     val cutoff = minOf(next, today)
     val review = journal.review(id)
     PageFrame(session, journal) {
-        Title(reviewName(id), review.done?.let { "Reviewed " + dayLabel(session.dayOf(it), today) } ?: "All reviews", if (review.done == null) ({ nav.go(Route.Reviews) }) else null)
+        Title(reviewName(id), "All reviews", { nav.go(Route.Reviews) }, oneLine = true) {
+            fun shift(n: Int) = nav.go(Route.Review(if (week) "w:" + addDays(period, 7 * n) else "m:" + addMonths(period, n)))
+            val name = if (week) "week" else "month"
+            IconBtn(Icons.back, "Previous $name", width = TURN) { shift(-1) }
+            if (days.last() < today) IconBtn(Icons.next, "Next $name", width = TURN) { shift(1) } else Spacer(Modifier.width(TURN))
+        }
+        review.done?.let { done ->
+            Quiet("Reviewed " + dayLabel(session.dayOf(done), today))
+            Wrote(PROMPTS[id[0]]!!.zip(review.answers.map { it.trim() }).filter { it.second.isNotEmpty() })
+        }
 
         var n = 1
         Step(n++, "Look back")

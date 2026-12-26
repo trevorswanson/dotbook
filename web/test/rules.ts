@@ -24,6 +24,9 @@ export function rules(j: Journal, today: Day, merged = false): string[] {
     return [d, { ids: [...p.also.map((i) => i.id), ...flat(p.lines).map((l) => l.item.id)], live: [...p.also.map((i) => i.id), ...flat(p.lines).filter((l) => !l.sign).map((l) => l.item.id)] }]
   }))
   for (const [d, p] of days) if (new Set(p.ids).size !== p.ids.length) wrong.push('twice on day ' + d)
+  const filled = j.filled()
+  for (const [d, p] of days) if (d !== today && filled.days.has(d) !== p.ids.length > 0) wrong.push(`the picker is wrong about ${d}`)
+  for (const [m, p] of months) if (p.ids.length && !filled.months.has(m)) wrong.push(`the picker misses ${m}`)
   for (const i of items) {
     const [at, page] = [i.log[0], i.log.slice(2)]
     if (at === 'd') say(count(days.get(page)!.live, i.id) === 1, i, 'missing from its day')

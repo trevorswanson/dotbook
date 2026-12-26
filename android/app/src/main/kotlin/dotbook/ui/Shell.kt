@@ -82,9 +82,9 @@ fun Shell(session: Session, journal: Journal, start: Route = Route.Day(null)) {
     val route = stack.last()
     val nav = remember {
         Nav({ to ->
-            // A tab, or the next day or month, replaces what is there. Anything else can be backed out of.
+            // A tab, or the next day, month or review, replaces what is there. Anything else can be backed out of.
             val here = stack.last()
-            val sideways = (to is Route.Day && here is Route.Day) || (to is Route.Month && here is Route.Month)
+            val sideways = (to is Route.Day && here is Route.Day) || (to is Route.Month && here is Route.Month) || (to is Route.Review && here is Route.Review)
             if (TABS.any { it.route == to }) { stack.clear(); if (to != Route.Day(null)) stack += Route.Day(null) }
             else if (sideways && stack.size > 1) stack.removeAt(stack.lastIndex)
             if (stack.lastOrNull() != to) stack += to

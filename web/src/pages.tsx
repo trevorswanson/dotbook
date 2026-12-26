@@ -1,17 +1,20 @@
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { Capture, pageName } from './capture'
 import { addDays, addMonths, dayLabel, dayTitle, daysIn, isDay, longDay, monthName, monthOf, weekday, weekdayName, weekStart, type Day, type Month } from './core/dates'
 import type { Habit, Item } from './core/journal'
 import { plainLine, Row, Rows, whenLabel } from './item'
+import { Picker, ZoomTitle } from './picker'
 import { Sorter } from './sorter'
 import { go, journal, opened, say, today } from './state'
 import { Choice, Glyph, Link, Sheet } from './ui'
 
-function Turn({ back, next, label }: { back: string; next: string; label: string }) {
+/** The way to the page before and the one after, and between them the way to all of them. */
+export function Turn({ back, next, label, all, onAll }: { back: string; next?: string; label: string; all?: string; onAll?: () => void }) {
   return (
     <span class="turn">
       <Link to={back} class="icon" aria-label={`Previous ${label}`}><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6l6 6" /></svg></Link>
-      <Link to={next} class="icon" aria-label={`Next ${label}`}><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6l-6 6" /></svg></Link>
+      {all && <button type="button" class="icon" aria-label={all} title={all} aria-haspopup="dialog" onClick={onAll}><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14v12H5zM5 11h14M9 4.5V8M15 4.5V8" /></svg></button>}
+      {next && <Link to={next} class="icon" aria-label={`Next ${label}`}><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6l-6 6" /></svg></Link>}
     </span>
   )
 }
@@ -38,12 +41,17 @@ export function DayPage({ day }: { day: Day }) {
   const isToday = day === now
   const { also, lines } = journal.dayPage(day, now)
   const path = (d: Day) => (d === now ? '/' : '/day/' + d)
+  const [far, setFar] = useState(false)
+  useEffect(() => setFar(false), [day])
   return (
     <div class="spread">
       <section class="page">
         <header>
-          <div><h1>{dayTitle(day)}</h1><p class="quiet">{isToday ? 'Today' : <Link to="/">Back to today</Link>}</p></div>
-          <Turn back={path(addDays(day, -1))} next={path(addDays(day, 1))} label="day" />
+          <div>
+            <ZoomTitle title={dayTitle(day)} onZoom={() => setFar(true)} />
+            {!isToday && <p class="quiet under"><Link to="/">Back to today</Link></p>}
+          </div>
+          <Turn back={path(addDays(day, -1))} next={path(addDays(day, 1))} label="day" all="Calendar" onAll={() => setFar(true)} />
         </header>
         {isToday && <Nudge />}
         {also.length > 0 && <><h2>{!isToday ? 'Dated this day' : also.some((i) => i.date! < now) ? 'Dated today or due' : 'Dated today'}</h2><Elsewhere items={also} /></>}
@@ -53,6 +61,7 @@ export function DayPage({ day }: { day: Day }) {
         <Capture key={log} from={log} focus={matchMedia('(min-width: 1100px)').matches} />
       </section>
       <aside class="page facing"><MonthBody month={monthOf(day)} compact /></aside>
+      {far && <Picker day={day} month={monthOf(day)} onClose={() => setFar(false)} onDay={(d) => { setFar(false); go(path(d)) }} />}
     </div>
   )
 }
@@ -97,10 +106,15 @@ function MonthBody({ month, compact }: { month: Month; compact?: boolean }) {
       ))}
     </ol>
   )
+  const [far, setFar] = useState(false)
+  useEffect(() => setFar(false), [month])
   const heading = (
     <header>
-      <div>{compact ? <h2 class="big"><Link to={'/month/' + month}>{monthName(month)}</Link></h2> : <h1>{monthName(month)}</h1>}</div>
-      {!compact && <Turn back={'/month/' + addMonths(month, -1)} next={'/month/' + addMonths(month, 1)} label="month" />}
+      <div>{compact ? <h2 class="big"><Link to={'/month/' + month}>{monthName(month)}</Link></h2> : <>
+        <ZoomTitle title={monthName(month)} onZoom={() => setFar(true)} />
+        {month !== monthOf(now) && <p class="quiet under"><Link to="/month">Back to this month</Link></p>}
+      </>}</div>
+      {!compact && <Turn back={'/month/' + addMonths(month, -1)} next={'/month/' + addMonths(month, 1)} label="month" all="All months" onAll={() => setFar(true)} />}
     </header>
   )
   if (compact) return <>{heading}{calendar}<h2>Tasks for the month</h2><Rows lines={tasks} empty="No tasks set for this month." /></>
@@ -113,6 +127,7 @@ function MonthBody({ month, compact }: { month: Month; compact?: boolean }) {
         <HabitGrid month={month} />
       </section>
       <Capture key={log} from={log} />
+      {far && <Picker month={month} onClose={() => setFar(false)} onMonth={(m) => { setFar(false); go(m === monthOf(now) ? '/month' : '/month/' + m) }} />}
     </>
   )
 }
