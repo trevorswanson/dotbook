@@ -68,6 +68,8 @@ func (s *Server) refuse(w http.ResponseWriter, err error) {
 		fail(w, 400, "bad_login")
 	case errors.Is(err, accounts.ErrNone):
 		fail(w, 401, "wrong_code")
+	case errors.Is(err, accounts.ErrLockNeeded):
+		fail(w, 409, "lock_needed")
 	default:
 		s.oops(w, err)
 	}
@@ -190,6 +192,7 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request) {
 func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		accounts.Login
+		Lock    string `json:"lock"` // the journal's key, when the password opens that too
 		Current string `json:"current"`
 		Keep    bool   `json:"keep"` // leaves other devices signed in
 	}
@@ -204,11 +207,25 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	if !s.guard(w, r, acc.Username, func() bool { _, ok := s.Accounts.Check(acc.Username, in.Current); return ok }) {
 		return
 	}
-	if err := s.Accounts.SetLogin(acc.ID, in.Login, device(r).ID, in.Keep); err != nil {
+	if err := s.Accounts.SetLogin(acc.ID, in.Login, in.Lock, device(r).ID, in.Keep); err != nil {
 		s.refuse(w, err)
 		return
 	}
 	reply(w, 200, map[string]any{"ok": true})
+}
+
+// checkPassword is for the app to know that a password is right before it goes on to something longer.
+func (s *Server) checkPassword(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Current string `json:"current"`
+	}
+	if !read(w, r, &in) {
+		return
+	}
+	acc := account(r)
+	if s.guard(w, r, acc.Username, func() bool { _, ok := s.Accounts.Check(acc.Username, in.Current); return ok }) {
+		reply(w, 200, map[string]any{"ok": true})
+	}
 }
 
 func (s *Server) resetCheck(w http.ResponseWriter, r *http.Request) {
@@ -223,7 +240,7 @@ func (s *Server) resetCheck(w http.ResponseWriter, r *http.Request) {
 		s.refuse(w, err)
 		return
 	}
-	reply(w, 200, map[string]any{"username": acc.Username})
+	reply(w, 200, map[string]any{"username": acc.Username, "sealed": acc.Sealed})
 }
 
 func (s *Server) reset(w http.ResponseWriter, r *http.Request) {
@@ -293,20 +310,34 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 func (s *Server) journal(next http.HandlerFunc) http.HandlerFunc {
 	return s.auth(func(w http.ResponseWriter, r *http.Request) {
 		acc := account(r)
-		if !s.busy.enter(acc.ID) {
-			w.Header().Set("Retry-After", "5")
-			fail(w, 429, "too_many_requests")
+		if acc.Sealed && !device(r).Open {
+			fail(w, 422, "sealed") // until the device shows that it has the key. Older apps know the same answer
 			return
 		}
-		defer s.busy.leave(acc.ID)
-		st, done, err := s.Journals.Use(acc.Journal)
-		if err != nil {
-			s.oops(w, err)
-			return
-		}
-		defer done()
-		next(w, r.WithContext(context.WithValue(r.Context(), journalKey{}, st)))
+		s.withJournal(w, r, acc.Journal, next)
 	})
+}
+
+func (s *Server) withJournal(w http.ResponseWriter, r *http.Request, id string, next http.HandlerFunc) {
+	acc := account(r)
+	if !s.busy.enter(acc.ID) {
+		w.Header().Set("Retry-After", "5")
+		fail(w, 429, "too_many_requests")
+		return
+	}
+	defer s.busy.leave(acc.ID)
+	st, done, err := s.Journals.Use(id)
+	if err != nil {
+		s.oops(w, err)
+		return
+	}
+	defer done()
+	// It may have been replaced since the request came in, and then this is an empty one.
+	if now, _, ok := s.session(r); !ok || now.Journal != id && !s.Accounts.Moving(acc.ID, id) {
+		fail(w, 409, "moved")
+		return
+	}
+	next(w, r.WithContext(context.WithValue(r.Context(), journalKey{}, st)))
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {

@@ -38,6 +38,12 @@ var migrations = []string{
 	 CREATE TABLE addresses (code TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES accounts(id), email TEXT NOT NULL, expires INTEGER NOT NULL);`,
 	// Who an account belongs to at an OpenID Connect provider. An account that started there has no password.
 	`CREATE TABLE identities (issuer TEXT NOT NULL, subject TEXT NOT NULL, account TEXT NOT NULL UNIQUE REFERENCES accounts(id), PRIMARY KEY (issuer, subject));`,
+	// The locked copies of the key of an encrypted journal, and journals that are being encrypted or decrypted.
+	`CREATE TABLE keys (account TEXT PRIMARY KEY REFERENCES accounts(id), kdf TEXT NOT NULL, secret TEXT NOT NULL, lock TEXT NOT NULL,
+	   recovery TEXT NOT NULL, recovery_lock TEXT NOT NULL, proof TEXT NOT NULL);
+	 CREATE TABLE moves (account TEXT PRIMARY KEY REFERENCES accounts(id), journal TEXT NOT NULL UNIQUE, started INTEGER NOT NULL);
+	 CREATE TABLE leftovers (journal TEXT PRIMARY KEY);
+	 ALTER TABLE devices ADD COLUMN open INTEGER NOT NULL DEFAULT 0;`,
 }
 
 const (
@@ -90,6 +96,7 @@ type Account struct {
 	Disabled bool   `json:"disabled,omitempty"`
 	Password bool   `json:"password"` // whether it can sign in with one
 	Linked   bool   `json:"linked"`   // whether it can sign in at the provider
+	Sealed   bool   `json:"sealed"`   // whether the journal is encrypted
 	Room     int64  `json:"-"`        // how large the journal may get, in bytes. 0 is no limit
 	Journal  string `json:"-"`
 }
@@ -154,10 +161,10 @@ const defaultRoom = 100 << 20
 
 var roomColumn = fmt.Sprintf(`COALESCE(room, CASE admin WHEN 1 THEN 0 ELSE %d END)`, defaultRoom)
 
-var accountColumns = `a.id, COALESCE(a.username,''), a.admin, COALESCE(a.email,''), a.disabled, a.secret<>'', EXISTS(SELECT 1 FROM identities i WHERE i.account=a.id), ` + roomColumn + `, a.journal`
+var accountColumns = `a.id, COALESCE(a.username,''), a.admin, COALESCE(a.email,''), a.disabled, a.secret<>'', EXISTS(SELECT 1 FROM identities i WHERE i.account=a.id), EXISTS(SELECT 1 FROM keys k WHERE k.account=a.id), ` + roomColumn + `, a.journal`
 
 func (a *Account) fields() []any {
-	return []any{&a.ID, &a.Username, &a.Admin, &a.Email, &a.Disabled, &a.Password, &a.Linked, &a.Room, &a.Journal}
+	return []any{&a.ID, &a.Username, &a.Admin, &a.Email, &a.Disabled, &a.Password, &a.Linked, &a.Sealed, &a.Room, &a.Journal}
 }
 
 // Begin makes the first account, which owns the journal that is there. Devices that signed in before there were
@@ -182,7 +189,7 @@ func (a *Accounts) Begin(first *store.Store) error {
 			return err
 		}
 		for _, d := range old {
-			if _, err := tx.Exec(`INSERT INTO devices VALUES(?,?,?,?,?,?)`, d.ID, id, d.Name, d.Token, d.Created, d.Seen); err != nil {
+			if _, err := tx.Exec(`INSERT INTO devices(id,account,name,token,created,seen) VALUES(?,?,?,?,?,?)`, d.ID, id, d.Name, d.Token, d.Created, d.Seen); err != nil {
 				return err
 			}
 		}
@@ -214,7 +221,7 @@ func (a *Accounts) Claim(username string, l Login) (Account, error) {
 	kdf, _ := json.Marshal(l.KDF)
 	var acc Account
 	err := a.db.QueryRow(`UPDATE accounts AS a SET username=?, kdf=?, secret=? WHERE username IS NULL
-		RETURNING id, username, admin, COALESCE(email,''), disabled, 1, 0, `+roomColumn+`, journal`, username, string(kdf), hash(l.Secret)).Scan(acc.fields()...)
+		RETURNING id, username, admin, COALESCE(email,''), disabled, 1, 0, 0, `+roomColumn+`, journal`, username, string(kdf), hash(l.Secret)).Scan(acc.fields()...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return acc, ErrTaken
 	}
@@ -252,19 +259,23 @@ func (a *Accounts) insert(to execer, acc Account, kdf, secret string) (Account, 
 }
 
 func (a *Accounts) Journals() (ids []string, err error) {
-	rows, err := a.db.Query(`SELECT journal FROM accounts`)
+	return a.strings(`SELECT journal FROM accounts`)
+}
+
+func (a *Accounts) strings(query string) (list []string, err error) {
+	rows, err := a.db.Query(query)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var s string
+		if err := rows.Scan(&s); err != nil {
 			return nil, err
 		}
-		ids = append(ids, id)
+		list = append(list, s)
 	}
-	return ids, rows.Err()
+	return list, rows.Err()
 }
 
 // ---- passwords ----
@@ -298,9 +309,10 @@ func (a *Accounts) Check(username, secret string) (Account, bool) {
 	return acc, true
 }
 
-// SetLogin changes the password. It signs out every device but this one, unless others may stay.
-func (a *Accounts) SetLogin(account string, l Login, this string, others bool) error {
-	if !l.valid() {
+// SetLogin changes the password. It signs out every device but this one, unless others may stay. If the same password
+// opens an encrypted journal, lock is the journal's key locked with the new one.
+func (a *Accounts) SetLogin(account string, l Login, lock, this string, others bool) error {
+	if !l.valid() || lock != "" && !lockRe.MatchString(lock) {
 		return ErrInvalid
 	}
 	tx, err := a.db.Begin()
@@ -308,6 +320,18 @@ func (a *Accounts) SetLogin(account string, l Login, this string, others bool) e
 		return err
 	}
 	defer tx.Rollback()
+	var same int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM keys k JOIN accounts a ON a.id=k.account WHERE a.id=? AND k.secret=a.secret`, account).Scan(&same); err != nil {
+		return err
+	}
+	if same == 1 {
+		if lock == "" {
+			return ErrLockNeeded
+		}
+		if err := setLock(tx, account, Lock{l, lock}); err != nil {
+			return err
+		}
+	}
 	if err := setLogin(tx, account, l); err != nil {
 		return err
 	}
@@ -389,6 +413,7 @@ type Device struct {
 	Name    string `json:"name"`
 	Created int64  `json:"created"`
 	Seen    int64  `json:"seen"`
+	Open    bool   `json:"open"` // whether it has shown that it has the key of an encrypted journal
 }
 
 func (a *Accounts) AddDevice(account, name string) (Device, string, error) {
@@ -400,16 +425,16 @@ func (a *Accounts) AddDevice(account, name string) (Device, string, error) {
 		name = "Unnamed device"
 	}
 	now := a.now().UnixMilli()
-	d, token := Device{randomID(4), name, now, now}, randomID(32)
-	_, err := a.db.Exec(`INSERT INTO devices VALUES(?,?,?,?,?,?)`, d.ID, account, d.Name, hash(token), now, now)
+	d, token := Device{ID: randomID(4), Name: name, Created: now, Seen: now}, randomID(32)
+	_, err := a.db.Exec(`INSERT INTO devices(id,account,name,token,created,seen) VALUES(?,?,?,?,?,?)`, d.ID, account, d.Name, hash(token), now, now)
 	return d, token, err
 }
 
 func (a *Accounts) ByToken(token string) (Account, Device, bool) {
 	var acc Account
 	var d Device
-	err := a.db.QueryRow(`SELECT `+accountColumns+`, d.id, d.name, d.created, d.seen FROM devices d JOIN accounts a ON a.id=d.account
-		WHERE d.token=? AND a.disabled=0`, hash(token)).Scan(append(acc.fields(), &d.ID, &d.Name, &d.Created, &d.Seen)...)
+	err := a.db.QueryRow(`SELECT `+accountColumns+`, d.id, d.name, d.created, d.seen, d.open FROM devices d JOIN accounts a ON a.id=d.account
+		WHERE d.token=? AND a.disabled=0`, hash(token)).Scan(append(acc.fields(), &d.ID, &d.Name, &d.Created, &d.Seen, &d.Open)...)
 	if err != nil {
 		return acc, d, false
 	}
@@ -426,7 +451,7 @@ func (a *Accounts) ByToken(token string) (Account, Device, bool) {
 }
 
 func (a *Accounts) Devices(account string) ([]Device, error) {
-	rows, err := a.db.Query(`SELECT id,name,created,seen FROM devices WHERE account=? AND seen>=? ORDER BY seen DESC`,
+	rows, err := a.db.Query(`SELECT id,name,created,seen,open FROM devices WHERE account=? AND seen>=? ORDER BY seen DESC`,
 		account, a.now().Add(-unusedFor).UnixMilli())
 	if err != nil {
 		return nil, err
@@ -435,7 +460,7 @@ func (a *Accounts) Devices(account string) ([]Device, error) {
 	list := []Device{}
 	for rows.Next() {
 		var d Device
-		if err := rows.Scan(&d.ID, &d.Name, &d.Created, &d.Seen); err != nil {
+		if err := rows.Scan(&d.ID, &d.Name, &d.Created, &d.Seen, &d.Open); err != nil {
 			return nil, err
 		}
 		list = append(list, d)

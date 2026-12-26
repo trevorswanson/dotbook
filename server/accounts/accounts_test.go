@@ -225,10 +225,10 @@ func TestPasswordsAndCodes(t *testing.T) {
 	phone, phoneToken, _ := a.AddDevice(acc.ID, "Phone")
 	_, laptopToken, _ := a.AddDevice(acc.ID, "Laptop")
 	in := func(token string) bool { _, _, ok := a.ByToken(token); return ok }
-	if err := a.SetLogin(acc.ID, login("2"), phone.ID, true); err != nil || !in(laptopToken) {
+	if err := a.SetLogin(acc.ID, login("2"), "", phone.ID, true); err != nil || !in(laptopToken) {
 		t.Fatal("asked to keep the laptop:", err)
 	}
-	if err := a.SetLogin(acc.ID, login("3"), phone.ID, false); err != nil || !in(phoneToken) || in(laptopToken) {
+	if err := a.SetLogin(acc.ID, login("3"), "", phone.ID, false); err != nil || !in(phoneToken) || in(laptopToken) {
 		t.Fatal("only this device should stay:", err)
 	}
 	if _, err := a.ResetCode("nobody", CodeLasts); !errors.Is(err, ErrNone) {
