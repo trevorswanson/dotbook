@@ -156,6 +156,19 @@ class SyncTest {
         assertEquals("https://journal.example.com", Http.cleanAddress(" journal.example.com/ "))
     }
 
+    @Test fun remindersOnlyInTheFirstDays() {
+        val j = Journal(Store(Clock("solo"), MemoryDisk()))
+        j.add(Captured("Snow"), Kind.note, "d/2026-12-30", "2026-12-30")
+        assertEquals(listOf("m:2026-12"), j.reviewsToRemind("2027-01-01")) // a Friday
+        assertEquals(emptyList<String>(), j.reviewsToRemind("2026-12-31"))
+        assertEquals(listOf("w:2026-12-28"), j.reviewsToRemind("2027-01-04"))
+        assertEquals(emptyList<String>(), j.reviewsToRemind("2027-01-07"))
+        j.setFirstWeekday(0)
+        assertEquals(listOf("w:2026-12-27", "m:2026-12"), j.reviewsToRemind("2027-01-03"))
+        j.finishReview("m:2026-12")
+        assertEquals(listOf("w:2026-12-27"), j.reviewsToRemind("2027-01-03"))
+    }
+
     @Test fun migrationAndReviews() {
         val p = Phone("Solo")
         val j = Journal(Store(Clock("solo"), MemoryDisk()))
@@ -174,7 +187,7 @@ class SyncTest {
         assertEquals("f/2027-01", j.item(old)?.log)
         assertEquals(1, j.waitingFor("2027-01").size) // the note goes with its task
         assertEquals("Old", j.dayPage("2027-01-03", "2027-01-03").also.single().text)
-        assertEquals(Nudge.What.week, j.nudge("2026-12-29")?.kind ?: Nudge.What.week)
+        assertEquals(Nudge.What.review, j.nudge("2026-12-29")?.kind ?: Nudge.What.review)
         p.link.letGo()
     }
 }

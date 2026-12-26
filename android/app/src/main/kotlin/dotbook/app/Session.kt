@@ -13,6 +13,7 @@ import androidx.core.content.edit
 import dotbook.core.*
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
@@ -43,11 +44,36 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
     var today by mutableStateOf(LocalDate.now().toString())
     var state by mutableStateOf(SyncState.syncing); private set
     var notice by mutableStateOf<Notice?>(null)
+    /** When to remind about reviews. null until the person has chosen. Each phone has its own. */
+    var remind by mutableStateOf(prefs.getString(REMIND, null)?.let { r -> Remind.entries.find { it.name == r } }); private set
+    /** Whether Android lets the reminders through. */
+    var canNotify by mutableStateOf(Reminders.allowed(context)); private set
+    /** A review that a reminder was tapped for, until the screens have opened it. */
+    var goTo by mutableStateOf<String?>(null)
     val address: String get() = prefs.getString(ADDRESS, "").orEmpty()
     val http get() = Http(address, prefs.getString(TOKEN, "").orEmpty())
 
     fun say(text: String, undo: Undo? = null) { notice = Notice(text, undo) }
     fun dayOf(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+
+    fun remindAt(choice: Remind) {
+        prefs.edit { putString(REMIND, choice.name) }
+        remind = choice
+        Reminders.plan(context, choice)
+        checkNotify()
+    }
+    fun checkNotify() { canNotify = Reminders.allowed(context) }
+    /** Shows the reminders that are due, each only once. Runs in the background. */
+    fun remindOnce(now: LocalDateTime) {
+        val choice = remind ?: return
+        if (!signedIn || !choice.isTime(now) || !Reminders.allowed(context)) return
+        val due = (journal ?: load()).reviewsToRemind(choice.dayFor(now))
+        val told = prefs.getStringSet(REMINDED, null).orEmpty()
+        due.filter { it !in told }.forEach { Reminders.show(context, it) }
+        prefs.edit { putStringSet(REMINDED, due.toSet()) }
+    }
+    /** Takes back reminders for reviews that were done since, here or on another device. */
+    fun tidyReminders() { if (signedIn) (journal ?: loaded)?.let { j -> Reminders.clear(context) { j.review(it).done != null } } }
 
     private var opening: Thread? = null
     fun open() {
@@ -83,12 +109,14 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
     fun shown() {
         visible = true
         today = LocalDate.now().toString()
+        checkNotify()
         startSync()
     }
     fun hidden() {
         visible = false
         syncer?.stop()
         syncer = null
+        tidyReminders()
         SyncWork.soon(context, onlyIf = (journal?.store?.waiting ?: 0) > 0)
     }
     private fun startSync() {
@@ -122,6 +150,7 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
             syncer = null
             if (journal == null) open() else startSync()
             SyncWork.regularly(context)
+            remind?.let { Reminders.plan(context, it) }
         }
     }
     fun signOut() {
@@ -130,7 +159,10 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
         syncer?.stop()
         syncer = null
         SyncWork.stop(context)
-        prefs.edit(commit = true) { remove(TOKEN); remove(DEVICE) }
+        Reminders.plan(context, Remind.off)
+        Reminders.clear(context) { true }
+        goTo = null
+        prefs.edit(commit = true) { remove(TOKEN); remove(DEVICE); remove(REMINDED) }
         disk?.close()
         context.deleteDatabase(file)
         journal = null
@@ -142,6 +174,8 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
         private const val ADDRESS = "address"
         private const val TOKEN = "token"
         private const val DEVICE = "device"
+        private const val REMIND = "remind"
+        private const val REMINDED = "reminded"
         val phoneName: String get() = Build.MODEL ?: "Android phone"
     }
 }

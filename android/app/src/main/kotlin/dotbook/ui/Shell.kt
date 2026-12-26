@@ -91,6 +91,8 @@ fun Shell(session: Session, journal: Journal, start: Route = Route.Day(null)) {
             if (stack.lastOrNull() != to) stack += to
         }, { opened = it })
     }
+    // From a reminder.
+    LaunchedEffect(session.goTo) { session.goTo?.let { opened = null; nav.go(Route.Review(it)); session.goTo = null } }
     BackHandler(stack.size > 1) { stack.removeAt(stack.lastIndex) }
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
@@ -277,6 +279,7 @@ fun SettingsPage(session: Session, journal: Journal) {
         else Btn("Sync now") { session.syncNow() }
         Heading("Week starts on")
         Choice(journal.firstWeekday, listOf(Triple(1, "Monday", null), Triple(0, "Sunday", null))) { journal.setFirstWeekday(it) }
+        ReminderSettings(session)
         Heading("Devices")
         if (devices == null) Quiet("Shown when the server is in reach.")
         for (d in devices.orEmpty()) Row(Modifier.padding(vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
