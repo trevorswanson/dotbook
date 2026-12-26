@@ -9,6 +9,7 @@ java {
 
 dependencies {
     api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     testImplementation("junit:junit:4.13.2")
 }
 

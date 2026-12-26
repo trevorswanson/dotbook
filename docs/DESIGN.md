@@ -220,6 +220,11 @@ A name without an account gets a made-up salt, always the same one, so that aski
 so devices and apps from before accounts keep working. `POST /api/claim` takes that password once, with a username and a
 new password. After that `DOTBOOK_PASSWORD` does nothing.
 
+**A device with a journal only signs in to that journal's account.** A device that meets an unknown journal sends it
+everything it has, which is how a server that lost its data gets it back. Without this rule, signing in as someone else
+would put one person's journal into another's. An account with the same username passes, because that is what a server
+that was set up from nothing again looks like. The cases are in `spec/accounts.json`.
+
 Every device has a token of its own, which ends when it is signed out, after 90 days without use, and when the password is
 changed on another device. The apps can't follow a proxy's login redirect in the background, so a forward-auth proxy must
 not sit in front of `/api`.

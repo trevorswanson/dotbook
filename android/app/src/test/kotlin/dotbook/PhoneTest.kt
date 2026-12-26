@@ -2,6 +2,7 @@ package dotbook
 
 import android.app.Application
 import android.os.Looper
+import dotbook.app.OtherAccount
 import dotbook.app.Session
 import dotbook.app.SqlDisk
 import dotbook.app.SyncState
@@ -90,13 +91,13 @@ class PhoneTest {
     fun signInLogOfflineAndCatchUp() {
         val phone = Session(app)
         phone.shown()
-        phone.signIn(address, "a long password", "Test phone")
+        phone.signIn(address, null, "a long password", "Test phone")
         until("the journal") { phone.journal != null && phone.state == SyncState.synced }
         val page = "d/" + phone.today
         phone.journal!!.add(Captured("From the phone"), Kind.task, page, phone.today)
         until("the push") { phone.journal!!.store.waiting == 0 }
 
-        val laptop = Http(address, Http(address).signIn("a long password", "Laptop").token)
+        val laptop = Http(address, Http(address).signInWithServerPassword("a long password", "Laptop").token)
         val other = Journal(Store(Clock("laptop"), MemoryDisk()))
         exchange(other.store, laptop)
         assertEquals(listOf("From the phone"), other.items().map { it.text })
@@ -112,5 +113,71 @@ class PhoneTest {
         assertEquals(2, other.items().size)
         phone.signOut()
         until("sign-out") { !phone.signedIn && phone.journal == null }
+    }
+
+    @Test
+    fun accountOnThePhone() {
+        val phone = Session(app)
+        phone.shown()
+        phone.signIn(address, null, "a long password", "Test phone")
+        until("the account") { phone.account?.username == "" && phone.state == SyncState.synced }
+        val page = "d/" + phone.today
+        phone.journal!!.add(Captured("Written before the account had a name"), Kind.task, page, phone.today)
+        until("the push") { phone.journal!!.store.waiting == 0 }
+
+        // Setting it up keeps this phone and the others signed in.
+        val laptop = Http(address, Http(address).signInWithServerPassword("a long password", "Laptop").token)
+        assertThrows(SignInNeeded::class.java) {
+            phone.claim(address, "not it", "Robin", "my own password", "Test phone")
+        }
+        assertEquals(
+            "bad_login",
+            assertThrows(Refused::class.java) {
+                    phone.claim(address, "a long password", "no spaces", "my own password", "Test phone")
+                }
+                .reason,
+        )
+        phone.claim(address, "a long password", "Robin", "my own password", "Test phone")
+        until("the name") { phone.account?.username == "robin" }
+        assertEquals("robin", laptop.whoAmI()?.username)
+        assertEquals(
+            "username_needed",
+            assertThrows(SignInNeeded::class.java) {
+                    Http(address).signInWithServerPassword("a long password", "Old app")
+                }
+                .reason,
+        )
+
+        // A new password signs this phone out when another device sets it. What it writes waits for the next sign-in.
+        assertEquals(
+            "wrong_password",
+            assertThrows(SignInNeeded::class.java) {
+                    laptop.changePassword("robin", "not it", "a second password", false)
+                }
+                .reason,
+        )
+        laptop.changePassword("robin", "my own password", "a second password", false)
+        phone.journal!!.add(Captured("Written while signed out"), Kind.task, page, phone.today)
+        until("being signed out") { phone.state == SyncState.signin }
+        assertThrows(SignInNeeded::class.java) { phone.signIn(address, "robin", "my own password", "Test phone") }
+
+        // The phone has robin's journal, which must not end up in another account.
+        val robin = phone.account!!
+        phone.account = Account("someone", "dana", false)
+        assertEquals(
+            "dana",
+            assertThrows(OtherAccount::class.java) { phone.signIn(address, "robin", "a second password", "Test phone") }
+                .username,
+        )
+        phone.account = robin
+        phone.signIn(address, "robin", "a second password", "Test phone")
+        until("the catch-up") { phone.state == SyncState.synced && phone.journal!!.store.waiting == 0 }
+        val other = Journal(Store(Clock("laptop"), MemoryDisk()))
+        exchange(other.store, laptop)
+        assertEquals(2, other.items().size)
+        assertEquals(robin, Session(app).account)
+        phone.signOut()
+        assertNull(phone.account)
+        assertNull(Session(app).account)
     }
 }

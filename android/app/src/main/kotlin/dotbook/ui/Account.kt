@@ -1,0 +1,447 @@
+package dotbook.ui
+
+import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.withStyle
+import dotbook.app.HomeNetwork
+import dotbook.app.OtherAccount
+import dotbook.app.Session
+import dotbook.core.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val SHORTEST = 10
+private const val BLOCKED =
+    "Android is keeping Dotbook off your home network. In Android's settings for Dotbook, open Permissions and allow Nearby devices."
+private val REFUSED =
+    mapOf(
+        "claimed" to "This server already has its first account. Go back to the address to sign in.",
+        "bad_login" to
+            "Use letters, digits, dots, dashes or underscores for the username, and start with a letter or digit.",
+    )
+
+/** What went wrong, in words. [wrong] is for a password that isn't right. */
+private fun problemOf(e: Exception, wrong: String): String =
+    when (e) {
+        is SignInNeeded -> if (e.reason == "sign_in") "This phone was signed out. Sign in again first." else wrong
+        is OtherAccount ->
+            "This phone has the journal of ${e.username.ifEmpty { "another account" }}. Sign out in Settings before you use another account here."
+        is TooManyTries -> "Too many tries. Wait half a minute, then try again."
+        is UnsafeKdf -> "The server asked for a weak kind of sign-in, so nothing was sent."
+        is Refused -> REFUSED[e.reason] ?: "The server did not accept that."
+        is java.net.UnknownHostException -> "No server was found at that address."
+        is java.net.ConnectException -> "Nothing answered at that address. Check it, and the port if it has one."
+        is java.net.SocketTimeoutException -> "The server took too long to answer."
+        is javax.net.ssl.SSLException -> "The server's certificate could not be checked."
+        else -> e.message ?: "The server did not answer."
+    }
+
+private val answered =
+    listOf(SignInNeeded::class, OtherAccount::class, TooManyTries::class, UnsafeKdf::class, Refused::class)
+
+/**
+ * One request at a time to a server, what went wrong with it, and Android's question about the home network when that
+ * is what it takes.
+ */
+private class Trying(private val context: Context, private val scope: CoroutineScope) {
+    var busy by mutableStateOf(false)
+        private set
+
+    var problem by mutableStateOf("")
+    var blocked by mutableStateOf(false)
+        private set
+
+    var ask: () -> Unit = {}
+    private var waiting: () -> Unit = {}
+
+    fun <T> go(address: String, wrong: String = "That password is not right.", work: () -> T, then: (T) -> Unit) {
+        if (busy) return
+        busy = true
+        problem = ""
+        blocked = false
+        fun connect() {
+            scope.launch {
+                try {
+                    val out = withContext(Dispatchers.IO) { work() }
+                    busy = false
+                    then(out)
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    blocked = e::class !in answered && shut(address)
+                    problem = if (blocked) BLOCKED else problemOf(e, wrong)
+                    busy = false
+                }
+            }
+        }
+        waiting = ::connect
+        scope.launch { if (shut(address)) ask() else connect() }
+    }
+
+    fun answered() = waiting()
+
+    private suspend fun shut(address: String) =
+        withContext(Dispatchers.IO) { HomeNetwork.blocks(context, Http.cleanAddress(address)) }
+}
+
+@Composable
+private fun rememberTrying(): Trying {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val t = remember { Trying(context, scope) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { t.answered() }
+    t.ask = { ask.launch(HomeNetwork.PERMISSION) }
+    return t
+}
+
+@Composable
+private fun Trouble(t: Trying) {
+    val context = LocalContext.current
+    if (t.problem.isNotEmpty())
+        Text(
+            t.problem,
+            Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+            color = palette.red,
+            style = Type.body,
+        )
+    if (t.blocked) Btn("Open Android settings", Modifier.fillMaxWidth()) { HomeNetwork.openSettings(context) }
+}
+
+@Composable
+private fun Labeled(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    note: String = "",
+    content: ContentType? = null,
+    secret: Boolean = false,
+    type: KeyboardType = if (secret) KeyboardType.Password else KeyboardType.Text,
+    hint: String = "",
+    go: (() -> Unit)? = null,
+) = Column {
+    Text(label, Modifier.padding(bottom = Space.xs), style = Type.body)
+    Field(
+        value,
+        onChange,
+        label,
+        if (content != null) Modifier.semantics { contentType = content } else Modifier,
+        hint,
+        secret = secret,
+        options =
+            KeyboardOptions(
+                keyboardType = type,
+                autoCorrectEnabled = false,
+                imeAction = if (go != null) ImeAction.Go else ImeAction.Next,
+            ),
+        actions = if (go != null) KeyboardActions(onGo = { go() }) else KeyboardActions.Default,
+    )
+    if (note.isNotEmpty()) Quiet(note, Modifier.padding(top = Space.xs))
+}
+
+/** A new password, typed twice. */
+private class Fresh {
+    var first by mutableStateOf("")
+    var again by mutableStateOf("")
+
+    /** Empty when it can be used. */
+    fun problem(server: String? = null) =
+        when {
+            first.length < SHORTEST -> "Use at least $SHORTEST characters for the new password."
+            first != again -> "The two new passwords are not the same."
+            first == server -> "Choose another password than the server's."
+            else -> ""
+        }
+}
+
+@Composable
+private fun FreshFields(f: Fresh, go: (() -> Unit)? = null) {
+    Labeled(
+        "New password",
+        f.first,
+        { f.first = it },
+        "At least $SHORTEST characters. The server never sees it, so nobody can look it up for you.",
+        ContentType.NewPassword,
+        secret = true,
+    )
+    Labeled("New password again", f.again, { f.again = it }, content = ContentType.NewPassword, secret = true, go = go)
+}
+
+private enum class Step {
+    address,
+    account,
+    claim,
+    password,
+}
+
+/** First the address, because the server says what else to ask for. */
+@Composable
+fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
+    val had = session.account?.username.orEmpty()
+    var address by rememberSaveable { mutableStateOf(session.address) }
+    var username by rememberSaveable { mutableStateOf(had) }
+    var password by remember { mutableStateOf("") }
+    var device by rememberSaveable { mutableStateOf(Session.phoneName) }
+    var step by rememberSaveable { mutableStateOf(Step.address) }
+    val t = rememberTrying()
+    fun reach() {
+        if (address.isNotBlank())
+            t.go(address, work = { Http(address).claimed() }) {
+                step =
+                    when (it) {
+                        null -> Step.password
+                        true -> Step.account
+                        false -> Step.claim
+                    }
+            }
+    }
+    LaunchedEffect(Unit) { if (again && step == Step.address) reach() }
+    fun go() {
+        val name = if (step == Step.password) null else username.trim()
+        if (password.isEmpty() || name?.isEmpty() == true) return
+        t.go(
+            address,
+            if (name == null) "That password is not right." else "That username or password is not right.",
+            { session.signIn(address, name, password, device) },
+        ) {
+            onDone()
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+        Text(
+            if (again) "Sign in again" else "Dotbook",
+            Modifier.semantics { heading() },
+            style = if (again) Type.title else Type.display,
+        )
+        if (step == Step.address) {
+            if (!again)
+                Text(
+                    "Your journal lives on your own server. Enter its address to connect this phone.",
+                    style = Type.body,
+                )
+            Column {
+                Labeled(
+                    "Server address",
+                    address,
+                    { address = it },
+                    type = KeyboardType.Uri,
+                    hint = "journal.example.com",
+                    go = ::reach,
+                )
+                if (address.trim().startsWith("http://", ignoreCase = true))
+                    Quiet(
+                        "Without https, others on the network could read your journal.",
+                        Modifier.padding(top = Space.xs),
+                        palette.red,
+                    )
+            }
+            Trouble(t)
+            Btn(
+                if (t.busy) "Connecting" else "Continue",
+                Modifier.fillMaxWidth(),
+                primary = true,
+                enabled = !t.busy,
+                onClick = ::reach,
+            )
+            return@Column
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.s), Alignment.CenterVertically) {
+            Quiet(Http.cleanAddress(address), Modifier.weight(1f))
+            Btn("Change address", quiet = true, enabled = !t.busy) {
+                t.problem = ""
+                step = Step.address
+            }
+        }
+        if (step == Step.claim) {
+            Claim(session, address, t, onDone)
+            return@Column
+        }
+        // The journal on this phone belongs to one account, so another name can't sign in over it.
+        if (step == Step.account) {
+            if (again && had.isNotEmpty()) Text(signedInAs("Username: ", had, ""), style = Type.body)
+            else
+                Labeled(
+                    "Username",
+                    username,
+                    { username = it },
+                    content = ContentType.Username,
+                    type = KeyboardType.Email,
+                )
+        }
+        Labeled("Password", password, { password = it }, content = ContentType.Password, secret = true, go = ::go)
+        Labeled("Name this device", device, { device = it.take(60) })
+        Trouble(t)
+        Btn(
+            if (t.busy) "Signing in" else "Sign in",
+            Modifier.fillMaxWidth(),
+            primary = true,
+            enabled = !t.busy,
+            onClick = ::go,
+        )
+    }
+}
+
+private fun signedInAs(before: String, username: String, after: String) = buildAnnotatedString {
+    append(before)
+    withStyle(Type.strong.toSpanStyle()) { append(username) }
+    append(after)
+}
+
+/** Gives the first account its name and password. */
+@Composable
+private fun Claim(session: Session, address: String, t: Trying, onDone: () -> Unit) {
+    var server by remember { mutableStateOf("") }
+    var username by rememberSaveable { mutableStateOf(session.account?.username.orEmpty()) }
+    val fresh = remember { Fresh() }
+    var device by rememberSaveable { mutableStateOf(Session.phoneName) }
+    fun go() {
+        if (server.isEmpty() || username.isBlank()) {
+            t.problem = "Fill in the server password and a username."
+            return
+        }
+        t.problem = fresh.problem(server)
+        if (t.problem.isEmpty())
+            t.go(
+                address,
+                "That is not the server's password.",
+                { session.claim(address, server, username.trim(), fresh.first, device) },
+            ) {
+                onDone()
+            }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+        Text("Set up your account", Modifier.semantics { heading() }, style = Type.title)
+        Text(
+            "Choose the username and password you will sign in with from now on. The journal and devices on this server stay as they are.",
+            style = Type.body,
+        )
+        Labeled(
+            "Server password",
+            server,
+            { server = it },
+            "The one from DOTBOOK_PASSWORD. It is needed only this once.",
+            secret = true,
+        )
+        Labeled("Username", username, { username = it }, content = ContentType.NewUsername, type = KeyboardType.Email)
+        FreshFields(fresh, if (session.signedIn) ::go else null)
+        if (!session.signedIn) Labeled("Name this device", device, { device = it.take(60) })
+        Trouble(t)
+        Btn(
+            if (t.busy) "Setting up" else "Set up the account",
+            Modifier.fillMaxWidth(),
+            primary = true,
+            enabled = !t.busy,
+            onClick = ::go,
+        )
+    }
+}
+
+/** The account in the settings. */
+@Composable
+fun AccountLine(session: Session, onChange: () -> Unit) {
+    val me = session.account
+    var open by remember { mutableStateOf(false) }
+    if (me == null) {
+        Quiet("Shown when the server is in reach.", Modifier.padding(vertical = Space.m))
+        return
+    }
+    Row(Modifier.padding(vertical = Space.m), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
+        Text(
+            if (me.username.isEmpty())
+                buildAnnotatedString {
+                    append("Your journal has no username yet. Everyone signs in with the server's password.")
+                }
+            else signedInAs("Signed in as ", me.username, "."),
+            Modifier.weight(1f),
+            style = Type.body,
+        )
+        Btn(if (me.username.isEmpty()) "Set up" else "Change password") { open = true }
+    }
+    // Kept while the sheet is open, because the account gets its name before the sheet has closed.
+    val claiming = remember(open) { me.username.isEmpty() }
+    if (open)
+        Sheet({ open = false }) {
+            if (claiming)
+                Claim(session, session.address, rememberTrying()) {
+                    open = false
+                    session.say("Your account is set up")
+                    onChange()
+                }
+            else
+                ChangePassword(session, me.username) {
+                    open = false
+                    onChange()
+                }
+        }
+}
+
+@Composable
+private fun ChangePassword(session: Session, username: String, onDone: () -> Unit) {
+    var current by remember { mutableStateOf("") }
+    val fresh = remember { Fresh() }
+    var keep by remember { mutableStateOf(false) }
+    val t = rememberTrying()
+    fun go() {
+        t.problem = if (current.isEmpty()) "Fill in your current password." else fresh.problem()
+        if (t.problem.isEmpty())
+            t.go(
+                session.address,
+                "Your current password is not right.",
+                { session.http.changePassword(username, current, fresh.first, keep) },
+            ) {
+                session.say(
+                    if (keep) "Your password was changed"
+                    else "Your password was changed, and your other devices were signed out"
+                )
+                onDone()
+            }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+        Text("Change password", Modifier.semantics { heading() }, style = Type.title)
+        Labeled("Current password", current, { current = it }, content = ContentType.Password, secret = true)
+        FreshFields(fresh, ::go)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = Size.row).toggleable(keep, role = Role.Checkbox) { keep = it },
+            Arrangement.spacedBy(Space.s),
+            Alignment.CenterVertically,
+        ) {
+            Checkbox(
+                keep,
+                null,
+                colors =
+                    CheckboxDefaults.colors(
+                        checkedColor = palette.pen,
+                        checkmarkColor = palette.onPen,
+                        uncheckedColor = palette.ink2,
+                    ),
+            )
+            Text("Keep my other devices signed in", style = Type.body)
+        }
+        Trouble(t)
+        Btn(
+            if (t.busy) "Changing" else "Change password",
+            Modifier.fillMaxWidth(),
+            primary = true,
+            enabled = !t.busy,
+            onClick = ::go,
+        )
+    }
+}

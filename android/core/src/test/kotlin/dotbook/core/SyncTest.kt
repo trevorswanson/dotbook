@@ -53,7 +53,7 @@ class SyncTest {
     private val page = "d/$today"
 
     private inner class Phone(name: String, val wall: () -> Long = System::currentTimeMillis) {
-        val signedIn = Http(ADDRESS).signIn(PASS, name)
+        val signedIn = Http(ADDRESS).signInWithServerPassword(PASS, name)
         val link = Http(ADDRESS, signedIn.token)
         val disk = MemoryDisk()
         var journal: Journal = open()
@@ -200,8 +200,8 @@ class SyncTest {
 
     @Test
     fun wrongPasswordAndWrongAddress() {
-        assertThrows(SignInNeeded::class.java) { Http(ADDRESS).signIn("nope", "X") }
-        assertThrows(java.io.IOException::class.java) { Http("http://127.0.0.1:1").signIn(PASS, "X") }
+        assertThrows(SignInNeeded::class.java) { Http(ADDRESS).signInWithServerPassword("nope", "X") }
+        assertThrows(java.io.IOException::class.java) { Http("http://127.0.0.1:1").signInWithServerPassword(PASS, "X") }
         assertEquals("https://journal.example.com", Http.cleanAddress(" journal.example.com/ "))
     }
 

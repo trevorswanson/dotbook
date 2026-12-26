@@ -1,9 +1,11 @@
 import { effect, signal } from '@preact/signals'
+import { type Account, mayTakeOver } from './core/account'
 import { Clock, randomId } from './core/clock'
 import { type Day, dayOf, timeLabel } from './core/dates'
 import { IdbDisk } from './core/disk'
 import { Http } from './core/http'
 import { Journal, type Undo } from './core/journal'
+import { type Kdf, newKdf, signInSecret } from './core/secret'
 import { Store } from './core/store'
 import { Syncer, type SyncState } from './core/sync'
 
@@ -26,6 +28,21 @@ export const clock = (t: string) => timeLabel(t, journal.hours24)
 const DEVICE = 'dotbook-device'
 export const deviceId = () => localStorage.getItem(DEVICE)
 
+const ACCOUNT = 'dotbook-account'
+/** Whose journal this browser has. */
+export const account = signal<Account | null>(JSON.parse(localStorage.getItem(ACCOUNT) ?? 'null'))
+function remember(a: Account) {
+  localStorage.setItem(ACCOUNT, JSON.stringify(a))
+  account.value = a
+}
+export async function whoAmI() {
+  try {
+    remember((await http.call<{ account: Account }>('GET', '/api/me')).account)
+  } catch {
+    /* offline: what was known before will do */
+  }
+}
+
 export async function openJournal() {
   // Two tabs share a device but need their own clocks, so each adds two letters.
   const store = new Store(new Clock((deviceId() ?? 'new') + randomId(2)), disk)
@@ -43,6 +60,7 @@ export async function openJournal() {
   })
   syncer.start()
   ready.value = 'open'
+  if (!account.value) void whoAmI()
   void navigator.storage?.persist?.()
 }
 
@@ -56,12 +74,55 @@ export async function start() {
   }
 }
 
-export async function signIn(password: string, device: string) {
-  const out = await http.call<{ device: { id: string } }>('POST', '/api/login', { password, device, cookie: true })
+/** Signing in to another account over a journal that is here would send that journal to it. */
+export class OtherAccount extends Error {
+  constructor(public username: string) {
+    super('other_account')
+  }
+}
+
+async function enter(path: string, body: object, device: string) {
+  const out = await http.call<{ account: Account; device: { id: string } }>('POST', path, {
+    ...body,
+    device,
+    cookie: true,
+  })
+  const mine = account.value
+  if (deviceId() && !mayTakeOver(mine, out.account)) {
+    await http.call('POST', '/api/logout', {})
+    throw new OtherAccount(mine?.username ?? '')
+  }
+  remember(out.account)
   localStorage.setItem(DEVICE, out.device.id)
   if (ready.value === 'open') syncer.nudge()
   else await openJournal()
 }
+
+const newLogin = async (password: string) => {
+  const kdf = newKdf()
+  return { kdf, secret: await signInSecret(password, kdf) }
+}
+async function secretFor(username: string, password: string) {
+  const { kdf } = await http.call<{ kdf: Kdf }>('POST', '/api/kdf', { username })
+  return signInSecret(password, kdf)
+}
+
+export const signIn = async (username: string, password: string, device: string) =>
+  enter('/api/login', { username, secret: await secretFor(username, password) }, device)
+/** Names the first account. serverPassword shows that this is its owner. */
+export const claim = async (serverPassword: string, username: string, password: string, device: string) =>
+  enter('/api/claim', { password: serverPassword, username, ...(await newLogin(password)) }, device)
+export async function resetPassword(code: string, username: string, password: string, device: string) {
+  const mine = account.value
+  if (deviceId() && mine?.username && mine.username !== username) throw new OtherAccount(mine.username)
+  await enter('/api/reset', { code, ...(await newLogin(password)) }, device)
+}
+export const changePassword = async (username: string, current: string, password: string, keep: boolean) =>
+  http.call('POST', '/api/password', {
+    current: await secretFor(username, current),
+    ...(await newLogin(password)),
+    keep,
+  })
 
 export async function signOut() {
   syncer.stop()
@@ -73,6 +134,7 @@ export async function signOut() {
   await journal.store.saved()
   await disk.erase()
   localStorage.removeItem(DEVICE)
+  localStorage.removeItem(ACCOUNT)
   location.href = '/'
 }
 

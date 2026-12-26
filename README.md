@@ -21,7 +21,7 @@ Copy [compose.yaml](compose.yaml), set a password of at least 10 characters, and
 DOTBOOK_PASSWORD='something long' docker compose up -d
 ```
 
-Then open port 8420 and sign in with that password. The data folder must belong to the user in `user:`. On Unraid:
+Then open port 8420, enter that password once, and choose the username and password you will sign in with. The data folder must belong to the user in `user:`. On Unraid:
 
 ```sh
 mkdir -p /mnt/user/appdata/dotbook && chown 99:100 /mnt/user/appdata/dotbook
@@ -49,6 +49,14 @@ background and can't follow a login page. Dotbook has its own sign-in, with a to
 
 **Updates** are safe to automate. Before changing the database, the server saves a copy to `backups/`, and if the change
 fails it stops with the old data untouched. It also saves a copy every day and keeps 14.
+
+**If you forget your password,** make a link to choose a new one, and open it within an hour:
+
+```sh
+docker exec dotbook /dotbook reset yourname
+```
+
+This signs out your devices, which keep what they haven't sent until you sign in on them again.
 
 **To restore a backup,** stop the container, delete `dotbook.db`, `dotbook.db-wal` and `dotbook.db-shm`, copy a file
 from `backups/` to `dotbook.db`, and start it. Devices then send back anything the backup lacked, and those you signed out

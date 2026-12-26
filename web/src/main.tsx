@@ -4,13 +4,14 @@ import './styles.css'
 import { render } from 'preact'
 import { flushSync } from 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
+import { ResetPage, SignIn } from './account'
 import { Capture } from './capture'
 import { reviewTarget } from './core/capture'
 import { addMonths, isMonth, monthOf } from './core/dates'
 import { ItemSheet } from './item'
 import { CollectionPage, CollectionsPage, DayPage, dayFrom, FuturePage, MigratePage, MonthPage } from './pages'
 import { ReviewHome, ReviewPage } from './review'
-import { SettingsPage, SignIn } from './settings'
+import { SettingsPage } from './settings'
 import { go, journal, path, ready, start, syncState, toast, today } from './state'
 import { Link, Sheet, typing } from './ui'
 
@@ -228,6 +229,12 @@ function Toast() {
 }
 
 export function App() {
+  if (path.value === '/reset' && ready.value !== 'loading')
+    return (
+      <main class="alone">
+        <ResetPage />
+      </main>
+    )
   switch (ready.value) {
     case 'loading':
       return null

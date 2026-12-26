@@ -1,90 +1,10 @@
 import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useState } from 'preact/hooks'
+import { AccountLine } from './account'
 import { dayLabel, dayOf } from './core/dates'
-import { SignInNeeded } from './core/sync'
 import { look, setLook } from './look'
-import { http, journal, say, signIn, signOut, syncer, syncState, today } from './state'
+import { http, journal, say, signOut, syncer, syncState, today } from './state'
 import { Choice, Sheet } from './ui'
-
-const browser = () => {
-  const ua = navigator.userAgent
-  const name = /Edg\//.test(ua)
-    ? 'Edge'
-    : /Firefox/.test(ua)
-      ? 'Firefox'
-      : /Chrome/.test(ua)
-        ? 'Chrome'
-        : /Safari/.test(ua)
-          ? 'Safari'
-          : 'Browser'
-  const on = /Android/.test(ua)
-    ? 'Android'
-    : /iPhone|iPad/.test(ua)
-      ? 'iOS'
-      : /Mac/.test(ua)
-        ? 'Mac'
-        : /Windows/.test(ua)
-          ? 'Windows'
-          : /Linux/.test(ua)
-            ? 'Linux'
-            : ''
-  return on ? `${name} on ${on}` : name
-}
-
-export function SignIn({ again }: { again?: () => void }) {
-  const [problem, setProblem] = useState('')
-  const [busy, setBusy] = useState(false)
-  return (
-    <form
-      class="signin"
-      onSubmit={async (e) => {
-        e.preventDefault()
-        const f = new FormData(e.currentTarget)
-        setBusy(true)
-        setProblem('')
-        try {
-          await signIn(String(f.get('password')), String(f.get('device')))
-          again?.()
-        } catch (err) {
-          const why = err instanceof Error ? err.message : ''
-          setProblem(
-            err instanceof SignInNeeded
-              ? 'That password is not right.'
-              : why === 'too_many_tries'
-                ? 'Too many tries. Wait half a minute, then try again.'
-                : 'The server did not answer. Check your connection and try again.',
-          )
-        }
-        setBusy(false)
-      }}
-    >
-      {!again && (
-        <>
-          <img src="/icon.svg" alt="" width={56} height={56} />
-          <h1>Dotbook</h1>
-        </>
-      )}
-      {again && <h2>Sign in again</h2>}
-      <input type="text" name="username" value="dotbook" autocomplete="username" hidden readOnly />
-      <label class="field">
-        Password
-        <input type="password" name="password" autocomplete="current-password" required autofocus />
-      </label>
-      <label class="field">
-        Name this device
-        <input name="device" defaultValue={browser()} maxLength={60} autocomplete="off" />
-      </label>
-      {problem && (
-        <p class="late" role="alert">
-          {problem}
-        </p>
-      )}
-      <button type="submit" class="primary wide" disabled={busy}>
-        {busy ? 'Signing in' : 'Sign in'}
-      </button>
-    </form>
-  )
-}
 
 const STATES = {
   synced: 'Everything is on the server.',
@@ -208,6 +128,9 @@ export function SettingsPage() {
           ]}
           onPick={(v) => journal.setHours24(v === 24)}
         />
+      </Group>
+      <Group title="Account">
+        <AccountLine onChange={() => void load()} />
       </Group>
       <Group title="Devices">
         {devices ? (
