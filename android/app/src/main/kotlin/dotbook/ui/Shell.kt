@@ -1,6 +1,5 @@
 package dotbook.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
@@ -91,25 +90,29 @@ fun Shell(session: Session, journal: Journal, start: Route = Route.Day(null)) {
             if (stack.lastOrNull() != to) stack += to
         }, { opened = it })
     }
-    BackHandler(stack.size > 1) { stack.removeAt(stack.lastIndex) }
+    val onSync: () -> Unit = { if (session.state == SyncState.signin) signing = true else nav.go(Route.Settings) }
 
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
-        SyncLine(session) { if (session.state == SyncState.signin) signing = true else nav.go(Route.Settings) }
+    Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-            key(route) {
-                when (route) {
-                    is Route.Day -> DayPage(session, journal, route.day ?: session.today, nav)
-                    is Route.Month -> MonthPage(session, journal, route.month ?: monthOf(session.today), nav)
-                    Route.Future -> FuturePage(session, journal, nav)
-                    Route.Topics -> CollectionsPage(session, journal, nav)
-                    is Route.Topic -> TopicPage(session, journal, route.id, nav)
-                    Route.Reviews -> ReviewHome(session, journal, nav)
-                    is Route.Review -> ReviewPage(session, journal, route.id, nav)
-                    is Route.Migrate -> MigratePage(session, journal, route.month, nav)
-                    Route.Settings -> SettingsPage(session, journal)
+            PageStack(stack) { shown ->
+                CompositionLocalProvider(LocalPageEnd provides { if (shown != Route.Settings) SettingsBtn(session, onSync) }) {
+                    Column {
+                        TroubleLine(session, onSync)
+                        when (shown) {
+                            is Route.Day -> DayPage(session, journal, shown.day ?: session.today, nav)
+                            is Route.Month -> MonthPage(session, journal, shown.month ?: monthOf(session.today), nav)
+                            Route.Future -> FuturePage(session, journal, nav)
+                            Route.Topics -> CollectionsPage(session, journal, nav)
+                            is Route.Topic -> TopicPage(session, journal, shown.id, nav)
+                            Route.Reviews -> ReviewHome(session, journal, nav)
+                            is Route.Review -> ReviewPage(session, journal, shown.id, nav)
+                            is Route.Migrate -> MigratePage(session, journal, shown.month, nav)
+                            Route.Settings -> SettingsPage(session, journal)
+                        }
+                    }
                 }
             }
-            NoticeBar(session, Modifier.align(Alignment.BottomCenter))
+            NoticeBar(session, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)))
         }
         // The keyboard needs the room more than the tabs do. A floating or real keyboard takes none, so keep clear of the system bar too.
         if (WindowInsets.isImeVisible) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime.union(WindowInsets.navigationBars))) else Tabs(route, nav)
@@ -121,7 +124,7 @@ fun Shell(session: Session, journal: Journal, start: Route = Route.Day(null)) {
 @Composable
 private fun Tabs(route: Route, nav: Nav) {
     val p = palette
-    Column(Modifier.background(p.sheet).windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))) {
+    Column(Modifier.background(p.sheet).windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
         Row(Modifier.fillMaxWidth().height(60.dp)) {
             for (t in TABS) {
@@ -135,17 +138,24 @@ private fun Tabs(route: Route, nav: Nav) {
     }
 }
 
+/** Settings, on every page. Says with a dot when the server is out of reach or needs something. */
 @Composable
-private fun SyncLine(session: Session, onClick: () -> Unit) {
+private fun SettingsBtn(session: Session, onClick: () -> Unit) {
     val p = palette
-    val bad = session.state == SyncState.signin || session.state == SyncState.refused || session.state == SyncState.blocked
-    val ink = if (bad) p.red else p.ink2
-    Row(Modifier.fillMaxWidth().padding(horizontal = Space.m), Arrangement.End) {
-        Row(Modifier.clip(RoundedCornerShape(Radius.control)).clickable(role = Role.Button, onClickLabel = "Settings", onClick = onClick).heightIn(min = 32.dp).padding(horizontal = Space.s), Arrangement.spacedBy(Space.s), Alignment.CenterVertically) {
-            Box(Modifier.size(9.dp).border(2.dp, ink, CircleShape).background(if (session.state == SyncState.synced) ink else ink.copy(alpha = 0f), CircleShape))
-            Quiet(session.state.label, color = ink)
-        }
+    val offline = session.state == SyncState.offline
+    Box {
+        IconBtn(Icons.settings, "Settings. ${session.state.label}", width = 40.dp, onClick = onClick)
+        if (offline || session.state.trouble) Box(
+            Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 4.dp).size(10.dp).background(if (offline) p.page else p.red, CircleShape).border(2.dp, if (offline) p.ink2 else p.red, CircleShape),
+        )
     }
+}
+
+/** Sync has stopped until the person does something, which is the one state worth a line of its own. */
+@Composable
+private fun TroubleLine(session: Session, onClick: () -> Unit) {
+    if (!session.state.trouble) return
+    Text(session.state.label, Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = Space.l, vertical = Space.s), color = palette.red, style = Type.small)
 }
 
 @Composable

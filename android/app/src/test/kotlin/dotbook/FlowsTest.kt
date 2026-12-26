@@ -1,10 +1,13 @@
 package dotbook
 
 import android.app.Application
+import androidx.activity.BackEventCompat
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dotbook.app.Session
+import dotbook.app.SyncState
 import dotbook.core.*
 import dotbook.ui.*
 import org.junit.Assert.*
@@ -19,7 +22,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [36], qualifiers = "w411dp-h2400dp-420dpi") // tall, so that nothing hides below the fold
 class FlowsTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private lateinit var session: Session
     private lateinit var journal: Journal
     private val today = Demo.TODAY // a Wednesday
@@ -241,6 +244,61 @@ class FlowsTest {
         press("Close")
         assertEquals("Write to the landlord", journal.items().single().text)
         assertEquals(0, shown("Two versions"))
+    }
+
+    /** Swipes back as far as [progress], and lets go when [release] says to. */
+    private fun swipeBack(progress: Float, release: Boolean? = null) = rule.runOnUiThread {
+        val back = rule.activity.onBackPressedDispatcher
+        back.dispatchOnBackStarted(BackEventCompat(0f, 900f, 0f, BackEventCompat.EDGE_LEFT))
+        back.dispatchOnBackProgressed(BackEventCompat(300f, 900f, progress, BackEventCompat.EDGE_LEFT))
+        if (release == true) back.onBackPressed() else if (release == false) back.dispatchOnBackCancelled()
+    }
+
+    @Test fun swipingBackShowsWhereItLeads() {
+        show()
+        log("Water the plants", "Task")
+        for ((name, title) in listOf("Month" to "Tasks for the month", "Future" to "Future log", "Collections" to "Put away", "Review" to "Daily migration")) {
+            if (name == "Collections") rule.runOnUiThread { journal.changeCollection(journal.addCollection("Old"), "archived" to true) }
+            tab(name)
+            rule.onNodeWithText(title).assertExists()
+            assertEquals(0, shown("Wednesday, Mar 10"))
+            swipeBack(.6f)
+            assertEquals("today shows under $name", 1, shown("Wednesday, Mar 10"))
+            assertEquals(1, shown(title))
+            rule.runOnUiThread { rule.activity.onBackPressedDispatcher.dispatchOnBackCancelled() }
+            assertEquals("letting go early stays", 0, shown("Wednesday, Mar 10"))
+            assertEquals(1, shown(title))
+            swipeBack(.6f, release = true)
+            assertEquals(1, shown("Wednesday, Mar 10"))
+            assertEquals(0, shown(title))
+        }
+        rule.runOnUiThread { assertFalse("then Android takes over", rule.activity.onBackPressedDispatcher.hasEnabledCallbacks()) }
+    }
+
+    @Test fun backGoesThroughEveryPageOpened() {
+        show { addCollection("Trip") }
+        tab("Collections")
+        press("Trip")
+        rule.onNodeWithContentDescription("Settings. Synced").performClick()
+        rule.onNodeWithText("Week starts on").assertExists()
+        swipeBack(.5f)
+        rule.onNodeWithText("Nothing here yet", substring = true).assertExists()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        assertEquals(0, shown("Week starts on"))
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } // the button, without a swipe
+        rule.onNodeWithContentDescription("Search").assertExists()
+    }
+
+    @Test fun aWarningOnlyWhenSyncNeedsSomething() {
+        show()
+        rule.onNodeWithContentDescription("Settings. Synced").assertExists()
+        assertEquals(0, shown("Synced"))
+        rule.runOnUiThread { session.useForTest(journal, today, SyncState.offline) }
+        rule.onNodeWithContentDescription("Settings. Offline").assertExists()
+        assertEquals(0, shown("Offline"))
+        rule.runOnUiThread { session.useForTest(journal, today, SyncState.refused) }
+        press("Sync problem")
+        rule.onNodeWithText("The server refused a change. Update the server, then try again.").assertExists()
     }
 
     @Test fun midnight() {
