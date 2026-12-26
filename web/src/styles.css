@@ -68,7 +68,7 @@ nav {
 .page { max-width: var(--size-column); margin: 0 auto; padding: var(--space-s) var(--space-l) var(--space-l); display: flex; flex-direction: column; min-width: 0; }
 .shell .page:first-of-type { min-height: calc(100dvh - 60px - env(safe-area-inset-bottom)); }
 .facing { display: none; }
-header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-m); margin: var(--space-s) 0 var(--space-m); padding-right: 36px; gap: var(--space-xs); }
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-xs); margin: var(--space-s) 0 var(--space-m); padding-right: 36px; }
 .turn { display: flex; margin: -6px 0; }
 .turn .icon { width: 36px; }
 header:has(.turn) h1 { font-size: clamp(1.4rem, 6.2vw, 1.75rem); } /* "Wednesday, Mar 30" on one line */
