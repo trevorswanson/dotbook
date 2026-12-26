@@ -35,6 +35,7 @@ class PagesTest {
                 "nest" -> j.nest(id(), yes())
                 "shift" -> j.shift(id(), s(2).toInt())
                 "collection" -> { j.addCollection(s(1)); {} }
+                "review" -> j.finishReview(s(1))
                 "today" -> { today = s(1); {} }
                 "undo" -> { undo(); {} }
                 else -> error(s(0))
@@ -58,6 +59,7 @@ class PagesTest {
                 "left" -> arr(j.leftOpen(today).map(::words))
                 "waiting" -> arr(j.waitingFor(monthOf(today)).map(::words))
                 "nudge" -> j.nudge(today)?.let { JsonPrimitive("${it.kind} ${it.count}") } ?: JsonNull
+                "due" -> arr(j.dueReviews(today))
                 "events" -> arr(j.written(Kind.event, w[1], w[2]).map(::words))
                 "ahead" -> arr(j.comingUp(w[1], w[2]).map(::words))
                 else -> arr(lines(j.page(log(what))))

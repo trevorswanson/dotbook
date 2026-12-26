@@ -130,6 +130,20 @@ back from the devices.
 types and fields are stored and passed on. Changes to the protocol add things and never rename or reuse them. Each
 request carries a protocol number, and the server keeps accepting older ones.
 
+## Reminders for reviews
+
+A review is due when its week or month is over, something was logged in it, and it isn't done. Both apps then show it on
+today's page, after open tasks and what waits for the month.
+
+The Android app can also send a notification: at 7 PM on the last day, or at 9 AM the day after. The phone plans it
+itself, so it needs no push service and works without the server. It syncs first if it can, so that a review done in the
+browser isn't asked for again. Each review is asked for once, and not after the third day. WorkManager runs the check once
+a day, so it can come some time after the hour when the phone is asleep. That costs less than an exact alarm, which needs
+one more permission.
+
+The browser app has no notifications. A browser can't plan one for later while the page is closed (the Notification
+Triggers API was dropped), so the server would have to send it through Google's, Mozilla's or Apple's push service.
+
 ## Obsidian
 
 **Decision: the server writes a Markdown vault. It doesn't read one back.**

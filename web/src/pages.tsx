@@ -30,7 +30,7 @@ function Nudge() {
   const [text, to, verb] = {
     day: [`${n.count} open ${n.count === 1 ? 'task' : 'tasks'} from earlier days`, '/migrate', 'Migrate'],
     month: [`${n.count} waiting for ${month}`, '/migrate/month', `Set up ${month}`],
-    week: ['Last week is ready to look back on', '/review/' + n.id?.replace(':', '/'), 'Review'],
+    review: [`${n.id?.[0] === 'm' ? monthName(n.id.slice(2)).split(' ')[0] : 'Last week'} is ready to look back on`, '/review/' + n.id?.replace(':', '/'), 'Review'],
   }[n.kind]
   return <Link to={to} class="nudge"><Glyph name="migrated" /><span>{text}</span><strong>{verb}</strong></Link>
 }

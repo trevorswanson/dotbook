@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import dotbook.app.Remind
 import dotbook.app.Session
 import dotbook.core.*
 
@@ -28,11 +29,16 @@ fun reviewReady(id: String): String = (if (id[0] == 'm') monthName(id.drop(2)).s
 @Composable
 fun ReviewHome(session: Session, journal: Journal, nav: Nav) {
     val today = session.today
+    val setReminders = rememberReminders(session)
     PageFrame(session, journal) {
         Title("Review") { Btn("Settings") { nav.go(Route.Settings) } }
         val open = journal.leftOpen(today).size
         if (open > 0) Banner("$open open ${if (open == 1) "task" else "tasks"} from earlier days", "Migrate") { nav.go(Route.Migrate(false)) }
         for (id in journal.dueReviews(today)) Banner(reviewReady(id), "Review") { nav.go(Route.Review(id)) }
+        if (session.remind == null) {
+            Quiet("Get a notification when a week or month is ready to review?", Modifier.padding(bottom = Space.s))
+            Chips(Modifier.padding(bottom = Space.m)) { Btn("Remind me") { setReminders(Remind.morning) }; Btn("No thanks", quiet = true) { setReminders(Remind.off) } }
+        }
         AllReviews(session, journal, nav)
     }
 }

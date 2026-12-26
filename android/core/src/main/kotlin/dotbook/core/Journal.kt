@@ -27,7 +27,7 @@ data class Filled(val days: Set<String>, val months: Set<String>)
 data class ReviewMonth(val month: String, val weeks: List<String>)
 enum class Stage { done, begun }
 data class ReviewState(val answers: List<String>, val done: Long?)
-data class Nudge(val kind: What, val count: Int, val id: String? = null) { enum class What { day, month, conflict, week } }
+data class Nudge(val kind: What, val count: Int, val id: String? = null) { enum class What { day, month, conflict, review } }
 data class Added(val id: String, val at: Place, val undo: Undo)
 typealias Undo = () -> Unit
 
@@ -200,9 +200,7 @@ class Journal(val store: Store, private val now: () -> Long = System::currentTim
         leftOpen(today).size.let { if (it > 0) return Nudge(Nudge.What.day, it) }
         (waitingFor(month).size + leftInMonths(month).size).let { if (it > 0) return Nudge(Nudge.What.month, it) }
         conflicts().let { if (it.isNotEmpty()) return Nudge(Nudge.What.conflict, it.size, it[0].item) }
-        val last = addDays(weekStart(today, firstWeekday), -7)
-        val wrote = items().any { it.log >= "d/$last" && it.log < "d/" + addDays(last, 7) }
-        return if (wrote && review("w:$last").done == null) Nudge(Nudge.What.week, 0, "w:$last") else null
+        return dueReviews(today).firstOrNull()?.let { Nudge(Nudge.What.review, 0, it) }
     }
     /** Last week and last month, if something was logged on their days and they haven't been reviewed. */
     fun dueReviews(today: String): List<String> {
@@ -210,6 +208,10 @@ class Journal(val store: Store, private val now: () -> Long = System::currentTim
         val month = monthOf(today)
         return listOf(Triple("w:" + addDays(week, -7), addDays(week, -7), week), Triple("m:" + addMonths(month, -1), addMonths(month, -1) + "-01", "$month-01"))
             .filter { (id, from, next) -> review(id).done == null && items().any { it.log >= "d/$from" && it.log < "d/$next" } }.map { it.first }
+    }
+    /** The due reviews to remind about: only for the first three days, in case the phone was off on the first. */
+    fun reviewsToRemind(today: String): List<String> = dueReviews(today).filter {
+        daysBetween(if (it[0] == 'w') weekStart(today, firstWeekday) else monthOf(today) + "-01", today) < 3
     }
     fun search(query: String): List<Item> {
         val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }

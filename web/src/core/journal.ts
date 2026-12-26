@@ -249,7 +249,7 @@ export class Journal {
   get firstWeekday() { const v = this.get('settings', 'weekStart'); return typeof v === 'number' ? v : 1 }
 
   /** The one thing worth a nudge now, most basic first. */
-  nudge(today: Day): { kind: 'month' | 'day' | 'week' | 'conflict'; count: number; id?: string } | null {
+  nudge(today: Day): { kind: 'month' | 'day' | 'review' | 'conflict'; count: number; id?: string } | null {
     const month = monthOf(today)
     const day = this.leftOpen(today).length
     if (day) return { kind: 'day', count: day }
@@ -257,10 +257,8 @@ export class Journal {
     if (waiting) return { kind: 'month', count: waiting }
     const clash = this.conflicts()[0]
     if (clash) return { kind: 'conflict', count: this.conflicts().length, id: clash.item }
-    const last = addDays(weekStart(today, this.firstWeekday), -7)
-    const wrote = this.items().some((i) => i.log >= 'd/' + last && i.log < 'd/' + addDays(last, 7))
-    if (wrote && !this.review('w:' + last).done) return { kind: 'week', count: 0, id: 'w:' + last }
-    return null
+    const review = this.dueReviews(today)[0]
+    return review ? { kind: 'review', count: 0, id: review } : null
   }
   /** Last week and last month, if something was logged on their days and they haven't been reviewed. */
   dueReviews(today: Day): string[] {

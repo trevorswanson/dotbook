@@ -32,6 +32,7 @@ class Book {
       nest: () => j.nest(this.id(a), b),
       shift: () => j.shift(this.id(a), b),
       collection: () => { j.addCollection(a) },
+      review: () => j.finishReview(a),
       today: () => { this.today = a },
       undo: () => this.undo(),
     }
@@ -53,6 +54,7 @@ class Book {
     if (view === 'left') return j.leftOpen(this.today).map(this.words)
     if (view === 'waiting') return j.waitingFor(monthOf(this.today)).map(this.words)
     if (view === 'nudge') { const n = j.nudge(this.today); return n && `${n.kind} ${n.count}` }
+    if (view === 'due') return j.dueReviews(this.today)
     if (view === 'events') return j.written('event', a, b).map(this.words)
     if (view === 'ahead') return j.comingUp(a, b).map(this.words)
     if (view === 'item') return { ...j.item(this.id(what.slice(5))) }

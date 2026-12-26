@@ -96,7 +96,7 @@ private fun NudgeBanner(session: Session, journal: Journal, nav: Nav) {
         Nudge.What.conflict -> Banner(if (n.count == 1) "A bullet was changed on two devices" else "${n.count} bullets were changed on two devices", "Look") {
             if (journal.item(n.id!!) != null) nav.open(n.id!!) else nav.go(Route.Review(n.id!!))
         }
-        Nudge.What.week -> Banner("Last week is ready to look back on", "Review") { nav.go(Route.Review(n.id!!)) }
+        Nudge.What.review -> Banner(reviewReady(n.id!!), "Review") { nav.go(Route.Review(n.id!!)) }
     }
 }
 
