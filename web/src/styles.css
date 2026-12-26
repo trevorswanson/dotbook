@@ -148,7 +148,7 @@ button.bullet[aria-pressed='true'] { background: none; }
 
 /* ---- pieces ---- */
 .nudge { display: flex; align-items: center; width: 100%; gap: var(--space-s); padding: var(--space-s) var(--space-m); min-height: 52px; margin-bottom: var(--space-m); border: 1px solid var(--pen); border-radius: var(--radius-control); background: var(--pen-soft); color: var(--ink); text-decoration: none; text-align: left; }
-.nudge span { flex: 1; }
+.nudge span { flex: 1; text-wrap: balance; }
 .nudge strong, .nudge .glyph { color: var(--pen); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-s); }
 .chips button { padding: 0 var(--space-m); }
