@@ -87,12 +87,16 @@ def bounds(n):
 
 def scroll_to(label, field=False):
     """Scrolls down the page until all of it shows. Stays in the upper half, where no keyboard is."""
-    for _ in range(12):
+    for i in range(12):
         n = find(label, exact=True, field=field)
         if n is not None and bounds(n)[3] - bounds(n)[1] > 60:
             return
-        shell("input swipe 540 1000 540 500 400")
+        # From different heights, because a drag that starts in a text field may be for the field.
+        y = 1000 - 70 * (i % 4)
+        shell(f"input swipe 540 {y} 540 {y - 500} 400")
         time.sleep(0.8)
+        seen = [(t, bounds(n)) for n in nodes() for t in [n.get("text") or n.get("content-desc")] if t]
+        print(f"swipe {i} for {label}:", seen)
     shot("failed")
     sys.exit(f"could not scroll to: {label}")
 
