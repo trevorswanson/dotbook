@@ -10,10 +10,10 @@ import (
 )
 
 const (
-	freeTries   = 5                // wrong passwords from one address before it has to wait
-	longestWait = 30 * time.Second // for one address
-	allTries    = 60               // wrong passwords in a minute from everywhere, before everyone has to wait
-	forgetAfter = time.Hour
+	freeTries    = 5                // wrong passwords from one address before it has to wait
+	longestWait  = 30 * time.Second // for one address
+	accountTries = 60               // wrong passwords in a minute for one account, from everywhere, before it has to wait
+	forgetAfter  = time.Hour
 )
 
 type tries struct {
@@ -23,27 +23,31 @@ type tries struct {
 }
 
 // limiter slows down guessing. It counts each address by itself, so that someone who guesses from one place
-// can't keep the owner from signing in at another.
+// can't keep the owner from signing in at another. Guesses at one account from many places are counted by account, so
+// that they don't keep other people out.
 type limiter struct {
-	mu     sync.Mutex
-	from   map[string]*tries
-	minute time.Time
-	all    int
+	mu       sync.Mutex
+	from     map[string]*tries
+	minute   time.Time
+	accounts map[string]int // wrong passwords this minute
 }
 
-// try runs check, unless this address has to wait. Tries are checked one at a time, so sending many at once doesn't help.
-func (l *limiter) try(from string, now time.Time, check func() bool) (ok bool, wait time.Duration) {
+func newLimiter() limiter { return limiter{from: map[string]*tries{}, accounts: map[string]int{}} }
+
+// try runs check, unless this address or account has to wait. Tries are checked one at a time, so sending many at once doesn't help.
+func (l *limiter) try(from, account string, now time.Time, check func() bool) (ok bool, wait time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if now.Sub(l.minute) >= time.Minute {
-		l.minute, l.all = now, 0
+		l.minute = now
+		clear(l.accounts)
 		for k, t := range l.from {
 			if now.Sub(t.last) > forgetAfter {
 				delete(l.from, k)
 			}
 		}
 	}
-	if l.all >= allTries {
+	if l.accounts[account] >= accountTries {
 		return false, l.minute.Add(time.Minute).Sub(now)
 	}
 	t := l.from[from]
@@ -58,7 +62,7 @@ func (l *limiter) try(from string, now time.Time, check func() bool) (ok bool, w
 		t = &tries{}
 		l.from[from] = t
 	}
-	l.all++
+	l.accounts[account]++
 	t.last = now
 	if t.failures++; t.failures >= freeTries {
 		t.blocked = now.Add(min(longestWait, time.Second<<min(t.failures-freeTries, 5)))
