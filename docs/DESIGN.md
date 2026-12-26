@@ -1,6 +1,6 @@
 # Dotbook design
 
-A digital bullet journal for one person. One small container holds the data. A browser app and a native
+A digital bullet journal. Each person has a journal of their own. One small container holds the data. A browser app and a native
 Android app both work offline and sync through it.
 
 ## What it has to be good at
@@ -196,11 +196,26 @@ on the day, so the server also writes just after midnight in its time zone (`TZ`
 | Android | Kotlin, Jetpack Compose, SQLite | Native. The sync engine and page logic are plain Kotlin, tested on the JVM against the real server. |
 | Shared rules | `spec/*.json` | The date reader, page rules, clock and merge exist in two or three languages. All of them run the same test cases. |
 
-## Sign-in
+## Accounts and sign-in
 
-One password, set in the environment, and a separate revocable token for each device. The apps can't follow a
-proxy's login redirect in the background, so a forward-auth proxy must not sit in front of `/api`. The app does
-its own sign-in for that reason.
+Each account has one journal, and each journal is a SQLite file of its own. `accounts.db` holds the accounts and their
+devices. The first account owns `dotbook.db`, the journal from before there were accounts; the others are in
+`journals/<id>/dotbook.db`. The alternative was an owner on every record in one file. Separate files mean that sync and
+backups work on one journal as before, that one can be restored or deleted by itself, and that a mistake in a query can't
+show one person another's entries. A journal is opened when it is needed and closed after ten idle minutes.
+
+**The server never sees a password.** The device runs it through Argon2id with a salt from `POST /api/kdf` and sends a
+secret made from the result. The other half of the result is kept on the device, for encrypting the journal later. The
+server keeps a SHA-256 of the secret, which is enough because the slow part is done: a guess still costs an Argon2id run.
+A name without an account gets a made-up salt, always the same one, so that asking doesn't tell who has an account.
+
+**The first account** starts without a username. Until it is claimed, `DOTBOOK_PASSWORD` signs in to it, as it always did,
+so devices and apps from before accounts keep working. `POST /api/claim` takes that password once, with a username and a
+new password. After that `DOTBOOK_PASSWORD` does nothing.
+
+Every device has a token of its own, which ends when it is signed out, after 90 days without use, and when the password is
+changed on another device. The apps can't follow a proxy's login redirect in the background, so a forward-auth proxy must
+not sit in front of `/api`.
 
 ## Database upgrades
 

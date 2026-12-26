@@ -35,7 +35,7 @@ docker compose pull && docker compose up -d
 
 | Variable | |
 |---|---|
-| `DOTBOOK_PASSWORD` or `DOTBOOK_PASSWORD_FILE` | Required. Changing it doesn't sign out devices; do that in Settings. |
+| `DOTBOOK_PASSWORD` or `DOTBOOK_PASSWORD_FILE` | Required until the first account has a username and password of its own. Changing it doesn't sign out devices; do that in Settings. |
 | `DOTBOOK_VAULT` | A folder to keep the journal in as Markdown. Give it a folder of its own inside your vault. It is one way: edits made in Obsidian are set aside, not read back. |
 | `TZ` | Your time zone, such as `Europe/Amsterdam`, so that the Markdown copy knows which day it is. Defaults to UTC. |
 | `DOTBOOK_DATA`, `DOTBOOK_ADDR` | Default to `/data` and `:8080`. |
@@ -51,8 +51,12 @@ background and can't follow a login page. Dotbook has its own sign-in, with a to
 fails it stops with the old data untouched. It also saves a copy every day and keeps 14.
 
 **To restore a backup,** stop the container, delete `dotbook.db`, `dotbook.db-wal` and `dotbook.db-shm`, copy a file
-from `backups/` to `dotbook.db`, and start it. Devices then send back anything the backup lacked. A device that you signed
-out after the backup was made is signed in again, so check the list in Settings.
+from `backups/` to `dotbook.db`, and start it. Devices then send back anything the backup lacked, and those you signed out
+stay out. Sign-ins are in `accounts.db`, with copies in `backups/accounts/`. Restoring one of those signs out every device.
+Journals of other accounts have a folder each in `journals/`, with their own `backups/`.
+
+**To go back to a version from before accounts,** restore the copy named `before-v2-…` in the same way, and then start the
+older version. It refuses the newer file.
 
 **If you lose a phone,** sign it out under Devices in Settings on another device. It can't sync from then on, but it keeps
 the copy of the journal that it already has, so rely on the phone's own lock, or erase it with Google's Find Hub.
