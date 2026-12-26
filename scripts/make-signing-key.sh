@@ -2,6 +2,7 @@
 # Makes the key that signs the Android app and stores it in this repository's Actions secrets. Run it once.
 # Needs the GitHub CLI, signed in, and either keytool (part of any JDK) or Docker.
 set -eu
+umask 077
 repo=${1:-trevorswanson/dotbook}
 file=dotbook.keystore
 [ ! -e "$file" ] || { echo "$file is already here. Phones only take updates signed with the same key, so keep using that one."; exit 1; }
