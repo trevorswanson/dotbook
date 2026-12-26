@@ -22,11 +22,14 @@ fun daysBetween(a: String, b: String) = ChronoUnit.DAYS.between(date(a), date(b)
 
 private fun fmt(p: String) = DateTimeFormatter.ofPattern(p, Locale.US)
 private val LONG = fmt("EEEE, MMMM d")
+private val TITLE = fmt("EEEE, MMM d")
 private val SHORT = fmt("EEE, MMM d")
 private val SHORT_YEAR = fmt("MMM d, yyyy")
 private val MONTH = fmt("MMMM yyyy")
 
 fun longDay(day: String): String = date(day).format(LONG)
+/** The title of a day's page: short enough for one line on a phone. */
+fun dayTitle(day: String): String = date(day).format(TITLE)
 fun monthName(month: String): String = if (month == "someday") "Someday" else YearMonth.parse(month).format(MONTH)
 fun weekdayLetter(day: String): String = DayOfWeek.from(date(day)).name.take(1)
 

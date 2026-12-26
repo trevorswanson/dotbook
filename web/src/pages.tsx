@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { Capture } from './capture'
-import { addDays, addMonths, dayLabel, daysIn, isDay, longDay, monthName, monthOf, weekday, weekdayName, weekStart, type Day, type Month } from './core/dates'
+import { addDays, addMonths, dayLabel, dayTitle, daysIn, isDay, longDay, monthName, monthOf, weekday, weekdayName, weekStart, type Day, type Month } from './core/dates'
 import type { Habit, Item } from './core/journal'
 import { plainLine, Row, Rows, whenLabel } from './item'
 import { Sorter } from './sorter'
@@ -40,7 +40,7 @@ export function DayPage({ day }: { day: Day }) {
     <div class="spread">
       <section class="page">
         <header>
-          <div><h1>{longDay(day)}</h1><p class="quiet">{isToday ? 'Today' : <Link to="/">Back to today</Link>}</p></div>
+          <div><h1>{dayTitle(day)}</h1><p class="quiet">{isToday ? 'Today' : <Link to="/">Back to today</Link>}</p></div>
           <Turn back={path(addDays(day, -1))} next={path(addDays(day, 1))} label="day" />
         </header>
         {isToday && <Nudge />}

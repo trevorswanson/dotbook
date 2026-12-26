@@ -53,7 +53,7 @@ fun DayPage(session: Session, journal: Journal, day: String, nav: Nav) {
     val isToday = day == today
     val log = "d/$day"
     PageFrame(session, journal, log) {
-        Title(longDay(day), if (isToday) "Today" else "Back to today", if (isToday) null else ({ nav.go(Route.Day(null)) })) {
+        Title(dayTitle(day), if (isToday) "Today" else "Back to today", if (isToday) null else ({ nav.go(Route.Day(null)) })) {
             fun to(d: String) = nav.go(Route.Day(d.takeIf { it != today }))
             IconBtn(Icons.back, "Previous day") { to(addDays(day, -1)) }
             IconBtn(Icons.next, "Next day") { to(addDays(day, 1)) }

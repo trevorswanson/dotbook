@@ -16,7 +16,7 @@ async function open(browser: Browser, options: object, device: string, signIn = 
     await page.getByLabel('Password').fill(PASSWORD)
     await page.getByLabel('Name this device').fill(device)
     await page.getByRole('button', { name: 'Sign in' }).click()
-    await expect(page.getByRole('heading', { name: 'Wednesday, March 10' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Wednesday, Mar 10' })).toBeVisible()
     await synced(page)
   }
   return { context, page }

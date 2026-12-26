@@ -33,6 +33,8 @@ const fmt = (o: Intl.DateTimeFormatOptions) => {
   return (d: Day) => f.format(utc(d))
 }
 export const longDay = fmt({ weekday: 'long', month: 'long', day: 'numeric' })
+/** The title of a day's page: short enough for one line on a phone. */
+export const dayTitle = fmt({ weekday: 'long', month: 'short', day: 'numeric' })
 export const weekdayName = fmt({ weekday: 'long' })
 const shortDayF = fmt({ weekday: 'short', month: 'short', day: 'numeric' })
 const shortYearF = fmt({ month: 'short', day: 'numeric', year: 'numeric' })
