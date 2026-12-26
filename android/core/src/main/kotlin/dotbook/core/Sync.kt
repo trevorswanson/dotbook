@@ -59,8 +59,11 @@ fun exchange(store: Store, link: Link, wall: () -> Long = System::currentTimeMil
     }
 }
 
-/** Whose journal a device has. The username is empty until the first account has been set up. */
-data class Account(val id: String, val username: String, val admin: Boolean) {
+/**
+ * Whose journal a device has. The username is empty until the first account has been set up. An account that was made
+ * at the sign-in provider has no [password].
+ */
+data class Account(val id: String, val username: String, val admin: Boolean, val password: Boolean = true) {
     /**
      * Whether a device that has the journal of [had] may sign in to this account. If not, that journal would be sent
      * here.
@@ -76,10 +79,24 @@ data class Account(val id: String, val username: String, val admin: Boolean) {
         }
 }
 
-/** [claimed]: the first account has a username and password. [open]: anyone may make an account. */
-class About(val claimed: Boolean, val open: Boolean)
+/**
+ * [claimed]: the first account has a username and password. [open]: anyone may make an account. [provider]: the name of
+ * another service to sign in with, or empty.
+ */
+class About(val claimed: Boolean, val open: Boolean, val provider: String)
 
-class SignedIn(val device: String, val token: String, val account: Account?)
+/** What signing in at the provider came to. */
+sealed interface Arrived
+
+class SignedIn(val device: String, val token: String, val account: Account?) : Arrived
+
+/** There is no account yet for whoever signed in at the provider. */
+class NewHere(val suggestion: String) : Arrived
+
+/** Kept on the phone while the browser is open. It shows that the ticket that comes back is for this phone. */
+fun newProof(): String = hex(ByteArray(32).also { java.security.SecureRandom().nextBytes(it) })
+
+private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
 
 class Http(address: String, private val token: String = "") : Link {
     val base = cleanAddress(address)
@@ -119,7 +136,7 @@ class Http(address: String, private val token: String = "") : Link {
                 code == 404 -> throw NotFound()
                 reason == "clock" -> throw ClockRefused(out["now"]!!.jsonPrimitive.long)
                 code == 429 -> throw TooManyTries()
-                code in listOf(400, 403, 409, 413, 422) -> throw Refused(reason)
+                code in listOf(400, 403, 409, 413, 422) || reason == "provider_failed" -> throw Refused(reason)
                 else -> throw IOException("The server answered $code")
             }
         } finally {
@@ -164,7 +181,11 @@ class Http(address: String, private val token: String = "") : Link {
     fun about(): About? =
         try {
             val o = call("GET", "/api/server")
-            About(o["claimed"]!!.jsonPrimitive.boolean, o["open"]?.jsonPrimitive?.boolean == true)
+            About(
+                o["claimed"]!!.jsonPrimitive.boolean,
+                o["open"]?.jsonPrimitive?.boolean == true,
+                o["provider"]?.jsonPrimitive?.content.orEmpty(),
+            )
         } catch (_: NotFound) {
             null
         }
@@ -177,6 +198,37 @@ class Http(address: String, private val token: String = "") : Link {
             put("username", username)
             put("secret", secretFor(username, password))
         }
+
+    /** The page of the sign-in provider. It ends with a link that starts with [app] and opens the app. */
+    fun providerPage(app: String, proof: String): String =
+        call(
+                "POST",
+                "/api/provider/start",
+                buildJsonObject {
+                    put("app", app)
+                    put(
+                        "challenge",
+                        hex(java.security.MessageDigest.getInstance("SHA-256").digest(proof.toByteArray())),
+                    )
+                },
+            )
+            .text("url")
+
+    /** Hands in the ticket from that link. Someone new calls this again with the [username] they chose. */
+    fun fromProvider(ticket: String, proof: String, device: String, username: String = ""): Arrived {
+        val o =
+            call(
+                "POST",
+                "/api/provider/finish",
+                buildJsonObject {
+                    put("ticket", ticket)
+                    put("proof", proof)
+                    put("device", device)
+                    put("username", username)
+                },
+            )
+        return if ("new" in o) NewHere(o.text("username")) else signedIn(o)
+    }
 
     /** For a server from before accounts, or one whose first account has no username yet. */
     fun signInWithServerPassword(password: String, device: String) =
@@ -229,13 +281,21 @@ class Http(address: String, private val token: String = "") : Link {
                     put("device", device)
                 },
             )
-        // A device that was signed in already keeps the token it has.
-        return SignedIn(o["device"]!!.jsonObject.text("id"), o["token"]?.jsonPrimitive?.content ?: token, accountIn(o))
+        return signedIn(o)
     }
+
+    // A device that was signed in already keeps the token it has.
+    private fun signedIn(o: JsonObject) =
+        SignedIn(o["device"]!!.jsonObject.text("id"), o["token"]?.jsonPrimitive?.content ?: token, accountIn(o))
 
     private fun accountIn(o: JsonObject) =
         o["account"]?.jsonObject?.let {
-            Account(it.text("id"), it.text("username"), it["admin"]!!.jsonPrimitive.boolean)
+            Account(
+                it.text("id"),
+                it.text("username"),
+                it["admin"]!!.jsonPrimitive.boolean,
+                it["password"]?.jsonPrimitive?.boolean != false,
+            )
         }
 
     companion object {

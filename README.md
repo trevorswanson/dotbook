@@ -38,9 +38,12 @@ docker compose pull && docker compose up -d
 | `DOTBOOK_PASSWORD` or `DOTBOOK_PASSWORD_FILE` | Required until the first account has a username and password of its own. Changing it doesn't sign out devices; do that in Settings. |
 | `DOTBOOK_VAULT` | A folder to keep the journal in as Markdown. Give it a folder of its own inside your vault. It is one way: edits made in Obsidian are set aside, not read back. |
 | `TZ` | Your time zone, such as `Europe/Amsterdam`, so that the Markdown copy knows which day it is. Defaults to UTC. |
-| `DOTBOOK_URL` | The address where you open Dotbook, such as `https://journal.example.com`. Needed for mail. |
+| `DOTBOOK_URL` | The address where you open Dotbook, such as `https://journal.example.com`. Needed for mail and for single sign-on. |
 | `DOTBOOK_SMTP_URL` or `DOTBOOK_SMTP_URL_FILE` | Your mail server, such as `smtp://user:password@mail.example.com:587`, or `smtps://` for port 465. Write `@` in the user name as `%40`. |
 | `DOTBOOK_MAIL_FROM` | The sender, such as `Dotbook <dotbook@example.com>`. |
+| `DOTBOOK_OIDC_ISSUER` | The issuer address of your OpenID Connect provider, such as `https://auth.example.com`. |
+| `DOTBOOK_OIDC_CLIENT_ID`, `DOTBOOK_OIDC_CLIENT_SECRET` or `DOTBOOK_OIDC_CLIENT_SECRET_FILE` | What the provider gave you for Dotbook. |
+| `DOTBOOK_OIDC_NAME` | What the button says after "Sign in with". Defaults to `single sign-on`. |
 | `DOTBOOK_DATA`, `DOTBOOK_ADDR` | Default to `/data` and `:8080`. |
 
 **Use HTTPS.** Browsers only allow offline use over HTTPS, so put it behind your reverse proxy. The proxy should set
@@ -48,7 +51,8 @@ docker compose pull && docker compose up -d
 passwords also makes you wait to sign in.
 
 **Don't put a login proxy in front of it** (Authelia, Authentik forward auth and the like). The apps sync in the
-background and can't follow a login page. Dotbook has its own sign-in, with a token for each device that you can revoke.
+background and can't follow a login page. Dotbook has its own sign-in, with a token for each device that you can revoke,
+and can use such a service itself, as described under single sign-on.
 
 **Updates** are safe to automate. Before changing the database, the server saves a copy to `backups/`, and if the change
 fails it stops with the old data untouched. It also saves a copy every day and keeps 14.
@@ -59,6 +63,13 @@ the app, but whoever runs the server can read its files.
 
 **Mail** is optional. With it, people can reset a forgotten password themselves, after adding their address under Settings,
 Account, and the admin can let anyone register. Set the three mail variables, then add your own address to try it.
+
+**Single sign-on** is optional and works with any OpenID Connect provider, such as Authentik, Authelia, Keycloak or Pocket
+ID. Add Dotbook there as a confidential web client, with `https://journal.example.com/api/provider/callback` as the
+redirect address and the scopes `openid` and `profile`, and set the variables above. Then link your account in the browser
+under Settings, Account. New people are turned away until the admin lets them in under Settings, People. Their accounts
+have no password; the admin's reset link gives them one, in case the provider is gone. Signing out or turning off someone at
+the provider doesn't sign out their devices here, so turn off their account in Dotbook too.
 
 **If you forget your password** and have no mail, make a link to choose a new one, and open it within an hour:
 

@@ -31,7 +31,7 @@ export async function fillSignIn(page: Page, password: string, device: string) {
   await page.getByLabel('Username').fill(USER)
   await page.getByLabel('Password').fill(password)
   await page.getByLabel('Name this device').fill(device)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 }
 export const synced = (page: Page) => expect(page.locator('.sync.synced')).toBeAttached({ timeout: 15000 })
 export const row = (page: Page, text: string) => page.locator('.page').first().locator('.row', { hasText: text })

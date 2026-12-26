@@ -37,6 +37,10 @@ private const val BLOCKED =
 private val REFUSED =
     mapOf(
         "disabled" to "This account is turned off. Ask whoever runs this server.",
+        "taken" to "That is already in use here. Choose another one.",
+        "provider_failed" to "The sign-in service did not answer. Try again later, or sign in with your password.",
+        "provider_no_account" to
+            "Nobody here is linked to that sign-in. If you have an account, sign in with your password, and link it in the browser under Settings. If not, ask whoever runs this server.",
         "claimed" to "This server already has its first account. Go back to the address to sign in.",
         "bad_login" to
             "Use letters, digits, dots, dashes or underscores for the username, and start with a letter or digit.",
@@ -204,12 +208,15 @@ fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
     var device by rememberSaveable { mutableStateOf(Session.phoneName) }
     var step by rememberSaveable { mutableStateOf(Step.address) }
     var open by rememberSaveable { mutableStateOf(false) }
+    var provider by rememberSaveable { mutableStateOf("") }
+    val hasPassword = !again || session.account?.password != false
     val browse = rememberBrowser(session)
     val t = rememberTrying()
     fun reach() {
         if (address.isNotBlank())
             t.go(address, work = { Http(address).about() }) {
                 open = it?.open == true
+                provider = it?.provider.orEmpty()
                 step = if (it == null) Step.password else if (it.claimed) Step.account else Step.claim
             }
     }
@@ -286,23 +293,95 @@ fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
                     type = KeyboardType.Email,
                 )
         }
-        Labeled("Password", password, { password = it }, content = ContentType.Password, secret = true, go = ::go)
-        Labeled("Name this device", device, { device = it.take(60) })
+        if (hasPassword) {
+            Labeled("Password", password, { password = it }, content = ContentType.Password, secret = true, go = ::go)
+            Labeled("Name this device", device, { device = it.take(60) })
+        }
         Trouble(t)
-        Btn(
-            if (t.busy) "Signing in" else "Sign in",
-            Modifier.fillMaxWidth(),
-            primary = true,
-            enabled = !t.busy,
-            onClick = ::go,
-        )
+        if (hasPassword)
+            Btn(
+                if (t.busy) "Signing in" else "Sign in",
+                Modifier.fillMaxWidth(),
+                primary = true,
+                enabled = !t.busy,
+                onClick = ::go,
+            )
+        if (step == Step.account && provider.isNotEmpty())
+            Btn("Sign in with $provider", Modifier.fillMaxWidth(), primary = !hasPassword, enabled = !t.busy) {
+                t.go(address, work = { session.toProvider(address) }) {
+                    browse(it)
+                    onDone()
+                }
+            }
         // Links in mails open in the browser, so these start there too.
-        if (step == Step.account)
+        if (step == Step.account && hasPassword)
             Chips {
                 Btn("Forgot your password?", quiet = true) { browse(Http.cleanAddress(address) + "/forgot") }
                 if (open && !again)
                     Btn("Create an account", quiet = true) { browse(Http.cleanAddress(address) + "/register") }
             }
+    }
+}
+
+private const val TOO_LATE = "That took too long, or was started on another phone. Sign in again."
+
+/** Shown when the browser comes back from the sign-in provider. Someone new chooses a username here. */
+@Composable
+fun FromProvider(session: Session) {
+    val back = session.back ?: return
+    val address = remember { session.backFor }
+    var new by rememberSaveable(back.ticket) { mutableStateOf(false) }
+    var username by rememberSaveable(back.ticket) { mutableStateOf("") }
+    var device by rememberSaveable { mutableStateOf(Session.phoneName) }
+    val t = rememberTrying()
+    fun finish(name: String) =
+        t.go(address, TOO_LATE, { session.fromProvider(back.ticket, device, name) }) {
+            if (it == null) session.doneWithProvider()
+            else if (session.signedIn)
+                t.problem =
+                    "There is no account for that sign-in yet, and this phone has the journal of ${session.account?.username.orEmpty().ifEmpty { "another account" }}. Sign out in Settings before you use another account here."
+            else {
+                username = it
+                new = true
+            }
+        }
+    LaunchedEffect(back) {
+        when {
+            back.ticket.isEmpty() ->
+                t.problem =
+                    when (back.error) {
+                        "denied" -> "The sign-in service did not let you in."
+                        "failed" ->
+                            "The sign-in service gave an answer that the server could not use. The reason is in the log of the server."
+                        else -> TOO_LATE
+                    }
+            !new -> finish("")
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+        Text(if (new) "Create your account" else "Dotbook", Modifier.semantics { heading() }, style = Type.title)
+        if (new) {
+            Text("You are new here. You get a journal of your own on this server.", style = Type.body)
+            Labeled(
+                "Username",
+                username,
+                { username = it },
+                content = ContentType.NewUsername,
+                type = KeyboardType.Email,
+            )
+            Labeled("Name this device", device, { device = it.take(60) })
+        } else if (t.busy) Quiet("Signing in")
+        Trouble(t)
+        if (new)
+            Btn(
+                if (t.busy) "Creating" else "Create the account",
+                Modifier.fillMaxWidth(),
+                primary = true,
+                enabled = !t.busy,
+            ) {
+                if (username.isNotBlank()) finish(username.trim())
+            }
+        if (!t.busy) Btn("Back", quiet = true, onClick = session::doneWithProvider)
     }
 }
 
@@ -392,7 +471,7 @@ fun AccountLine(session: Session, onChange: () -> Unit) {
             Modifier.weight(1f),
             style = Type.body,
         )
-        Btn(if (me.username.isEmpty()) "Set up" else "Change password") { open = true }
+        if (me.password) Btn(if (me.username.isEmpty()) "Set up" else "Change password") { open = true }
     }
     if (me.admin && me.username.isNotEmpty()) {
         val browse = rememberBrowser(session)

@@ -4,6 +4,10 @@ export interface Account {
   username: string
   admin: boolean
   email?: string
+  /** False for an account that was made at the sign-in provider and never got a password. */
+  password?: boolean
+  /** Whether it can sign in at the provider. */
+  linked?: boolean
 }
 
 /** Whether a device that has the journal of `had` may sign in to `to`. If not, that journal would be sent there. */

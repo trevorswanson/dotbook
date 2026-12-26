@@ -34,8 +34,11 @@ type Config struct {
 	Version  string
 	Web      fs.FS
 	Changed  func(journal string)
-	Mail     Mailer // nil without a mail server
-	URL      string // where people open the web app, for links in mails. Set when Mail is
+	Mail     Mailer   // nil without a mail server
+	URL      string   // where people open the web app. Set when Mail or Provider is
+	Provider Provider // nil without one
+	// ProviderName is for the button.
+	ProviderName string
 }
 
 type Mailer interface {
@@ -50,10 +53,11 @@ type Server struct {
 	limit    limiter
 	mails    quota
 	busy     busy
+	flows    flows
 }
 
 func New(c Config) *Server {
-	s := &Server{Config: c, salt: make([]byte, 16), mux: http.NewServeMux(), limit: newLimiter(), busy: busy{open: map[string]int{}}}
+	s := &Server{Config: c, salt: make([]byte, 16), mux: http.NewServeMux(), limit: newLimiter(), busy: busy{open: map[string]int{}}, flows: flows{byID: map[string]flow{}}}
 	rand.Read(s.salt)
 	if c.Password != "" {
 		s.password = s.hash(c.Password)
@@ -65,6 +69,10 @@ func New(c Config) *Server {
 	s.mux.HandleFunc("POST /api/claim", s.claim)
 	s.mux.HandleFunc("POST /api/reset/check", s.resetCheck)
 	s.mux.HandleFunc("POST /api/reset", s.reset)
+	s.mux.HandleFunc("POST /api/provider/start", s.providerStart)
+	s.mux.HandleFunc("GET /api/provider/callback", s.providerCallback)
+	s.mux.HandleFunc("POST /api/provider/finish", s.providerFinish)
+	s.mux.HandleFunc("DELETE /api/provider/link", s.auth(s.unlink))
 	s.mux.HandleFunc("POST /api/forgot", s.forgot)
 	s.mux.HandleFunc("POST /api/register", s.register)
 	s.mux.HandleFunc("POST /api/join/check", s.joinCheck)
@@ -73,6 +81,7 @@ func New(c Config) *Server {
 	s.mux.HandleFunc("POST /api/email", s.auth(s.setEmail))
 	s.mux.HandleFunc("GET /api/admin", s.admin(s.overview))
 	s.mux.HandleFunc("POST /api/admin/registration", s.admin(s.setOpen))
+	s.mux.HandleFunc("POST /api/admin/provider", s.admin(s.setProviderJoins))
 	s.mux.HandleFunc("POST /api/admin/invites", s.admin(s.invite))
 	s.mux.HandleFunc("DELETE /api/admin/invites/{id}", s.admin(s.removeInvite))
 	s.mux.HandleFunc("POST /api/admin/accounts/{id}/reset", s.other(s.resetOther))

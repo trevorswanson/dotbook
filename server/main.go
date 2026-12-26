@@ -17,6 +17,7 @@ import (
 	"dotbook/accounts"
 	"dotbook/api"
 	"dotbook/mail"
+	"dotbook/sso"
 	"dotbook/vault"
 	"dotbook/web"
 )
@@ -50,22 +51,52 @@ func password() (string, error) {
 	return p, nil
 }
 
-// mailer returns nil when there is no mail server. Links in mails need to know the server's address: what a request says
-// about it can be made up.
-func mailer() (api.Mailer, string, error) {
-	server, err := secret("DOTBOOK_SMTP_URL")
-	if err != nil || server == "" {
-		return nil, "", err
-	}
+// address is where people open Dotbook. Links in mails and the way back from a sign-in provider need it: what a request
+// says about it can be made up.
+func address(why string) (string, error) {
 	address := strings.TrimRight(os.Getenv("DOTBOOK_URL"), "/")
 	if u, err := url.Parse(address); err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http" {
-		return nil, "", errors.New("mail needs DOTBOOK_URL, the address where you open Dotbook, such as https://journal.example.com")
+		return "", errors.New(why + " needs DOTBOOK_URL, the address where you open Dotbook, such as https://journal.example.com")
+	}
+	return address, nil
+}
+
+// addMail leaves mail off when there is no mail server.
+func addMail(c *api.Config) error {
+	server, err := secret("DOTBOOK_SMTP_URL")
+	if err != nil || server == "" {
+		return err
+	}
+	if c.URL, err = address("mail"); err != nil {
+		return err
 	}
 	m, err := mail.New(server, os.Getenv("DOTBOOK_MAIL_FROM"))
 	if err != nil {
-		return nil, "", err
+		return err
 	}
-	return m, address, nil
+	c.Mail = m
+	return nil
+}
+
+func addProvider(c *api.Config) error {
+	issuer := os.Getenv("DOTBOOK_OIDC_ISSUER")
+	if issuer == "" {
+		return nil
+	}
+	id := os.Getenv("DOTBOOK_OIDC_CLIENT_ID")
+	key, err := secret("DOTBOOK_OIDC_CLIENT_SECRET")
+	if err != nil {
+		return err
+	}
+	if id == "" || key == "" {
+		return errors.New("DOTBOOK_OIDC_ISSUER needs DOTBOOK_OIDC_CLIENT_ID and DOTBOOK_OIDC_CLIENT_SECRET too")
+	}
+	if c.URL, err = address("signing in with OpenID Connect"); err != nil {
+		return err
+	}
+	c.ProviderName = env("DOTBOOK_OIDC_NAME", "single sign-on")
+	c.Provider = sso.New(issuer, id, key, c.URL+"/api/provider/callback")
+	return nil
 }
 
 func main() {
@@ -116,8 +147,8 @@ func run() error {
 		}
 	}
 
-	post, address, err := mailer()
-	if err != nil {
+	config := api.Config{Accounts: acc, Journals: journals, Password: pass, Version: version, Web: web.FS()}
+	if err := errors.Join(addMail(&config), addProvider(&config)); err != nil {
 		return err
 	}
 
@@ -135,11 +166,12 @@ func run() error {
 		go v.Run(ctx)
 		v.Changed()
 	}
+	config.Changed = changed
 	go tidy(ctx, acc, journals)
 
 	srv := &http.Server{
 		Addr:              env("DOTBOOK_ADDR", ":8080"),
-		Handler:           api.New(api.Config{Accounts: acc, Journals: journals, Password: pass, Version: version, Web: web.FS(), Changed: changed, Mail: post, URL: address}),
+		Handler:           api.New(config),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      90 * time.Second,

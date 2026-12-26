@@ -39,7 +39,7 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 	for i, a := range list {
 		rows[i] = row{a, s.Journals.Size(a.Journal), a.Room}
 	}
-	reply(w, 200, map[string]any{"open": s.Accounts.Open(), "mail": s.Mail != nil, "accounts": rows, "invites": invites})
+	reply(w, 200, map[string]any{"open": s.Accounts.Open(), "mail": s.Mail != nil, "provider": s.ProviderName, "providerJoins": s.Accounts.ProviderJoins(), "accounts": rows, "invites": invites})
 }
 
 func (s *Server) setOpen(w http.ResponseWriter, r *http.Request) {
