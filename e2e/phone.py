@@ -27,34 +27,36 @@ def nodes():
         return []
 
 
-def find(label, exact=False):
+def find(label, exact=False, field=False):
     for n in nodes():
+        if field and not n.get("class", "").endswith("EditText"):
+            continue
         for t in (n.get("text", ""), n.get("content-desc", "")):
             if t == label or (not exact and label in t):
                 return n
 
 
-def wait(label, seconds=40, exact=False, gone=False):
+def wait(label, seconds=40, exact=False, field=False):
     end = time.time() + seconds
     while time.time() < end:
-        n = find(label, exact)
-        if (n is None) == gone:
+        n = find(label, exact, field)
+        if n is not None:
             return n
         time.sleep(0.7)
     shot("failed")
     print([(n.get("text"), n.get("content-desc")) for n in nodes() if n.get("text") or n.get("content-desc")])
     print(shell("logcat -d -t 300 *:E", check=False)[-6000:])
-    sys.exit(f"{'still there' if gone else 'never appeared'}: {label}")
+    sys.exit(f"never appeared: {label}")
 
 
-def tap(label, exact=False):
-    x1, y1, x2, y2 = map(int, re.findall(r"\d+", wait(label, exact=exact).get("bounds")))
+def tap(label, exact=False, field=False):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", wait(label, exact=exact, field=field).get("bounds")))
     shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
     time.sleep(0.6)
 
 
 def write(field, text):
-    tap(field, exact=True)
+    tap(field, exact=True, field=True)
     shell("input text '" + text.replace(" ", "%s") + "'")
     time.sleep(0.6)
 

@@ -72,6 +72,7 @@ jobs:
       contents: write # for the screenshots branch
     env:
       DOTBOOK_PASSWORD: a-long-password
+      ANDROID_AVD_HOME: /tmp/avd
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -90,13 +91,15 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           image="system-images;android-34;default;x86_64"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" emulator platform-tools "$image" < /dev/null > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n phone -k "$image" -d pixel_6
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
+          sleep 5; kill -0 $! || { cat /tmp/emulator.log; exit 1; }
           timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { cat /tmp/emulator.log; exit 1; }
       - run: PATH="$ANDROID_HOME/platform-tools:$PATH" python3 e2e/phone.py android/app/build/outputs/apk/release/app-release.apk
       - if: always() && github.ref == 'refs/heads/main' && github.event_name == 'push'
         run: |
-          cd shots-phone
+          cd shots-phone || exit 0
           git init -q -b screenshots-phone
           git add .
           git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Screenshots of $GITHUB_SHA"
