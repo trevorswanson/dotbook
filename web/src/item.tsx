@@ -1,7 +1,7 @@
 import { useRef, useState } from 'preact/hooks'
 import { KINDS, pageName } from './capture'
 import { addDays, dayLabel, monthOf, timeLabel, type Day } from './core/dates'
-import type { Item, Line } from './core/journal'
+import type { Item, Line, When } from './core/journal'
 import type { GlyphName } from './glyphs'
 import { CollectionSheet, LaterSheet } from './later'
 import { journal, opened, say, today } from './state'
@@ -79,17 +79,28 @@ function Editor({ i }: { i: Item }) {
   const [asking, setAsking] = useState<'later' | 'collection' | null>(null)
   const text = useRef<HTMLTextAreaElement>(null)
   const body = useRef<HTMLTextAreaElement>(null)
-  const save = () => {
+  const [when, setWhen] = useState<When>({ date: i.date, time: i.time, by: i.by })
+  const [start] = useState(when)
+  const dated = when.date !== start.date || when.time !== start.time || !!when.by !== !!start.by // by hand, not from another device
+  const goesTo = dated ? journal.pageWhen(i, when, now) : i.log
+  /** A date is saved on closing, not at every key: typing a year passes through the year 2. */
+  const saveWhen = (tell: boolean) => {
+    if (!dated) return
+    const undo = journal.setWhen(i.id, when, now)
+    if (tell && goesTo !== i.log) say(`Moved to ${pageName(goesTo, now)}`, undo)
+  }
+  const save = (tell = false) => {
     const t = text.current?.value.replace(/\s+/g, ' ').trim()
     const b = body.current?.value.trim()
     const f: { text?: string; body?: string } = {}
     if (t && t !== i.text) f.text = t
     if (b !== undefined && b !== i.body) f.body = b
     if (Object.keys(f).length) journal.change(i.id, f)
+    saveWhen(tell)
   }
-  const close = () => { save(); opened.value = null }
+  const close = () => { save(true); opened.value = null }
   const act = (what: string, run: () => () => void) => { save(); const undo = run(); opened.value = null; say(what, undo) }
-  const moveTo = (log: string) => act(`Moved to ${pageName(log, now)}`, () => journal.move(i.id, log))
+  const moveTo = (log: string) => act(`Moved to ${pageName(log, now)}`, () => journal.move(i.id, log, now))
   const month = 'm/' + monthOf(now)
   const page = journal.page(i.log)
   const canNest = page.findIndex((l) => l.item.id === i.id) > 0
@@ -108,7 +119,7 @@ function Editor({ i }: { i: Item }) {
           </div>
         </div>
       ))}
-      <Choice label="Kind" value={i.kind} options={KINDS.map((k) => ({ v: k.kind, text: k.name, glyph: k.kind }))} onPick={(kind) => journal.change(i.id, { kind })} />
+      <Choice label="Kind" value={i.kind} options={KINDS.map((k) => ({ v: k.kind, text: k.name, glyph: k.kind }))} onPick={(kind) => { journal.setKind(i.id, kind, now); if (kind !== 'task') setWhen({ ...when, by: false }) }} />
       <div class="chips">
         <button type="button" aria-pressed={i.star} onClick={() => journal.change(i.id, { star: !i.star })}><Glyph name="star" />Star</button>
         <button type="button" aria-pressed={i.idea} onClick={() => journal.change(i.id, { idea: !i.idea })}><Glyph name="idea" />Idea</button>
@@ -118,18 +129,19 @@ function Editor({ i }: { i: Item }) {
       <h3>Move from {pageName(i.log, now)}</h3>
       <div class="chips">
         {i.log !== 'd/' + now && <button type="button" onClick={() => moveTo('d/' + now)}>Today</button>}
-        {i.log !== 'd/' + addDays(now, 1) && <button type="button" onClick={() => act('Moved to tomorrow', () => journal.move(i.id, 'd/' + addDays(now, 1)))}>Tomorrow</button>}
-        {i.log !== month && i.kind === 'task' && <button type="button" onClick={() => moveTo(month)}>This month</button>}
+        {i.log !== 'd/' + addDays(now, 1) && <button type="button" onClick={() => act('Moved to tomorrow', () => journal.move(i.id, 'd/' + addDays(now, 1), now))}>Tomorrow</button>}
+        {i.log !== month && <button type="button" onClick={() => moveTo(month)}>This month</button>}
         <button type="button" onClick={() => { save(); setAsking('later') }}>Schedule…</button>
         <button type="button" onClick={() => { save(); setAsking('collection') }}>Collection…</button>
       </div>
 
       <h3>Date</h3>
       <div class="inline">
-        <input type="date" aria-label="Date" value={i.date ?? ''} onChange={(e) => journal.change(i.id, { date: e.currentTarget.value || null, ...(e.currentTarget.value ? {} : { time: null, by: false }) })} />
-        <input type="time" aria-label="Time" value={i.time ?? ''} onChange={(e) => journal.change(i.id, { time: e.currentTarget.value || null, ...(e.currentTarget.value && !i.date ? { date: i.log.startsWith('d/') ? i.log.slice(2) : now } : {}) })} />
-        {i.date && i.kind === 'task' && <label class="check"><input type="checkbox" checked={i.by} onChange={(e) => journal.change(i.id, { by: e.currentTarget.checked })} />Deadline</label>}
+        <input type="date" aria-label="Date" min="1900-01-01" max="2199-12-31" defaultValue={i.date ?? ''} onInput={(e) => { if (e.currentTarget.validity.valid) { const date = e.currentTarget.value || null; setWhen(date ? { ...when, date } : { date, time: null }) } }} />
+        <input type="time" aria-label="Time" value={when.time ?? ''} onInput={(e) => { if (e.currentTarget.validity.valid) setWhen({ ...when, time: e.currentTarget.value || null }) }} />
+        {when.date && i.kind === 'task' && <label class="check"><input type="checkbox" checked={!!when.by} onChange={(e) => setWhen({ ...when, by: e.currentTarget.checked })} />Deadline</label>}
       </div>
+      {goesTo !== i.log && <p class="quiet" aria-live="polite">Moves to {pageName(goesTo, now)} when you close this</p>}
 
       <h3>Details</h3>
       <textarea ref={body} defaultValue={i.body} rows={3} aria-label="Details" placeholder="Anything longer than a line" />

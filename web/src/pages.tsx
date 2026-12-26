@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks'
-import { Capture } from './capture'
+import { Capture, pageName } from './capture'
 import { addDays, addMonths, dayLabel, dayTitle, daysIn, isDay, longDay, monthName, monthOf, weekday, weekdayName, weekStart, type Day, type Month } from './core/dates'
 import type { Habit, Item } from './core/journal'
 import { plainLine, Row, Rows, whenLabel } from './item'
@@ -15,6 +15,9 @@ function Turn({ back, next, label }: { back: string; next: string; label: string
     </span>
   )
 }
+
+/** Bullets that belong here by their date but live on another page, which the hint names. */
+const Elsewhere = ({ items }: { items: Item[] }) => <ul class="rows">{items.map((i) => <Row key={i.id} line={plainLine(i)} hint={pageName(i.log, today.value)} />)}</ul>
 
 function Nudge() {
   const n = journal.nudge(today.value)
@@ -33,8 +36,7 @@ export function DayPage({ day }: { day: Day }) {
   const now = today.value
   const log = 'd/' + day
   const isToday = day === now
-  const lines = journal.page(log)
-  const also = isToday ? journal.alsoToday(now) : []
+  const { also, lines } = journal.dayPage(day, now)
   const path = (d: Day) => (d === now ? '/' : '/day/' + d)
   return (
     <div class="spread">
@@ -44,7 +46,7 @@ export function DayPage({ day }: { day: Day }) {
           <Turn back={path(addDays(day, -1))} next={path(addDays(day, 1))} label="day" />
         </header>
         {isToday && <Nudge />}
-        {also.length > 0 && <><h2>{also.some((i) => i.date! < now) ? 'Dated today or due' : 'Dated today'}</h2><ul class="rows">{also.map((i) => <Row key={i.id} line={plainLine(i)} hint={i.log.startsWith('c/') ? journal.collection(i.log.slice(2))?.title : undefined} />)}</ul></>}
+        {also.length > 0 && <><h2>{!isToday ? 'Dated this day' : also.some((i) => i.date! < now) ? 'Dated today or due' : 'Dated today'}</h2><Elsewhere items={also} /></>}
         {also.length > 0 && lines.length > 0 && <h2>Log</h2>}
         <Rows lines={lines} empty={also.length ? undefined : isToday ? 'Nothing yet. Write a line below and press Task, Event or Note.' : 'Nothing on this page.'} />
         {day <= now && <HabitsToday day={day} />}
@@ -84,8 +86,7 @@ export function MonthPage({ month }: { month: Month }) {
 function MonthBody({ month, compact }: { month: Month; compact?: boolean }) {
   const now = today.value
   const log = 'm/' + month
-  const cal = journal.calendar(month)
-  const tasks = journal.page(log)
+  const { days: cal, list: tasks } = journal.monthPage(month)
   const calendar = (
     <ol class="calendar">
       {[...cal].filter(([d, list]) => !compact || list.length > 0 || d === now).map(([d, list]) => (
@@ -183,18 +184,17 @@ function HabitSheet({ habit, onClose }: { habit: Habit | null; onClose: () => vo
 export function FuturePage() {
   const now = today.value
   const [adding, setAdding] = useState<string | null>(null)
-  const months = Array.from({ length: 12 }, (_, i) => addMonths(monthOf(now), i + 1))
   const early = journal.waitingFor(monthOf(now))
-  const beyond = [...new Set(journal.items().filter((i) => i.log.startsWith('f/') && i.log.slice(2) > months[11] && i.log !== 'f/someday').map((i) => i.log.slice(2)))].sort()
   return (
     <section class="page wide-page">
       <header><h1>Future log</h1></header>
       {early.length > 0 && <Link to="/migrate/month" class="nudge"><Glyph name="migrated" /><span>{early.length} waiting for {monthName(monthOf(now)).split(' ')[0]}</span><strong>Bring in</strong></Link>}
       <div class="future">
-        {[...months, ...beyond, 'someday'].map((m) => (
+        {journal.futurePage(now).map(({ month: m, lines, also }) => (
           <section key={m}>
             <h2>{monthName(m)}<button type="button" class="icon" aria-label={`Add to ${monthName(m)}`} onClick={() => setAdding(m)}><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg></button></h2>
-            <Rows lines={journal.page('f/' + m)} />
+            <Rows lines={lines} />
+            {also.length > 0 && <Elsewhere items={also} />}
           </section>
         ))}
       </div>
@@ -215,7 +215,7 @@ export function CollectionsPage() {
       <header><h1>Collections</h1></header>
       <input type="search" value={query} onInput={(e) => setQuery(e.currentTarget.value)} placeholder="Search the whole journal" aria-label="Search" />
       {query.trim() ? (
-        found.length ? <ul class="rows">{found.map((i) => <Row key={i.id} line={plainLine(i)} hint={i.log.startsWith('d/') ? dayLabel(i.log.slice(2), now) : journal.collection(i.log.slice(2))?.title} />)}</ul> : <p class="empty">Nothing with those words.</p>
+        found.length ? <ul class="rows">{found.map((i) => <Row key={i.id} line={plainLine(i)} hint={pageName(i.log, now)} />)}</ul> : <p class="empty">Nothing with those words.</p>
       ) : (
         <>
           <div class="list">{list.map((c) => <Link key={c.id} to={'/c/' + c.id}><span>{c.title}</span><small>{open(c.id)}</small></Link>)}</div>

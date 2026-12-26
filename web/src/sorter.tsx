@@ -27,9 +27,9 @@ export function Sorter({ find, month, done }: { find: () => Item[]; month?: Mont
     say(what, all)
   }
   const choices = !item ? [] : [
-    ...(target === monthOf(now) ? [{ key: 't', name: 'Today', run: () => act('Moved to today', () => journal.move(item.id, 'd/' + now)) }] : []),
-    ...(item.date && item.date > now && !item.by ? [{ key: 'p', name: dayLabel(item.date, now), run: () => act(`Put on ${dayLabel(item.date!, now)}`, () => journal.move(item.id, 'd/' + item.date)) }] : []),
-    ...(item.log !== 'm/' + target ? [{ key: 'm', name: `${monthName(target).split(' ')[0]} tasks`, run: () => act(`Moved to ${pageName('m/' + target, now)}`, () => journal.move(item.id, 'm/' + target)) }] : []),
+    ...(target === monthOf(now) ? [{ key: 't', name: 'Today', run: () => act('Moved to today', () => journal.move(item.id, 'd/' + now, now)) }] : []),
+    ...(item.date && !item.by && item.log !== 'd/' + item.date && (item.date > now || (item.date < now && item.kind !== 'task')) ? [{ key: 'p', name: dayLabel(item.date, now), run: () => act(`Put on ${dayLabel(item.date!, now)}`, () => journal.move(item.id, 'd/' + item.date, now)) }] : []),
+    ...(item.log !== 'm/' + target && (item.by || !item.date || monthOf(item.date) !== target) ? [{ key: 'm', name: `${monthName(target).split(' ')[0]} tasks`, run: () => act(`Moved to ${pageName('m/' + target, now)}`, () => journal.move(item.id, 'm/' + target, now)) }] : []),
     { key: 's', name: 'Schedule…', run: () => setAsking('later') },
     { key: 'c', name: 'Collection…', run: () => setAsking('collection') },
     ...(item.kind === 'task' ? [{ key: 'x', name: 'Already done', run: () => act('Done', () => journal.setDone(item.id, true)) }] : []),
@@ -73,13 +73,13 @@ export function Sorter({ find, month, done }: { find: () => Item[]; month?: Mont
       </div>
       <div class="decide">
         {choices.map((c) => <button key={c.key} type="button" onClick={c.run}>{c.name}<kbd>{c.key.toUpperCase()}</kbd></button>)}
-        {home && <button type="button" onClick={() => act(`Moved to ${home.title}`, () => journal.move(item.id, 'c/' + home.id))}>Back to {home.title}</button>}
+        {home && <button type="button" onClick={() => act(`Moved to ${home.title}`, () => journal.move(item.id, 'c/' + home.id, now))}>Back to {home.title}</button>}
         <button type="button" class="skip" onClick={() => setSkipped([...skipped, item.id])}>Skip for now</button>
       </div>
       {asking === 'later' && <LaterSheet title="Schedule" onClose={() => setAsking(null)} onPick={(p) => act(
         `Moved to ${p.date ? dayLabel(p.date, now) : pageName('f/' + p.month, now)}`,
         () => p.date ? journal.schedule(item.id, p.date, now) : journal.scheduleMonth(item.id, p.month!, now))} />}
-      {asking === 'collection' && <CollectionSheet onClose={() => setAsking(null)} onPick={(c) => act(`Moved to ${pageName('c/' + c, now)}`, () => journal.move(item.id, 'c/' + c))} />}
+      {asking === 'collection' && <CollectionSheet onClose={() => setAsking(null)} onPick={(c) => act(`Moved to ${pageName('c/' + c, now)}`, () => journal.move(item.id, 'c/' + c, now))} />}
     </section>
   )
 }

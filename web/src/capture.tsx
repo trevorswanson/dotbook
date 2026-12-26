@@ -45,7 +45,7 @@ export function Capture({ from, start = '', onDone, focus, inline }: { from: str
   const suggested = c.kind ?? 'task'
   const at = place(c, from, now, keep)
   const dated = !!(c.date || c.month || c.time)
-  const canKeep = dated && (at.log !== from || keep !== undefined || !!at.by) && !(c.date && c.date <= now)
+  const canKeep = /^[dc]/.test(from) && dated && (at.log !== from || keep !== undefined || !!at.by) && !(c.date && c.date <= now)
 
   const reset = () => { setText(''); setPlain(false); setPicked(null); setKeep(undefined); setStar(false); setIdea(false) }
   const log = (kind: Kind) => {

@@ -10,6 +10,7 @@ import { Http } from '../src/core/http'
 import { Journal } from '../src/core/journal'
 import { Store } from '../src/core/store'
 import { exchange, SignInNeeded } from '../src/core/sync'
+import { dice, randomEdit, rules } from './rules'
 
 const bin = join(__dirname, '../../build/dotbook')
 const today = '2026-12-25'
@@ -64,6 +65,18 @@ async function pair() {
 }
 
 describe('two devices, both offline', () => {
+  it('random edits on both end up the same on both, and every entry still shows once', async () => {
+    const { phone, laptop, both } = await pair()
+    phone.journal.addCollection('Fuzz')
+    for (let round = 1; round <= 40; round++) {
+      const d = dice(round)
+      for (const [n, dev] of [phone, laptop].entries()) for (let k = 0; k < 8; k++) randomEdit(dev.journal, today, d, round * 100 + n * 10 + k)
+      await both()
+      expect(everything(phone), `round ${round}`).toEqual(everything(laptop))
+      for (const dev of [phone, laptop]) expect(rules(dev.journal, today, true), `round ${round}`).toEqual([])
+    }
+  }, 30000)
+
   it('keeps what each one wrote', async () => {
     const { phone, laptop, both } = await pair()
     const a = phone.log('From the phone A')
@@ -78,7 +91,7 @@ describe('two devices, both offline', () => {
     const id = phone.log('Water the ficus')
     await both()
     phone.journal.setDone(id, true)
-    laptop.journal.move(id, 'd/2026-12-26')
+    laptop.journal.move(id, 'd/2026-12-26', today)
     await both()
     for (const d of [phone, laptop]) {
       expect(d.journal.item(id)).toMatchObject({ log: 'd/2026-12-26', done: expect.any(Number) })
@@ -91,7 +104,7 @@ describe('two devices, both offline', () => {
     const { phone, laptop, both } = await pair()
     const id = phone.log('Fix the gate')
     await both()
-    phone.journal.move(id, 'd/2026-12-26')
+    phone.journal.move(id, 'd/2026-12-26', today)
     await new Promise((r) => setTimeout(r, 5))
     laptop.journal.scheduleMonth(id, '2027-02', today)
     await both()

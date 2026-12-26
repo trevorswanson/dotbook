@@ -53,11 +53,22 @@ class SyncTest {
     }
     private fun dump(p: Phone) = p.store.read { r -> r.toSortedMap().mapValues { it.value.f.toSortedMap().toString() } }
 
+    @Test fun randomEditsAgree() = pair { a, b, both ->
+        a.journal.addCollection("Fuzz")
+        for (round in 1..40) {
+            val r = java.util.Random(round.toLong())
+            for (p in listOf(a, b)) repeat(8) { Rules.edit(p.journal, today, r, "$round-$it") }
+            both()
+            assertEquals("round $round", dump(a), dump(b))
+            for (p in listOf(a, b)) assertEquals("round $round", emptyList<String>(), Rules.broken(p.journal, today, merged = true))
+        }
+    }
+
     @Test fun finishedHereMovedThere() = pair { a, b, both ->
         val id = a.log("Water the ficus")
         both()
         a.journal.setDone(id, true)
-        b.journal.move(id, "d/2026-12-26")
+        b.journal.move(id, "d/2026-12-26", today)
         both()
         for (p in listOf(a, b)) {
             assertEquals("d/2026-12-26", p.journal.item(id)?.log)
@@ -153,7 +164,7 @@ class SyncTest {
         val kid = j.add(Captured("Part of it"), Kind.note, "d/2026-12-22", "2026-12-22", parent = old).id
         assertEquals(Nudge(Nudge.What.day, 1), j.nudge(today))
         assertEquals(listOf("Part of it"), j.page("d/2026-12-22")[0].children.map { it.item.text })
-        val undo = j.move(old, page)
+        val undo = j.move(old, page, today)
         assertEquals(page, j.item(kid)?.log)
         assertEquals(1, j.timesMoved(old))
         undo()
@@ -162,7 +173,7 @@ class SyncTest {
         j.schedule(old, "2027-01-03", today)
         assertEquals("f/2027-01", j.item(old)?.log)
         assertEquals(1, j.waitingFor("2027-01").size) // the note goes with its task
-        assertEquals("Old", j.alsoToday("2027-01-03").single().text)
+        assertEquals("Old", j.dayPage("2027-01-03", "2027-01-03").also.single().text)
         assertEquals(Nudge.What.week, j.nudge("2026-12-29")?.kind ?: Nudge.What.week)
         p.link.letGo()
     }

@@ -81,8 +81,8 @@ fun ReviewPage(session: Session, journal: Journal, id: String, nav: Nav) {
         val ideas = journal.written(Kind.note, days.first(), days.last()).filter { it.idea || it.star }
         if (finished.isEmpty() && events.isEmpty() && ideas.isEmpty()) Quiet("Nothing was finished or logged in this time.")
         Group(session, journal, "Finished", finished, nav) { null }
-        Group(session, journal, "Events", events, nav) { dayLabel(it.log.drop(2), today) }
-        Group(session, journal, "Ideas and starred notes", ideas, nav) { dayLabel(it.log.drop(2), today) }
+        Group(session, journal, "Events", events, nav) { dayLabel(it.dayOn!!, today) }
+        Group(session, journal, "Ideas and starred notes", ideas, nav) { dayLabel(it.dayOn!!, today) }
 
         Step(n++, if (target == null) "Decide what comes along" else "Set up " + monthName(target).substringBefore(' '))
         key(id) {

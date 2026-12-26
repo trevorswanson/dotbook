@@ -104,7 +104,14 @@ fun ItemSheet(session: Session, journal: Journal, id: String, onClose: () -> Uni
     }
     fun close() { save(); onClose() }
     fun act(what: String, run: () -> Undo) { save(); val undo = run(); onClose(); session.say(what, undo) }
-    fun moveTo(log: String) = act("Moved to ${journal.pageName(log, today)}") { journal.move(id, log) }
+    fun moveTo(log: String) = act("Moved to ${journal.pageName(log, today)}") { journal.move(id, log, today) }
+
+    /** The bullet goes where a new one with this date would go. */
+    fun date(w: When) {
+        val log = journal.pageWhen(i, w, today)
+        val undo = journal.setWhen(id, w, today)
+        if (log != i.log) session.say("Moved to ${journal.pageName(log, today)}", undo)
+    }
 
     Sheet(::close) {
         Field(text, { text = it }, "Text", style = Type.title, single = false, options = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Default))
@@ -116,7 +123,7 @@ fun ItemSheet(session: Session, journal: Journal, id: String, onClose: () -> Uni
                 Btn("Use the other") { journal.settle(c, true); if (c.field == "text") text = c.value else body = c.value; session.say("Switched to the other version") }
             }
         }
-        Choice(i.kind, Kind.entries.map { Triple(it, it.label, it.glyph) }) { journal.change(id, "kind" to it.name) }
+        Choice(i.kind, Kind.entries.map { Triple(it, it.label, it.glyph) }) { journal.setKind(id, it, today) }
         Chips {
             Btn("Star", glyph = Glyph.star, on = i.star) { journal.change(id, "star" to !i.star) }
             Btn("Idea", glyph = Glyph.idea, on = i.idea) { journal.change(id, "idea" to !i.idea) }
@@ -128,7 +135,7 @@ fun ItemSheet(session: Session, journal: Journal, id: String, onClose: () -> Uni
             val month = "m/" + monthOf(today)
             if (i.log != "d/$today") Btn("Today") { moveTo("d/$today") }
             if (i.log != "d/$tomorrow") Btn("Tomorrow") { moveTo("d/$tomorrow") }
-            if (i.log != month && i.kind == Kind.task) Btn("This month") { moveTo(month) }
+            if (i.log != month) Btn("This month") { moveTo(month) }
             Btn("Schedule…") { save(); ask = Ask.later }
             Btn("Collection…") { save(); ask = Ask.collection }
         }
@@ -136,10 +143,10 @@ fun ItemSheet(session: Session, journal: Journal, id: String, onClose: () -> Uni
         Chips {
             Btn(i.date?.let { dayLabel(it, today) } ?: "Add a date") { ask = Ask.date }
             Btn(i.time?.let(::timeLabel) ?: "Add a time") { ask = Ask.time }
-            if (i.date != null) Btn("Clear", quiet = true) { journal.change(id, "date" to null, "time" to null, "by" to false) }
+            if (i.date != null || i.time != null) Btn("Clear", quiet = true) { date(When(null, null)) }
         }
         if (i.date != null && i.kind == Kind.task) Row(
-            Modifier.clickable(role = Role.Checkbox) { journal.change(id, "by" to !i.by) }.heightIn(min = Size.row).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically,
+            Modifier.clickable(role = Role.Checkbox) { date(When(i.date, i.time, !i.by)) }.heightIn(min = Size.row).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically,
         ) { Checkbox(i.by, null, Modifier.padding(end = Space.s)); Text("Deadline", style = Type.body) }
         SubHeading("Details")
         Field(body, { body = it }, "Details", hint = "Anything longer than a line", single = false, lines = 3, options = KeyboardOptions(KeyboardCapitalization.Sentences))
@@ -161,13 +168,12 @@ fun ItemSheet(session: Session, journal: Journal, id: String, onClose: () -> Uni
             act("Moved to ${if (d != null) dayLabel(d, today) else journal.pageName("f/$m", today)}") { if (d != null) journal.schedule(id, d, today) else journal.scheduleMonth(id, m!!, today) }
         }
         Ask.collection -> CollectionSheet(journal, { ask = null }) { moveTo("c/$it") }
-        Ask.date -> DayDialog(i.date ?: today, { ask = null }) { journal.change(id, "date" to it) }
+        Ask.date -> DayDialog(i.date ?: today, { ask = null }) { date(When(it, i.time, i.by)) }
         Ask.time -> {
             val state = rememberTimePickerState(i.time?.take(2)?.toInt() ?: 9, i.time?.drop(3)?.toInt() ?: 0)
             TimePickerDialog(onDismissRequest = { ask = null }, title = {}, confirmButton = {
                 Btn("Choose", primary = true) {
-                    val day = i.date ?: if (i.log.startsWith("d/")) i.log.drop(2) else today
-                    journal.change(id, "time" to "%02d:%02d".format(state.hour, state.minute), "date" to day)
+                    date(When(i.date, "%02d:%02d".format(state.hour, state.minute), i.by))
                     ask = null
                 }
             }, dismissButton = { Btn("Cancel") { ask = null } }) { TimePicker(state) }

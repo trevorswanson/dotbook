@@ -119,20 +119,26 @@ export function capture(typed: string, today: Day, readDates = true): Captured {
 
 export interface Place { log: string; date?: Day; time?: string; by?: boolean; leaves?: string }
 
-/** Which page a new bullet goes on. keep holds it on the page it was typed on; a deadline is kept unless keep is false. */
+/**
+ * Which page a bullet with this date belongs on, and so where a new one goes. A date puts it on that day, or in the future
+ * log when the month is still to come. A deadline doesn't move it, and a collection keeps what is written in it.
+ * keep decides that for a day or a collection.
+ */
 export function place(c: Omit<Captured, 'text' | 'kind'>, from: string, today: Day, keep?: boolean): Place {
-  const extra = { ...(c.time && { time: c.time }), ...(c.by && { by: true }) }
-  const day = c.date ?? (c.time ? (from.startsWith('d/') ? from.slice(2) : today) : undefined)
-  const leaving = (log: string) => (log !== from && (from.startsWith('d/') || from.startsWith('c/')) ? { leaves: from } : {})
+  const onDay = from.startsWith('d/') ? from.slice(2) : null
+  // Written on a day to come, or with a time, it is meant for the day of that page.
+  const day = c.date ?? (onDay && (c.time || onDay > today) ? onDay : undefined)
+  const leaving = (log: string) => (log !== from && (onDay ? onDay <= today : from.startsWith('c/')) ? { leaves: from } : {})
   if (c.month) {
     if (keep) return { log: from }
     const log = c.month === monthOf(today) ? 'm/' + c.month : 'f/' + c.month
     return { log, ...leaving(log) }
   }
-  if (!day) return { log: from }
-  const dated = { date: day, ...extra }
-  if (keep ?? (c.by || from.startsWith('c/'))) return { log: from, ...dated }
-  if (day <= today) return { log: 'd/' + day, ...(c.time || c.by ? dated : {}) }
+  if (!day) return { log: from, ...(c.time && { time: c.time }) }
+  const dated = { date: day, ...(c.time && { time: c.time }), ...(c.by && { by: true }) }
+  const stays = c.by || from.startsWith('c/')
+  if (onDay || from.startsWith('c/') ? keep ?? stays : stays) return { log: from, ...dated }
+  if (day <= today) return { log: 'd/' + day, ...dated }
   const log = monthOf(day) === monthOf(today) ? 'd/' + day : 'f/' + monthOf(day)
   return { log, ...dated, ...leaving(log) }
 }

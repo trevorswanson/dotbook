@@ -78,7 +78,7 @@ fun CaptureBar(session: Session, journal: Journal, from: String, start: String =
                 Column(Modifier.weight(1f).padding(vertical = Space.s)) {
                     Text(whenText, style = Type.small.copy(fontWeight = Type.strong.fontWeight))
                     val moves = at.log != from
-                    val canKeep = (moves || keep != null || at.by) && c.date.let { it == null || it > today }
+                    val canKeep = from[0] in "dc" && (moves || keep != null || at.by) && c.date.let { it == null || it > today }
                     if (canKeep) {
                         Text(
                             (if (moves) "Goes to ${journal.pageName(at.log, today)}" else "Stays on ${journal.pageName(from, today)}") + " · change",

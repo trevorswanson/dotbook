@@ -14,6 +14,7 @@ export interface Line { item: Item; order: number; sign: null | 'migrated' | 'sc
 export interface Collection { id: string; title: string; order: number; archived: boolean }
 export interface Habit { id: string; name: string; goal: number; order: number; archived: boolean }
 export interface Conflict { id: string; item: string; field: string; value: string; at: number }
+export interface When { date: Day | null; time: string | null; by?: boolean }
 export type Undo = () => void
 
 const str = (v: Value | undefined) => (typeof v === 'string' ? v : '')
@@ -21,6 +22,26 @@ const num = (v: Value | undefined) => (typeof v === 'number' ? v : 0)
 const byOrder = (a: { order: number; id: string }, b: { order: number; id: string }) => a.order - b.order || (a.id < b.id ? -1 : 1)
 const pageKey = (log: string) => log.replace('/', ':')
 export const isFuture = (log: string) => log.startsWith('f/')
+const dayOfLog = (log: string): Day | null => (log.startsWith('d/') ? log.slice(2) : null)
+/** The day a bullet stands on: the one it is dated, or the daily page an undated one was written on. */
+export const dayOn = (i: Item): Day | null => (i.date && !i.by ? i.date : dayOfLog(i.log))
+const byDate = (a: Item, b: Item) => ((a.date ?? '') + (a.time ?? '')).localeCompare((b.date ?? '') + (b.time ?? '')) || byOrder(a, b)
+
+/** The same lines with every bullet once: none that the page shows elsewhere, and no mark next to the bullet itself. */
+function once(lines: Line[], elsewhere: Set<string>): Line[] {
+  const live = new Set(lines.flatMap((l) => [l, ...l.children]).filter((l) => !l.sign).map((l) => l.item.id))
+  const seen = new Set<string>()
+  const keep = ({ item: { id }, sign }: Line) => !elsewhere.has(id) && !(sign && live.has(id)) && !seen.has(id) && !!seen.add(id)
+  return lines.flatMap((l) => {
+    const kept = keep(l)
+    const children = l.children.filter(keep)
+    return kept ? [{ ...l, children }] : children
+  })
+}
+const liveOnly = (lines: Line[]) => lines.flatMap((l) => {
+  const children = l.children.filter((c) => !c.sign)
+  return l.sign ? children : [{ ...l, children }]
+})
 
 export class Journal {
   private cache: Item[] | null = null
@@ -70,13 +91,42 @@ export class Journal {
     return lines.filter((l) => { const p = nested(l); p?.children.push(l); return !p })
   }
 
-  /** Dated today, or due by now, but living on another page. */
-  alsoToday(today: Day): Item[] {
-    return this.items().filter((i) => {
-      if (!i.date || i.log === 'd/' + today || i.dropped) return false
-      if (i.date === today) return true
-      return i.date < today && i.kind === 'task' && !i.done && (i.log.startsWith('c/') || isFuture(i.log))
-    }).sort((a, b) => (a.date! + (a.time ?? '')).localeCompare(b.date! + (b.time ?? '')))
+  /** A day: what was written there, and also what is dated that day but lives on another page. Today adds what is overdue. */
+  dayPage(day: Day, today: Day): { also: Item[]; lines: Line[] } {
+    const log = 'd/' + day
+    const also = this.items().filter((i) => i.date && !i.dropped && i.log !== log
+      && (i.date === day || (day === today && i.date < today && this.isOpen(i) && !dayOfLog(i.log)))).sort(byDate)
+    return { also, lines: once(this.page(log), new Set(also.map((i) => i.id))) }
+  }
+  /** A month: every dated bullet on its day, and the rest in the list. Nothing is in both. */
+  monthPage(month: Month): { days: Map<Day, Item[]>; list: Line[] } {
+    const days = this.calendar(month)
+    const list = once([...this.page('m/' + month), ...liveOnly(this.page('f/' + month))], new Set([...days.values()].flat().map((i) => i.id)))
+    return { days, list }
+  }
+  /** The months ahead, then someday. also holds what is dated in that month but lives elsewhere, like a deadline. */
+  futurePage(today: Day): { month: Month | 'someday'; lines: Line[]; also: Item[] }[] {
+    const now = monthOf(today)
+    const section = (i: Item) => {
+      if (i.date && monthOf(i.date) > now) return monthOf(i.date)
+      if (i.log.startsWith('c/')) return null
+      const m = i.log === 'f/someday' ? 'someday' : i.log.slice(2, 9)
+      return m > now ? m : null
+    }
+    const by = new Map<string, Item[]>(nextMonths(today, 12).map((m) => [m, []]))
+    for (const i of this.items()) {
+      const s = section(i)
+      if (s && !i.dropped) by.set(s, [...(by.get(s) ?? []), i])
+    }
+    by.set('someday', by.get('someday') ?? [])
+    return [...by.keys()].sort().map((month) => {
+      const here = by.get(month)!
+      const own = [...this.page('f/' + month), ...liveOnly(this.page('m/' + month))]
+      const all = own.flatMap((l) => [l, ...l.children])
+      const live = new Set(all.filter((l) => !l.sign).map((l) => l.item.id))
+      const elsewhere = all.filter((l) => (l.sign ? here.some((i) => i.id === l.item.id) && !live.has(l.item.id) : !l.item.dropped && section(l.item) !== month))
+      return { month, lines: once(own, new Set(elsewhere.map((l) => l.item.id))), also: here.filter((i) => !live.has(i.id)).sort(byDate) }
+    })
   }
 
   isOpen(i: Item) { return i.kind === 'task' && !i.done && !i.dropped }
@@ -100,12 +150,12 @@ export class Journal {
     return this.items().filter((i) => isFuture(i.log) && i.log.slice(2) <= month && i.log !== 'f/someday' && !i.done && !i.dropped && !this.parentMovesToo(i))
       .sort((a, b) => (a.date ?? 'z').localeCompare(b.date ?? 'z') || byOrder(a, b))
   }
-  /** The calendar page: events by day, and tasks that have a date. */
+  /** The calendar: everything with a date, and the events of each daily page. */
   calendar(month: Month): Map<Day, Item[]> {
     const out = new Map<Day, Item[]>(daysIn(month).map((d) => [d, []]))
     for (const i of this.items()) {
       const day = i.date ?? (i.kind === 'event' && i.log.startsWith('d/') ? i.log.slice(2) : null)
-      if (day && !i.dropped && i.kind !== 'note') out.get(day)?.push(i)
+      if (day && !i.dropped) out.get(day)?.push(i)
     }
     for (const list of out.values()) list.sort((a, b) => (a.time ?? '').localeCompare(b.time ?? '') || byOrder(a, b))
     return out
@@ -118,8 +168,9 @@ export class Journal {
     return this.items().filter((i) => i.done && i.kind === 'task' && dayOf(i.done) >= from && dayOf(i.done) <= to).sort((a, b) => a.done! - b.done!)
   }
   written(kind: Kind, from: Day, to: Day): Item[] {
-    return this.items().filter((i) => i.kind === kind && i.log >= 'd/' + from && i.log <= 'd/' + to && !i.dropped)
-      .sort((a, b) => a.log.localeCompare(b.log) || byOrder(a, b))
+    const on = (i: Item) => dayOn(i) ?? ''
+    return this.items().filter((i) => i.kind === kind && on(i) >= from && on(i) <= to && !i.dropped)
+      .sort((a, b) => on(a).localeCompare(on(b)) || byOrder(a, b))
   }
   timesMoved(id: string): number {
     let n = 0
@@ -193,7 +244,7 @@ export class Journal {
   read(typed: string, today: Day, readDates = true): Captured { return capture(typed, today, readDates) }
 
   add(c: Captured, kind: Kind, from: string, today: Day, more: { keep?: boolean; star?: boolean; idea?: boolean; parent?: string } = {}): { id: string; at: Place; undo: Undo } {
-    const at = place(c, from, today, more.keep)
+    const at = place(kind === 'task' ? c : { ...c, by: undefined }, from, today, more.keep) // only a task can be due
     const id = randomId()
     const now = this.now()
     const f: Record<string, Value> = { kind, text: c.text, log: at.log, order: now, created: now }
@@ -211,42 +262,84 @@ export class Journal {
     return { id: `mark:${item}:${pageKey(log)}`, type: 'mark', f: { item, log, order, to, at } }
   }
 
-  /** Migrates a bullet, and whatever is nested under it, to another page. */
-  move(id: string, log: string, date?: Day | null): Undo {
-    const item = this.item(id)
-    if (!item) return () => {}
+  /** Puts a bullet, and whatever is nested under it, on another page. A trace is the mark that the old page keeps. */
+  private relocate(item: Item, log: string, f: Record<string, Value>, today: Day, trace: boolean): Undo {
+    if (item.log === log) return this.put(item.id, f)
     const now = this.now()
-    const kids = this.items().filter((i) => i.parent === id && i.log === item.log).sort(byOrder)
+    const kids = this.items().filter((i) => i.parent === item.id && i.log === item.log).sort(byOrder)
     const edits: Edit[] = []
     for (const [n, i] of [item, ...kids].entries()) {
-      const f: Record<string, Value> = {}
-      if (i.log !== log) {
-        f.log = log
-        f.order = now + n
-        edits.push(this.mark(i.id, i.log, i.order, log, now))
-      }
-      if (n === 0) {
-        if (date !== undefined) f.date = date
-        // A plan for a day that has gone by means nothing on a new page. A deadline still does.
-        else if (i.date && !i.by && log.startsWith('d/') && i.date !== log.slice(2)) f.date = null
-        if (f.date === null) f.time = null
-        if (i.parent && i.log !== log) f.parent = null
-      }
-      edits.push({ id: i.id, type: 'item', f })
+      edits.push({ id: i.id, type: 'item', f: { ...(n ? (i.date || i.time ? this.datesOn(i, log, today) : {}) : { ...f, ...(i.parent && { parent: null }) }), log, order: now + n } })
+      if (trace) edits.push(this.mark(i.id, i.log, i.order, log, now))
+      // Without a trace the move is a correction, so the marks that led here lead on.
+      else for (const m of this.all('mark')) if (m.f.item?.[0] === i.id && m.f.to?.[0] === i.log) edits.push({ id: m.id, type: 'mark', f: { to: log } })
     }
     return this.store.edit(edits)
   }
+  /** What becomes of a bullet's date on another page. A plan goes along with the page. A deadline stays what it is. */
+  private datesOn(i: Item, log: string, today: Day): Record<string, Value> {
+    if (i.by || log.startsWith('c/')) return {}
+    const day = dayOfLog(log)
+    const apart = i.date && dayOfLog(i.log) && i.log !== 'd/' + i.date // kept on the page it was written on, with a date of its own
+    if (apart && day && i.date! >= day) return {}
+    if (apart) return { date: null, time: null }
+    if (day) return i.date || i.time || day > today ? { date: day } : {}
+    return i.date ? { date: null, time: null } : {}
+  }
+  /** A day still to come holds only plans, so moving one from there is a change of plan and leaves no trace. */
+  private traces(log: string, today: Day) { const day = dayOfLog(log); return !day || day <= today }
+
+  /** Migrates a bullet to another page. */
+  move(id: string, log: string, today: Day): Undo {
+    const i = this.item(id)
+    if (!i || i.log === log) return () => {}
+    return this.relocate(i, log, this.datesOn(i, log, today), today, this.traces(i.log, today))
+  }
   /** Puts a bullet on a date: this month's go to that day, later ones to the future log. */
   schedule(id: string, date: Day, today: Day): Undo {
-    const at = place({ date }, 'm/' + monthOf(today), today, false)
-    return this.move(id, at.log, date === today ? null : date)
+    const i = this.item(id)
+    if (!i) return () => {}
+    if (i.by) return this.move(id, 'd/' + date, today) // work on it that day; it is still due when it was
+    return this.relocate(i, place({ date }, 'm/' + monthOf(today), today).log, { date }, today, this.traces(i.log, today))
   }
   scheduleMonth(id: string, month: Month | 'someday', today: Day): Undo {
-    return this.move(id, month === monthOf(today) ? 'm/' + month : 'f/' + month, null)
+    const i = this.item(id)
+    if (!i) return () => {}
+    return this.relocate(i, (month === monthOf(today) ? 'm/' : 'f/') + month, i.by ? {} : { date: null, time: null }, today, this.traces(i.log, today))
+  }
+
+  /** The page a bullet is on once it has this date: the same one that a new bullet with that date goes to. */
+  pageWhen(i: Item, when: When, today: Day): string {
+    const { date, by } = this.settled(i, when)
+    if ((date === i.date && by === i.by) || i.log.startsWith('c/')) return i.log
+    if (date) return by ? i.log : place({ date }, i.log, today, false).log
+    const day = dayOfLog(i.log)
+    return day && day > today ? 'm/' + monthOf(day) : i.log
+  }
+  private settled(i: Item, when: When) {
+    const date = when.date ?? (when.time ? dayOfLog(i.log) : null) // a time on a daily page is a time that day
+    return { date, time: when.time, by: !!when.by && !!date && i.kind === 'task' }
+  }
+  /** Gives a bullet a date or a time, changes them or takes them away. */
+  setWhen(id: string, when: When, today: Day): Undo {
+    const i = this.item(id)
+    if (!i) return () => {}
+    const log = this.pageWhen(i, when, today)
+    const [was, day] = [dayOfLog(i.log), dayOfLog(log)]
+    const trace = was ? was <= today && !(day && day <= today) : i.log.startsWith('m/') && !log.slice(2).startsWith(i.log.slice(2))
+    return this.relocate(i, log, this.settled(i, when), today, trace)
+  }
+  /** Only a task can have a deadline. As an event or a note it goes to the day itself. */
+  setKind(id: string, kind: Kind, today: Day): Undo {
+    const i = this.item(id)
+    if (!i) return () => {}
+    if (!i.by || kind === 'task') return this.put(id, { kind })
+    const log = this.pageWhen(i, { ...i, by: false }, today)
+    return this.relocate(i, log, { kind, by: false }, today, this.traces(i.log, today))
   }
   setDone(id: string, done: boolean): Undo { return this.put(id, done ? { done: this.now(), dropped: false } : { done: null }) }
   setDropped(id: string, dropped: boolean): Undo { return this.put(id, dropped ? { dropped: true, done: null } : { dropped: false }) }
-  change(id: string, f: Partial<Record<'text' | 'body' | 'kind' | 'date' | 'time' | 'by' | 'star' | 'idea' | 'parent', Value>>): Undo { return this.put(id, f) }
+  change(id: string, f: Partial<Record<'text' | 'body' | 'star' | 'idea', Value>>): Undo { return this.put(id, f) }
   remove(id: string): Undo {
     const kids = this.items().filter((i) => i.parent === id)
     return this.store.edit([...kids.map((k) => ({ id: k.id, type: 'item', f: { parent: null } })), { id, type: 'item', f: { deleted: true } }])

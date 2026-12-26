@@ -1,6 +1,6 @@
 import { Capture } from './capture'
 import { addDays, addMonths, dayLabel, dayOf, daysIn, isDay, isMonth, longDay, monthName, monthOf, weekStart } from './core/dates'
-import type { Item } from './core/journal'
+import { dayOn, type Item } from './core/journal'
 import { plainLine, Row } from './item'
 import { Sorter } from './sorter'
 import { go, journal, say, today } from './state'
@@ -65,7 +65,7 @@ export function ReviewPage({ kind, period }: { kind: 'w' | 'm'; period: string }
   const finished = journal.finished(from, to, (ms) => dayOf(new Date(ms)))
   const events = journal.written('event', from, to)
   const ideas = journal.written('note', from, to).filter((i) => i.idea || i.star)
-  const onDay = (i: Item) => (i.log.startsWith('d/') ? dayLabel(i.log.slice(2), now) : '')
+  const onDay = (i: Item) => dayLabel(dayOn(i)!, now)
   const cutoff = next < now ? next : now
   const target = kind === 'm' ? addMonths(period, 1) : undefined
   const find = () => kind === 'w' ? journal.leftOpen(cutoff)

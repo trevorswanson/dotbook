@@ -8,7 +8,14 @@ data class Item(
     val done: Long?, val dropped: Boolean, val star: Boolean, val idea: Boolean, val created: Long,
 ) {
     val isOpen get() = kind == Kind.task && done == null && !dropped
+    /** The day a bullet stands on: the one it is dated, or the daily page an undated one was written on. */
+    val dayOn: String? get() = date?.takeIf { !by } ?: dayOfLog(log)
 }
+data class When(val date: String?, val time: String?, val by: Boolean = false)
+/** also is what belongs on a page by its date but lives on another one. */
+data class DayView(val also: List<Item>, val lines: List<Line>)
+data class MonthView(val days: Map<String, List<Item>>, val list: List<Line>)
+data class FutureSection(val month: String, val lines: List<Line>, val also: List<Item>)
 enum class Sign { migrated, scheduled }
 /** A bullet as it stands on one page. [sign] is what it left behind when it moved on. */
 data class Line(val item: Item, val order: Double, val sign: Sign? = null, val children: List<Line> = emptyList())
@@ -23,6 +30,23 @@ typealias Undo = () -> Unit
 fun isFuture(log: String) = log.startsWith("f/")
 private val byOrder = compareBy<Item>({ it.order }, { it.id })
 private val byDate = compareBy<Item>({ it.date ?: "z" }, { it.time ?: "" }, { it.order }, { it.id })
+private fun List<Line>.flat() = flatMap { listOf(it) + it.children }
+
+/** The same lines with every bullet once: none that the page shows elsewhere, and no mark next to the bullet itself. */
+private fun once(lines: List<Line>, elsewhere: Set<String>): List<Line> {
+    val live = lines.flat().filter { it.sign == null }.map { it.item.id }.toSet()
+    val seen = HashSet<String>()
+    fun keep(l: Line) = l.item.id !in elsewhere && !(l.sign != null && l.item.id in live) && seen.add(l.item.id)
+    return lines.flatMap { l ->
+        val kept = keep(l)
+        val children = l.children.filter(::keep)
+        if (kept) listOf(l.copy(children = children)) else children
+    }
+}
+private fun liveOnly(lines: List<Line>) = lines.flatMap { l ->
+    val children = l.children.filter { it.sign == null }
+    if (l.sign != null) children else listOf(l.copy(children = children))
+}
 
 class Journal(val store: Store, private val now: () -> Long = System::currentTimeMillis) {
     /** Called on every read, so that whatever is drawing knows to draw again when the journal changes. */
@@ -48,8 +72,8 @@ class Journal(val store: Store, private val now: () -> Long = System::currentTim
     fun items(): List<Item> { onRead(); return cache ?: all("item", ::toItem).also { cache = it } }
     fun item(id: String): Item? = read { it[id] }?.takeIf { it.type == "item" && !it.b("deleted") }?.let(::toItem)
 
-    private class Mark(val item: String, val log: String, val order: Double, val to: String)
-    private fun marks() = all("mark") { Mark(it.s("item"), it.s("log"), it.n("order"), it.s("to")) }
+    private class Mark(val id: String, val item: String, val log: String, val order: Double, val to: String)
+    private fun marks() = all("mark") { Mark(it.id, it.s("item"), it.s("log"), it.n("order"), it.s("to")) }
 
     fun page(log: String): List<Line> {
         val items = items()
@@ -64,14 +88,38 @@ class Journal(val store: Store, private val now: () -> Long = System::currentTim
         return lines.filter { above(it) == null }.map { it.copy(children = nested[it.item.id].orEmpty()) }
     }
 
-    /** Dated today, or due by now, but living on another page. */
-    fun alsoToday(today: String) = items().filter { i ->
-        when {
-            i.date == null || i.log == "d/$today" || i.dropped -> false
-            i.date == today -> true
-            else -> i.date < today && i.isOpen && (i.log.startsWith("c/") || isFuture(i.log))
+    /** A day: what was written there, and also what is dated that day but lives on another page. Today adds what is overdue. */
+    fun dayPage(day: String, today: String): DayView {
+        val log = "d/$day"
+        val also = items().filter { i ->
+            i.date != null && !i.dropped && i.log != log && (i.date == day || (day == today && i.date < today && i.isOpen && dayOfLog(i.log) == null))
+        }.sortedWith(byDate)
+        return DayView(also, once(page(log), also.map { it.id }.toSet()))
+    }
+    /** A month: every dated bullet on its day, and the rest in the list. Nothing is in both. */
+    fun monthPage(month: String): MonthView {
+        val days = calendar(month)
+        return MonthView(days, once(page("m/$month") + liveOnly(page("f/$month")), days.values.flatten().map { it.id }.toSet()))
+    }
+    /** The months ahead, then someday. */
+    fun futurePage(today: String): List<FutureSection> {
+        val now = monthOf(today)
+        fun section(i: Item): String? {
+            if (i.date != null && monthOf(i.date) > now) return monthOf(i.date)
+            if (i.log.startsWith("c/")) return null
+            return (if (i.log == "f/someday") "someday" else i.log.drop(2).take(7)).takeIf { it > now }
         }
-    }.sortedWith(byDate)
+        val by = items().filter { !it.dropped }.groupBy(::section)
+        return ((1..12).map { addMonths(now, it) } + by.keys.filterNotNull() + "someday").distinct().sorted().map { month ->
+            val here = by[month].orEmpty()
+            val own = page("f/$month") + liveOnly(page("m/$month"))
+            val live = own.flat().filter { it.sign == null }.map { it.item.id }.toSet()
+            val elsewhere = own.flat().filter { l ->
+                if (l.sign != null) l.item.id !in live && here.any { it.id == l.item.id } else !l.item.dropped && section(l.item) != month
+            }.map { it.item.id }.toSet()
+            FutureSection(month, once(own, elsewhere), here.filter { it.id !in live }.sortedWith(byDate))
+        }
+    }
 
     /** A nested task goes with its open parent, so it isn't asked about by itself. */
     private fun parentMovesToo(i: Item) = i.parent?.let(::item)?.let { it.log == i.log && it.isOpen } ?: false
@@ -85,17 +133,17 @@ class Journal(val store: Store, private val now: () -> Long = System::currentTim
     fun waitingFor(month: String) = items().filter {
         isFuture(it.log) && it.log != "f/someday" && it.log.drop(2) <= month && it.done == null && !it.dropped && !parentMovesToo(it)
     }.sortedWith(byDate)
-    /** The calendar page: events by day, and tasks that have a date. */
+    /** The calendar: everything with a date, and the events of each daily page. */
     fun calendar(month: String): Map<String, List<Item>> {
-        val on = items().filter { !it.dropped && it.kind != Kind.note }
-            .groupBy { it.date ?: it.log.drop(2).takeIf { _ -> it.kind == Kind.event && it.log.startsWith("d/") } }
+        val on = items().filter { !it.dropped }
+            .groupBy { it.date ?: dayOfLog(it.log)?.takeIf { _ -> it.kind == Kind.event } }
         return daysIn(month).associateWith { d -> on[d].orEmpty().sortedWith(compareBy<Item> { it.time ?: "" }.then(byOrder)) }
     }
     fun comingUp(from: String, to: String) = items().filter { it.date != null && it.date in from..to && !it.dropped && it.done == null }.sortedWith(byDate)
     fun finished(from: String, to: String, dayOf: (Long) -> String) =
         items().filter { it.done != null && it.kind == Kind.task && dayOf(it.done) in from..to }.sortedBy { it.done }
     fun written(kind: Kind, from: String, to: String) =
-        items().filter { it.kind == kind && it.log in "d/$from".."d/$to" && !it.dropped }.sortedWith(compareBy<Item> { it.log }.then(byOrder))
+        items().filter { i -> i.kind == kind && i.dayOn?.let { it in from..to } == true && !i.dropped }.sortedWith(compareBy<Item> { it.dayOn }.then(byOrder))
     fun timesMoved(id: String): Int {
         val log = item(id)?.log
         return marks().count { it.item == id && it.log != log && (it.log.startsWith("d/") || it.log.startsWith("m/")) }
@@ -151,7 +199,7 @@ class Journal(val store: Store, private val now: () -> Long = System::currentTim
         Edit("mark:$item:${log.replaceFirst('/', ':')}", "mark", mapOf("item" to v(item), "log" to v(log), "order" to v(order), "to" to v(to), "at" to v(at)))
 
     fun add(c: Captured, kind: Kind, from: String, today: String, keep: Boolean? = null, star: Boolean = false, idea: Boolean = false, parent: String? = null): Added {
-        val at = place(c, from, today, keep)
+        val at = place(if (kind == Kind.task) c else c.copy(by = false), from, today, keep) // only a task can be due
         val id = randomId()
         val now = now()
         val f = LinkedHashMap<String, Value>()
@@ -167,36 +215,85 @@ class Journal(val store: Store, private val now: () -> Long = System::currentTim
         return Added(id, at, store.edit(edits))
     }
 
-    private val same = Any()
-    fun move(id: String, log: String): Undo = move(id, log, same)
-    /** Migrates a bullet, and whatever is nested under it, to another page. [date] sets or clears its date. */
-    private fun move(id: String, log: String, date: Any?): Undo {
-        val item = item(id) ?: return {}
+    /** Puts a bullet, and whatever is nested under it, on another page. A trace is the mark that the old page keeps. */
+    private fun relocate(item: Item, log: String, f: Map<String, Value>, today: String, trace: Boolean): Undo {
+        if (item.log == log) return store.edit(listOf(Edit(item.id, "item", f)))
         val now = now()
-        val kids = items().filter { it.parent == id && it.log == item.log }.sortedWith(byOrder)
+        val kids = items().filter { it.parent == item.id && it.log == item.log }.sortedWith(byOrder)
+        val marks = marks()
         val edits = ArrayList<Edit>()
         (listOf(item) + kids).forEachIndexed { n, i ->
-            val f = LinkedHashMap<String, Value>()
-            if (i.log != log) {
-                f["log"] = v(log)
-                f["order"] = v(now + n)
-                edits += mark(i.id, i.log, i.order, log, now)
+            val own = when {
+                n == 0 -> if (i.parent != null) f + ("parent" to v(null)) else f
+                i.date != null || i.time != null -> datesOn(i, log, today)
+                else -> emptyMap()
             }
-            if (n == 0) {
-                if (date !== same) f["date"] = v(date)
-                // A plan for a day that has gone by means nothing on a new page. A deadline still does.
-                else if (i.date != null && !i.by && log.startsWith("d/") && i.date != log.drop(2)) f["date"] = v(null)
-                if (f["date"] == v(null)) f["time"] = v(null)
-                if (i.parent != null && i.log != log) f["parent"] = v(null)
-            }
-            edits += Edit(i.id, "item", f)
+            edits += Edit(i.id, "item", own + mapOf("log" to v(log), "order" to v(now + n)))
+            if (trace) edits += mark(i.id, i.log, i.order, log, now)
+            // Without a trace the move is a correction, so the marks that led here lead on.
+            else for (m in marks) if (m.item == i.id && m.to == i.log) edits += Edit(m.id, "mark", mapOf("to" to v(log)))
         }
         return store.edit(edits)
     }
+    private val noDate = mapOf("date" to v(null), "time" to v(null))
+    /** What becomes of a bullet's date on another page. A plan goes along with the page. A deadline stays what it is. */
+    private fun datesOn(i: Item, log: String, today: String): Map<String, Value> {
+        if (i.by || log.startsWith("c/")) return emptyMap()
+        val day = dayOfLog(log)
+        val apart = i.date != null && dayOfLog(i.log) != null && i.log != "d/${i.date}" // kept on the page it was written on, with a date of its own
+        return when {
+            apart && day != null && i.date >= day -> emptyMap()
+            apart -> noDate
+            day != null -> if (i.date != null || i.time != null || day > today) mapOf("date" to v(day)) else emptyMap()
+            else -> if (i.date != null) noDate else emptyMap()
+        }
+    }
+    /** A day still to come holds only plans, so moving one from there is a change of plan and leaves no trace. */
+    private fun traces(log: String, today: String) = dayOfLog(log)?.let { it <= today } ?: true
+
+    /** Migrates a bullet to another page. */
+    fun move(id: String, log: String, today: String): Undo {
+        val i = item(id)?.takeIf { it.log != log } ?: return {}
+        return relocate(i, log, datesOn(i, log, today), today, traces(i.log, today))
+    }
     /** Puts a bullet on a date: this month's go to that day, later ones to the future log. */
-    fun schedule(id: String, date: String, today: String): Undo =
-        move(id, place(Captured("", date = date), "m/" + monthOf(today), today, false).log, if (date == today) null else date)
-    fun scheduleMonth(id: String, month: String, today: String): Undo = move(id, (if (month == monthOf(today)) "m/" else "f/") + month, null)
+    fun schedule(id: String, date: String, today: String): Undo {
+        val i = item(id) ?: return {}
+        if (i.by) return move(id, "d/$date", today) // work on it that day; it is still due when it was
+        return relocate(i, place(Captured("", date = date), "m/" + monthOf(today), today).log, mapOf("date" to v(date)), today, traces(i.log, today))
+    }
+    fun scheduleMonth(id: String, month: String, today: String): Undo {
+        val i = item(id) ?: return {}
+        return relocate(i, (if (month == monthOf(today)) "m/" else "f/") + month, if (i.by) emptyMap() else noDate, today, traces(i.log, today))
+    }
+
+    /** The page a bullet is on once it has this date: the same one that a new bullet with that date goes to. */
+    fun pageWhen(i: Item, w: When, today: String): String {
+        val (date, _, by) = settled(i, w)
+        if ((date == i.date && by == i.by) || i.log.startsWith("c/")) return i.log
+        if (date != null) return if (by) i.log else place(Captured("", date = date), i.log, today, false).log
+        return dayOfLog(i.log)?.takeIf { it > today }?.let { "m/" + monthOf(it) } ?: i.log
+    }
+    private fun settled(i: Item, w: When): When {
+        val date = w.date ?: w.time?.let { dayOfLog(i.log) } // a time on a daily page is a time that day
+        return When(date, w.time, w.by && date != null && i.kind == Kind.task)
+    }
+    /** Gives a bullet a date or a time, changes them or takes them away. */
+    fun setWhen(id: String, w: When, today: String): Undo {
+        val i = item(id) ?: return {}
+        val log = pageWhen(i, w, today)
+        val was = dayOfLog(i.log)
+        val trace = if (was != null) was <= today && !(dayOfLog(log)?.let { it <= today } ?: false)
+            else i.log.startsWith("m/") && !log.drop(2).startsWith(i.log.drop(2))
+        val s = settled(i, w)
+        return relocate(i, log, mapOf("date" to v(s.date), "time" to v(s.time), "by" to v(s.by)), today, trace)
+    }
+    /** Only a task can have a deadline. As an event or a note it goes to the day itself. */
+    fun setKind(id: String, kind: Kind, today: String): Undo {
+        val i = item(id) ?: return {}
+        if (!i.by || kind == Kind.task) return put(id, "item", "kind" to kind.name)
+        return relocate(i, pageWhen(i, When(i.date, i.time), today), mapOf("kind" to v(kind.name), "by" to v(false)), today, traces(i.log, today))
+    }
 
     fun setDone(id: String, done: Boolean) = if (done) put(id, "item", "done" to now(), "dropped" to false) else put(id, "item", "done" to null)
     fun setDropped(id: String, dropped: Boolean) = if (dropped) put(id, "item", "dropped" to true, "done" to null) else put(id, "item", "dropped" to false)

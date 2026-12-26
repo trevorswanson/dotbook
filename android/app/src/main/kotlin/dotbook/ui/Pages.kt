@@ -59,16 +59,21 @@ fun DayPage(session: Session, journal: Journal, day: String, nav: Nav) {
             IconBtn(Icons.next, "Next day") { to(addDays(day, 1)) }
         }
         if (isToday) NudgeBanner(session, journal, nav)
-        val lines = journal.page(log)
-        val also = if (isToday) journal.alsoToday(today) else emptyList()
+        val (also, lines) = journal.dayPage(day, today)
         if (also.isNotEmpty()) {
-            Heading(if (also.any { it.date!! < today }) "Dated today or due" else "Dated today", Modifier.offset(y = (-8).dp))
-            Column(Modifier.offset(x = (-12).dp)) { for (i in also) key(i.id) { Bullet(session, journal, plain(i), loose = true, hint = i.log.takeIf { it.startsWith("c/") }?.let { journal.pageName(it, today) }, onOpen = nav.open) } }
+            Heading(if (!isToday) "Dated this day" else if (also.any { it.date!! < today }) "Dated today or due" else "Dated today", Modifier.offset(y = (-8).dp))
+            Elsewhere(session, journal, also, nav)
             if (lines.isNotEmpty()) Heading("Log")
         }
         Bullets(session, journal, lines, if (also.isNotEmpty()) null else if (isToday) "Nothing yet. Write a line below and press Task, Event or Note." else "Nothing on this page.", nav.open)
         if (day <= today) HabitsOn(journal, day)
     }
+}
+
+/** Bullets that belong here by their date but live on another page, which the hint names. */
+@Composable
+private fun Elsewhere(session: Session, journal: Journal, items: List<Item>, nav: Nav) = Column(Modifier.offset(x = (-12).dp)) {
+    for (i in items) key(i.id) { Bullet(session, journal, plain(i), loose = true, hint = journal.pageName(i.log, session.today), onOpen = nav.open) }
 }
 
 @Composable
@@ -120,7 +125,8 @@ fun MonthPage(session: Session, journal: Journal, month: String, nav: Nav) {
             IconBtn(Icons.back, "Previous month") { nav.go(Route.Month(addMonths(month, -1))) }
             IconBtn(Icons.next, "Next month") { nav.go(Route.Month(addMonths(month, 1))) }
         }
-        for ((day, items) in journal.calendar(month)) {
+        val (days, list) = journal.monthPage(month)
+        for ((day, items) in days) {
             if (weekday(day) == journal.firstWeekday) Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
             Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 val now = day == today
@@ -145,7 +151,7 @@ fun MonthPage(session: Session, journal: Journal, month: String, nav: Nav) {
             }
         }
         Heading("Tasks for the month")
-        Bullets(session, journal, journal.page("m/$month"), "What do you want to get done this month?", nav.open)
+        Bullets(session, journal, list, "What do you want to get done this month?", nav.open)
         HabitGrid(session, journal, month)
     }
 }
@@ -216,19 +222,18 @@ private fun HabitSheet(session: Session, journal: Journal, habit: Habit?, onClos
 fun FuturePage(session: Session, journal: Journal, nav: Nav) {
     val today = session.today
     var adding by remember { mutableStateOf<String?>(null) }
-    val months = (1..12).map { addMonths(monthOf(today), it) }
-    val beyond = journal.items().map { it.log }.filter { isFuture(it) && it != "f/someday" && it.drop(2) > months.last() }.map { it.drop(2) }.distinct().sorted()
     PageFrame(session, journal) {
         Title("Future log")
         val early = journal.waitingFor(monthOf(today)).size
         if (early > 0) Banner("$early waiting for ${monthName(monthOf(today)).substringBefore(' ')}", "Bring in") { nav.go(Route.Migrate(true)) }
-        for (m in months + beyond + "someday") {
+        for ((m, lines, also) in journal.futurePage(today)) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(monthName(m), Modifier.weight(1f).semantics { heading() }, style = Type.title)
                 IconBtn(Icons.add, "Add to ${monthName(m)}") { adding = m }
             }
-            Bullets(session, journal, journal.page("f/$m"), onOpen = nav.open)
+            Bullets(session, journal, lines, onOpen = nav.open)
+            if (also.isNotEmpty()) Elsewhere(session, journal, also, nav)
             Spacer(Modifier.height(Space.m))
         }
     }

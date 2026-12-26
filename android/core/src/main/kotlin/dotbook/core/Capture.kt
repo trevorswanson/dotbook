@@ -134,18 +134,27 @@ fun capture(typed: String, today: String, readDates: Boolean = true): Captured {
     return out.copy(text = text)
 }
 
-/** Which page a new bullet goes on. [keep] holds it on the page it was typed on; a deadline is kept unless it is false. */
+/**
+ * Which page a bullet with this date belongs on, and so where a new one goes. A date puts it on that day, or in the future
+ * log when the month is still to come. A deadline doesn't move it, and a collection keeps what is written in it.
+ * [keep] decides that for a day or a collection.
+ */
 fun place(c: Captured, from: String, today: String, keep: Boolean? = null): Place {
-    val day = c.date ?: c.time?.let { if (from.startsWith("d/")) from.drop(2) else today }
-    fun leaving(log: String) = from.takeIf { log != from && (from.startsWith("d/") || from.startsWith("c/")) }
+    val onDay = dayOfLog(from)
+    val inCollection = from.startsWith("c/")
+    // Written on a day to come, or with a time, it is meant for the day of that page.
+    val day = c.date ?: onDay?.takeIf { c.time != null || it > today }
+    fun leaving(log: String) = from.takeIf { log != from && (if (onDay != null) onDay <= today else inCollection) }
     if (c.month != null) {
         if (keep == true) return Place(from)
         val log = (if (c.month == monthOf(today)) "m/" else "f/") + c.month
         return Place(log, leaves = leaving(log))
     }
-    if (day == null) return Place(from)
-    if (keep ?: (c.by || from.startsWith("c/"))) return Place(from, day, c.time, c.by)
-    if (day <= today) return if (c.time != null || c.by) Place("d/$day", day, c.time, c.by) else Place("d/$day")
+    if (day == null) return Place(from, time = c.time)
+    val stays = c.by || inCollection
+    if (if (onDay != null || inCollection) keep ?: stays else stays) return Place(from, day, c.time, c.by)
+    if (day <= today) return Place("d/$day", day, c.time, c.by)
     val log = if (monthOf(day) == monthOf(today)) "d/$day" else "f/" + monthOf(day)
     return Place(log, day, c.time, c.by, leaving(log))
 }
+fun dayOfLog(log: String): String? = if (log.startsWith("d/")) log.drop(2) else null

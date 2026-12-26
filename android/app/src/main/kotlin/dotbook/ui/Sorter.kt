@@ -45,14 +45,14 @@ fun Sorter(session: Session, journal: Journal, month: String? = null, done: Stri
         return
     }
     val options = buildList {
-        if (target == now) add(Option("Today") { act("Moved to today") { journal.move(item.id, "d/$today") } })
-        item.date?.takeIf { it > today && !item.by }?.let { d -> add(Option(dayLabel(d, today)) { act("Put on ${dayLabel(d, today)}") { journal.move(item.id, "d/$d") } }) }
-        if (item.log != "m/$target") add(Option(monthName(target).substringBefore(' ') + " tasks") { act("Moved to ${journal.pageName("m/$target", today)}") { journal.move(item.id, "m/$target") } })
+        if (target == now) add(Option("Today") { act("Moved to today") { journal.move(item.id, "d/$today", today) } })
+        item.date?.takeIf { !item.by && item.log != "d/$it" && (it > today || (it < today && item.kind != Kind.task)) }?.let { d -> add(Option(dayLabel(d, today)) { act("Put on ${dayLabel(d, today)}") { journal.move(item.id, "d/$d", today) } }) }
+        if (item.log != "m/$target" && (item.by || item.date?.let(::monthOf) != target)) add(Option(monthName(target).substringBefore(' ') + " tasks") { act("Moved to ${journal.pageName("m/$target", today)}") { journal.move(item.id, "m/$target", today) } })
         add(Option("Schedule…") { later = true })
         add(Option("Collection…") { collections = true })
         if (item.kind == Kind.task) add(Option("Already done") { act("Done") { journal.setDone(item.id, true) } })
         add(Option("Drop") { act("Dropped") { journal.setDropped(item.id, true) } })
-        journal.cameFrom(item.id)?.let { c -> add(Option("Back to ${c.title}") { act("Moved to ${c.title}") { journal.move(item.id, "c/${c.id}") } }) }
+        journal.cameFrom(item.id)?.let { c -> add(Option("Back to ${c.title}") { act("Moved to ${c.title}") { journal.move(item.id, "c/${c.id}", today) } }) }
     }
     Column(Modifier.padding(vertical = Space.m), Arrangement.spacedBy(Space.s)) {
         Quiet(if (queue.size == 1) "Last one" else "${queue.size} to go")
@@ -75,5 +75,5 @@ fun Sorter(session: Session, journal: Journal, month: String? = null, done: Stri
     if (later) LaterSheet("Schedule", today, onClose = { later = false }) { d, m ->
         act("Moved to ${if (d != null) dayLabel(d, today) else journal.pageName("f/$m", today)}") { if (d != null) journal.schedule(item.id, d, today) else journal.scheduleMonth(item.id, m!!, today) }
     }
-    if (collections) CollectionSheet(journal, { collections = false }) { act("Moved to ${journal.pageName("c/$it", today)}") { journal.move(item.id, "c/$it") } }
+    if (collections) CollectionSheet(journal, { collections = false }) { act("Moved to ${journal.pageName("c/$it", today)}") { journal.move(item.id, "c/$it", today) } }
 }
