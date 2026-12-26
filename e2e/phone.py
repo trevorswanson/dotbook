@@ -6,6 +6,8 @@ import xml.etree.ElementTree as ET
 
 APP = "io.github.trevorswanson.dotbook"
 PASSWORD = os.environ.get("DOTBOOK_PASSWORD", "a-long-password")
+USER = "robin"
+MINE = "my-own-password"  # the one for the account, that the app sets
 SERVER = "http://127.0.0.1:8420"  # from here
 HOST = "http://10.0.2.2:8420"  # from the phone, over its Wi-Fi, so it counts as the home network
 os.makedirs("shots-phone", exist_ok=True)
@@ -77,7 +79,7 @@ def write(field, text):
     for i in range(0, len(text), 6):
         shell("input text '" + text[i : i + 6].replace(" ", "%s") + "'")
         time.sleep(0.4)
-    if field != "Password":
+    if "assword" not in field:
         wait(text, exact=True)
 
 
@@ -105,12 +107,17 @@ def shot(name):
         f.write(adb("exec-out", "screencap", "-p"))
 
 
+def call(path, body, token=""):
+    r = urllib.request.Request(SERVER + path, json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + token})
+    return json.load(urllib.request.urlopen(r, timeout=10))
+
+
+# A device from before the account has a name. It stays signed in when the app sets the account up.
+checker = call("/api/login", {"password": PASSWORD, "device": "Checker"})["token"]
+
+
 def server_has():
-    def call(path, body, token=""):
-        r = urllib.request.Request(SERVER + path, json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + token})
-        return json.load(urllib.request.urlopen(r, timeout=10))
-    token = call("/api/login", {"password": PASSWORD, "device": "Checker"})["token"]
-    recs = call("/api/sync", {"protocol": 1, "epoch": "", "cursor": 0, "changes": []}, token)["records"]
+    recs = call("/api/sync", {"protocol": 1, "epoch": "", "cursor": 0, "changes": []}, checker)["records"]
     return {r["f"]["text"][0]: r["f"] for r in recs if r["type"] == "item"}
 
 
@@ -121,17 +128,24 @@ shell(f"am start -W -n {APP}/dotbook.app.MainActivity")
 
 write("Server address", HOST)
 wait("Without https")
-write("Password", PASSWORD)
 shot("signin")
 shell("input keyevent 111")  # closes the keyboard
-tap("Sign in", exact=True)
+tap("Continue", exact=True)
 if int(shell("getprop ro.build.version.sdk")) >= 37:
     # Say no first: the app has to explain itself, and ask again.
     answer(False)
     wait("Android is keeping Dotbook off your home network", 60)
     shot("blocked")
-    tap("Sign in", exact=True)
+    tap("Continue", exact=True)
     answer(True)
+wait("Set up your account", 60)
+for field, text in (("Server password", PASSWORD), ("Username", USER), ("New password", MINE), ("New password again", MINE)):
+    scroll_to(field, field=True)
+    write(field, text)
+    shell("input keyevent 111")
+scroll_to("Set up the account")
+shot("claim")
+tap("Set up the account", exact=True)
 wait("Synced", 60)
 
 write("New bullet", "Order the paint")

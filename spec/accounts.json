@@ -1,0 +1,14 @@
+{
+  "about": "Which account a device may sign in to while it has a journal. Any other account would be sent that journal. \"had\" is whose journal it has, as far as the device knows: null is from before accounts, and an empty username is an account that hasn't been set up yet.",
+  "cases": [
+    {"had":{"id":"a1","username":"robin","admin":true},"to":{"id":"a1","username":"robin","admin":true},"ok":true},
+    {"had":{"id":"a1","username":"robin","admin":true},"to":{"id":"a2","username":"dana","admin":false},"ok":false},
+    {"had":{"id":"a2","username":"dana","admin":false},"to":{"id":"a1","username":"robin","admin":true},"ok":false},
+    {"had":{"id":"a1","username":"","admin":true},"to":{"id":"a1","username":"robin","admin":true},"ok":true},
+    {"had":{"id":"a1","username":"","admin":true},"to":{"id":"a2","username":"dana","admin":false},"ok":false},
+    {"had":null,"to":{"id":"a1","username":"robin","admin":true},"ok":true},
+    {"had":null,"to":{"id":"a2","username":"dana","admin":false},"ok":false},
+    {"why":"the server was set up from nothing again","had":{"id":"a1","username":"robin","admin":true},"to":{"id":"b7","username":"robin","admin":true},"ok":true},
+    {"why":"the same, before the account had a name","had":{"id":"a1","username":"","admin":true},"to":{"id":"b7","username":"robin","admin":true},"ok":true}
+  ]
+}
