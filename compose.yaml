@@ -1,6 +1,6 @@
 services:
   dotbook:
-    image: ghcr.io/trevorswanson/dotbook:latest
+    image: ghcr.io/trevorswanson/dotbook:dev # every change to main, once its tests pass
     container_name: dotbook
     restart: unless-stopped
     user: "99:100" # nobody:users on Unraid; the data folder must belong to it
