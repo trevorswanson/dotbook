@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +22,8 @@ type Provider struct {
 	issuer string
 	config oauth2.Config
 	client *http.Client
+	// group is one that people have to be in, by the name in the claim. Empty lets everyone in who has an account there.
+	group, claim string
 
 	mu    sync.Mutex
 	found *oidc.Provider
@@ -36,6 +40,12 @@ func New(issuer, id, secret, callback string) *Provider {
 		config: oauth2.Config{ClientID: id, ClientSecret: secret, RedirectURL: callback, Scopes: []string{oidc.ScopeOpenID, "profile"}}}
 }
 
+// ErrNotMember is for someone who signed in, but isn't in the group.
+var ErrNotMember = errors.New("not in the group")
+
+// OnlyGroup lets nobody in who isn't in a group at the provider.
+func (p *Provider) OnlyGroup(group, claim string) { p.group, p.claim = group, claim }
+
 // discover asks the provider for its addresses the first time they are needed, so that the server starts without it.
 func (p *Provider) discover(ctx context.Context) (*oidc.Provider, oauth2.Config, error) {
 	p.mu.Lock()
@@ -50,6 +60,13 @@ func (p *Provider) discover(ctx context.Context) (*oidc.Provider, oauth2.Config,
 	}
 	c := p.config
 	c.Endpoint = p.found.Endpoint()
+	// Some send the groups only with a scope of their own. Others refuse a scope that they don't know.
+	var offers struct {
+		Scopes []string `json:"scopes_supported"`
+	}
+	if p.group != "" && p.found.Claims(&offers) == nil && slices.Contains(offers.Scopes, "groups") {
+		c.Scopes = append(slices.Clone(c.Scopes), "groups")
+	}
 	return p.found, c, nil
 }
 
@@ -85,16 +102,62 @@ func (p *Provider) Finish(ctx context.Context, code, nonce, verifier string) (Pe
 	if id.Nonce != nonce {
 		return Person{}, errors.New("the id_token is for another sign-in")
 	}
-	var claims struct {
-		Username string `json:"preferred_username"`
-		Email    string `json:"email"`
-	}
+	claims := map[string]any{}
 	if err := id.Claims(&claims); err != nil {
 		return Person{}, err
 	}
-	if claims.Username == "" {
-		claims.Username = claims.Email
+	// Some keep the token small, and tell the rest only when they are asked.
+	if (p.group != "" && claims[p.claim] == nil || claims["preferred_username"] == nil) && found.UserInfoEndpoint() != "" {
+		if err := p.ask(ctx, found, token, id.Subject, claims); err != nil {
+			if p.group != "" {
+				return Person{}, err
+			}
+			slog.Warn("the sign-in provider didn't say more about someone", "error", err)
+		}
 	}
-	name, _, _ := strings.Cut(claims.Username, "@")
+	if p.group != "" && !p.member(claims[p.claim]) {
+		if claims[p.claim] == nil {
+			slog.Warn("the sign-in provider sent no groups", "claim", p.claim)
+		}
+		return Person{}, ErrNotMember
+	}
+	username, _ := claims["preferred_username"].(string)
+	if username == "" {
+		username, _ = claims["email"].(string)
+	}
+	name, _, _ := strings.Cut(username, "@")
 	return Person{Issuer: id.Issuer, Subject: id.Subject, Username: name}, nil
+}
+
+// ask adds what the provider's userinfo address says. What the signed token says goes first.
+func (p *Provider) ask(ctx context.Context, found *oidc.Provider, token *oauth2.Token, subject string, claims map[string]any) error {
+	info, err := found.UserInfo(ctx, oauth2.StaticTokenSource(token))
+	if err != nil {
+		return fmt.Errorf("ask who signed in: %w", err)
+	}
+	if info.Subject != subject {
+		return errors.New("the provider answered about someone else")
+	}
+	more := map[string]any{}
+	if err := info.Claims(&more); err != nil {
+		return err
+	}
+	for k, v := range more {
+		if claims[k] == nil {
+			claims[k] = v
+		}
+	}
+	return nil
+}
+
+// member looks for the group in a claim, which is a list, or one name. Keycloak can put a slash in front.
+func (p *Provider) member(groups any) bool {
+	is := func(g any) bool {
+		name, ok := g.(string)
+		return ok && (name == p.group || name == "/"+p.group)
+	}
+	if list, ok := groups.([]any); ok {
+		return slices.ContainsFunc(list, is)
+	}
+	return is(groups)
 }

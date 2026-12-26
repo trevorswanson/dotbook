@@ -95,7 +95,11 @@ func addProvider(c *api.Config) error {
 		return err
 	}
 	c.ProviderName = env("DOTBOOK_OIDC_NAME", "single sign-on")
-	c.Provider = sso.New(issuer, id, key, c.URL+"/api/provider/callback")
+	p := sso.New(issuer, id, key, c.URL+"/api/provider/callback")
+	if c.ProviderGroup = os.Getenv("DOTBOOK_OIDC_GROUP"); c.ProviderGroup != "" {
+		p.OnlyGroup(c.ProviderGroup, env("DOTBOOK_OIDC_GROUPS_CLAIM", "groups"))
+	}
+	c.Provider = p
 	return nil
 }
 

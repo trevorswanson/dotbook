@@ -44,6 +44,8 @@ docker compose pull && docker compose up -d
 | `DOTBOOK_OIDC_ISSUER` | The issuer address of your OpenID Connect provider, such as `https://auth.example.com`. |
 | `DOTBOOK_OIDC_CLIENT_ID`, `DOTBOOK_OIDC_CLIENT_SECRET` or `DOTBOOK_OIDC_CLIENT_SECRET_FILE` | What the provider gave you for Dotbook. |
 | `DOTBOOK_OIDC_NAME` | What the button says after "Sign in with". Defaults to `single sign-on`. |
+| `DOTBOOK_OIDC_GROUP` | A group at the provider, such as `dotbook_users`. Its members get an account by signing in, and nobody else can sign in that way. |
+| `DOTBOOK_OIDC_GROUPS_CLAIM` | Where the provider lists someone's groups. Defaults to `groups`. |
 | `DOTBOOK_DATA`, `DOTBOOK_ADDR` | Default to `/data` and `:8080`. |
 
 **Use HTTPS.** Browsers only allow offline use over HTTPS, so put it behind your reverse proxy. The proxy should set
@@ -67,9 +69,17 @@ Account, and the admin can let anyone register. Set the three mail variables, th
 **Single sign-on** is optional and works with any OpenID Connect provider, such as Authentik, Authelia, Keycloak or Pocket
 ID. Add Dotbook there as a confidential web client, with `https://journal.example.com/api/provider/callback` as the
 redirect address and the scopes `openid` and `profile`, and set the variables above. Then link your account in the browser
-under Settings, Account. New people are turned away until the admin lets them in under Settings, People. Their accounts
-have no password; the admin's reset link gives them one, in case the provider is gone. Signing out or turning off someone at
-the provider doesn't sign out their devices here, so turn off their account in Dotbook too.
+under Settings, Account.
+
+To let new people in, name a group in `DOTBOOK_OIDC_GROUP`. Whoever is in it picks a username the first time they sign in,
+and has an account from then on. The provider has to tell Dotbook the groups. If it has a scope named `groups`, allow that
+for Dotbook too; Keycloak needs a group membership mapper on the client. If members are turned away, the log of the server
+says whether any groups came. Without a group, one choice under Settings, People, lets in either
+everyone who can sign in at the provider or nobody new.
+
+Accounts made this way have no password; the admin's reset link gives them one, in case the provider is gone. Taking someone
+out of the group or turning them off at the provider keeps them from signing in there again, but doesn't sign out their
+devices here, so turn off their account in Dotbook too.
 
 **If you forget your password** and have no mail, make a link to choose a new one, and open it within an hour:
 
