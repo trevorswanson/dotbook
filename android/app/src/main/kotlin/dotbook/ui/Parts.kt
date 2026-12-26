@@ -8,6 +8,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ModalBottomSheet
@@ -17,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
@@ -38,7 +41,7 @@ fun GlyphIcon(
     glyph: Glyph,
     modifier: Modifier = Modifier,
     color: Color = LocalContentColor.current,
-    size: Dp = 24.dp,
+    size: Dp = Size.grid,
     draw: Boolean = false,
 ) = PathIcon(glyph.path, modifier, color, size, glyph.filled, draw)
 
@@ -47,7 +50,7 @@ fun PathIcon(
     data: String,
     modifier: Modifier = Modifier,
     color: Color = LocalContentColor.current,
-    size: Dp = 24.dp,
+    size: Dp = Size.grid,
     filled: Boolean = false,
     draw: Boolean = false,
 ) {
@@ -55,7 +58,7 @@ fun PathIcon(
     val pen = remember(data) { Animatable(if (draw) 0f else 1f) }
     LaunchedEffect(data, draw) { if (draw) pen.animateTo(1f, tween(DRAW_MS)) }
     Canvas(modifier.size(size)) {
-        scale(this.size.width / 24f, pivot = androidx.compose.ui.geometry.Offset.Zero) {
+        scale(this.size.width / 24f, pivot = Offset.Zero) {
             if (filled) drawPath(path, color)
             else {
                 val length = 40f
@@ -77,6 +80,7 @@ object Icons {
     const val back = "M14.5 6l-6 6l6 6"
     const val next = "M9.5 6l6 6l-6 6"
     const val calendar = "M5 7h14v12H5zM5 11h14M9 4.5V8M15 4.5V8"
+    const val open = "M8 10l4 4l4-4"
     const val add = "M12 6v12M6 12h12"
     const val close = "M7 7l10 10M17 7L7 17"
     const val edit = "M5 19l1-4L15.5 5.5l3 3L9 18zM13.5 7.5l3 3"
@@ -101,7 +105,6 @@ fun Btn(
     danger: Boolean = false,
     quiet: Boolean = false,
     enabled: Boolean = true,
-    minHeight: Dp = Size.row,
     pad: Dp = Space.m,
     onClick: () -> Unit,
 ) {
@@ -127,8 +130,8 @@ fun Btn(
             .then(if (quiet || primary) Modifier else Modifier.border(1.dp, if (on == true) p.pen else p.line, control))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .then(if (on != null) Modifier.semantics { selected = on } else Modifier)
-            .heightIn(min = minHeight)
-            .padding(horizontal = pad),
+            .heightIn(min = Size.row)
+            .padding(pad, Size.grid / 2),
         Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
         Alignment.CenterVertically,
     ) {
@@ -166,8 +169,9 @@ fun Quiet(text: String, modifier: Modifier = Modifier, color: Color = palette.in
 
 @Composable
 fun Heading(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier.padding(top = Space.xl, bottom = Space.s).semantics { heading() }, style = Type.title)
+    Text(text, modifier.padding(top = Size.grid).semantics { heading() }, style = Type.title)
 
+/** On a sheet. */
 @Composable
 fun SubHeading(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier.padding(top = Space.l, bottom = Space.s).semantics { heading() }, style = Type.strong)
@@ -207,7 +211,7 @@ fun Field(
             Box(
                 (if (bare) Modifier else Modifier.clip(control).background(p.page).border(1.dp, p.line, control))
                     .heightIn(min = Size.row)
-                    .padding(horizontal = Space.m, vertical = Space.s),
+                    .padding(Space.m, Size.grid / 2),
                 Alignment.CenterStart,
             ) {
                 if (value.isEmpty() && hint.isNotEmpty())
@@ -264,7 +268,7 @@ fun <T> Choice(value: T, options: List<Triple<T, String, Glyph?>>, gap: Dp = Spa
 @Composable
 fun Panel(title: String, note: String = "", content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(Radius.sheet)
-    Text(title, Modifier.padding(top = Space.l, bottom = Space.s).semantics { heading() }, style = Type.title)
+    Heading(title)
     Column(
         Modifier.fillMaxWidth()
             .background(palette.sheet, shape)
@@ -272,35 +276,82 @@ fun Panel(title: String, note: String = "", content: @Composable ColumnScope.() 
             .padding(horizontal = Space.l),
         content = content,
     )
-    if (note.isNotEmpty()) Quiet(note, Modifier.padding(start = Space.l, end = Space.l, top = Space.xs))
+    if (note.isNotEmpty()) Quiet(note, Modifier.padding(horizontal = Space.l))
 }
 
-@Composable fun Hairline() = Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
+/** Takes no room, so that what follows stays on the grid. */
+@Composable
+fun Hairline(modifier: Modifier = Modifier) {
+    val color = palette.line
+    Canvas(modifier.fillMaxWidth()) { drawLine(color, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
+}
 
 /** One choice in a [Panel], picked at once. */
 @Composable
 fun <T> Setting(name: String, value: T, options: List<Pair<T, String>>, onPick: (T) -> Unit) {
-    Column(Modifier.padding(vertical = Space.m)) {
-        Text(name, Modifier.padding(bottom = Space.s), style = Type.body)
+    Column(Modifier.padding(vertical = Size.grid / 2)) {
+        Text(name, style = Type.body)
         Choice(value, options.map { Triple(it.first, it.second, null) }, 0.dp, onPick)
     }
 }
 
-/** A row in a list of places to go. */
+/** Like [Setting], for more options than fit side by side. */
+@Composable
+fun <T> PickSetting(name: String, value: T, options: List<Pair<T, String>>, onPick: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val now = options.firstOrNull { it.first == value }?.second.orEmpty()
+    Row(
+        Modifier.padding(vertical = Size.grid / 2),
+        Arrangement.spacedBy(Space.m),
+        Alignment.CenterVertically,
+    ) {
+        Text(name, Modifier.weight(1f), style = Type.body)
+        Box {
+            Row(
+                Modifier.clip(control)
+                    .border(1.dp, palette.line, control)
+                    .clickable(role = Role.DropdownList) { open = true }
+                    .semantics(mergeDescendants = true) { contentDescription = name }
+                    .heightIn(min = Size.row)
+                    .padding(start = Space.m, end = Space.s),
+                Arrangement.spacedBy(Space.xs),
+                Alignment.CenterVertically,
+            ) {
+                Text(now, style = Type.body)
+                PathIcon(Icons.open, color = palette.ink2)
+            }
+            DropdownMenu(open, { open = false }) {
+                TextScale {
+                    for ((v, text) in options) DropdownMenuItem(
+                        { Text(text, style = if (v == value) Type.strong else Type.body) },
+                        {
+                            open = false
+                            onPick(v)
+                        },
+                        Modifier.background(if (v == value) palette.penSoft else Color.Transparent).semantics {
+                            selected = v == value
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A row in a list of places to go. Ruled: the words stand on the line, which runs through a row of dots. */
 @Composable
 fun ListLink(text: String, detail: String = "", lead: String = "", onClick: () -> Unit) {
-    val p = palette
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = Space.s),
+            Modifier.fillMaxWidth().padding(top = Size.grid),
             Arrangement.spacedBy(Space.s),
-            Alignment.CenterVertically,
+            Alignment.Bottom,
         ) {
             if (lead.isNotEmpty()) Text(lead, style = Type.strong)
             Text(text, Modifier.weight(1f), style = Type.body)
             if (detail.isNotEmpty()) Quiet(detail)
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
+        Hairline()
     }
 }
 
@@ -308,14 +359,13 @@ fun ListLink(text: String, detail: String = "", lead: String = "", onClick: () -
 fun Banner(text: String, verb: String, onClick: () -> Unit) {
     val p = palette
     Row(
-        Modifier.padding(bottom = Space.m)
+        Modifier.padding(bottom = Size.grid)
             .fillMaxWidth()
             .clip(control)
             .background(p.penSoft)
             .border(1.dp, p.pen, control)
             .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 52.dp)
-            .padding(Space.m, Space.s),
+            .padding(Space.m, Size.grid / 2),
         Arrangement.spacedBy(Space.s),
         Alignment.CenterVertically,
     ) {

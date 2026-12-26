@@ -1,9 +1,12 @@
 package dotbook.core
 
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
@@ -71,6 +74,26 @@ fun dayLabel(day: String, today: String): String =
         -1 -> "Yesterday"
         else -> date(day).format(if (n > 300 || n < -300) SHORT_YEAR else SHORT)
     }
+
+/**
+ * When this device and the server were last known to be the same. Dates in the order that the person's own language has
+ * them.
+ */
+fun syncedLabel(
+    at: Long,
+    now: Long,
+    hours24: Boolean = false,
+    locale: Locale = Locale.getDefault(),
+    zone: ZoneId = ZoneId.systemDefault(),
+): String {
+    val minutes = Math.floorDiv(now - at, 60_000L)
+    if (minutes in -4..0) return "Last synced just now" // a clock may have been set back a little
+    if (minutes in 1..4) return "Last synced ${if (minutes == 1L) "1 minute" else "$minutes minutes"} ago"
+    val then = Instant.ofEpochMilli(at).atZone(zone)
+    val time = then.format(DateTimeFormatter.ofPattern(if (hours24) "HH:mm" else "h:mm a", locale))
+    if (minutes in 5 until 24 * 60) return "Last synced at $time"
+    return "Last synced on ${then.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(locale))}, $time"
+}
 
 fun timeLabel(time: String, hours24: Boolean = false): String {
     if (hours24) return time

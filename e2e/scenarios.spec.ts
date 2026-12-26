@@ -417,11 +417,11 @@ test('the review tab asks only for what is due', async () => {
 
 test('settings: first day of the week, devices, and a copy of everything', async () => {
   await goto('/settings')
-  await button('Sunday').click()
+  await page.getByLabel('Week starts on').selectOption('Sunday')
   await tab('Month')
   await expect(page.locator('.calendar > li').nth(6)).toHaveClass(/week/) // March 7 is a Sunday
   await goto('/settings')
-  await button('Monday').click()
+  await page.getByLabel('Week starts on').selectOption('Monday')
   await expect(page.locator('.devices')).toContainText('This device')
   const file = page.waitForEvent('download')
   await button('Download everything').click()

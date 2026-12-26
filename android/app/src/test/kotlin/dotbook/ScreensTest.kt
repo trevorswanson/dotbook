@@ -8,12 +8,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dotbook.app.Look
 import dotbook.app.Session
 import dotbook.app.Theme
 import dotbook.core.*
 import dotbook.ui.*
+import kotlin.math.roundToInt
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -146,6 +149,74 @@ class ScreensTest(private val mode: String) {
     fun narrowReview() {
         show(Route.Review("w:2027-02-22"))
         shot("narrow-review")
+    }
+
+    /** Where each of these is: lines of text between two rows of dots, and boxes from dot to dot. */
+    private fun assertOnGrid(texts: List<String>, boxes: List<String>) {
+        rule.waitForIdle()
+        val density = rule.density
+        val grid = with(density) { (24.sp.toPx() / 2).roundToInt() * 2 }
+        val width = rule.onRoot().fetchSemanticsNode().size.width
+        val margin = with(density) { 24.dp.roundToPx() }
+        val left = (width - (width - margin) / grid * grid) / 2
+        for ((what, isBox) in texts.map { it to false } + boxes.map { it to true }) {
+            val nodes = rule.onAllNodes(hasText(what) or hasContentDescription(what), useUnmergedTree = !isBox)
+            val node = nodes.fetchSemanticsNodes().first()
+            val at = node.positionInRoot
+            assertEquals("$what: top", 0, at.y.roundToInt() % grid)
+            assertEquals("$what: height", 0, node.size.height % grid)
+            if (!isBox) continue
+            assertEquals("$what: left", 0, (at.x.roundToInt() - left) % grid)
+            assertEquals("$what: width", 0, node.size.width % grid)
+        }
+    }
+
+    private fun checkGrid() {
+        show()
+        assertOnGrid(
+            listOf("Wednesday", "March 10", "Call the plumber about the sink", "Standup", "Pay the water bill"),
+            listOf("Migrate", "Read", "Walk outside", "Next day", "Calendar"),
+        )
+        rule.onNode(hasText("Future") and hasClickAction()).performClick()
+        assertOnGrid(listOf("April 2027", "School concert", "Thu, Apr 22, 6:30 PM", "June 2027"), listOf())
+        rule.onNode(hasText("Collections") and hasClickAction()).performClick()
+        assertOnGrid(listOf("Kitchen remodel"), listOf("Search", "New collection", "Add"))
+        rule.onNode(hasText("Review") and hasClickAction()).performClick()
+        assertOnGrid(listOf("2027"), listOf("Migrate", "Remind me"))
+    }
+
+    @Test fun onTheGrid() = checkGrid()
+
+    @Test @Config(qualifiers = "w360dp-h740dp-440dpi", fontScale = 1.3f) fun onTheGridWithLargeText() = checkGrid()
+
+    @Test @Config(qualifiers = "w393dp-h852dp-440dpi", fontScale = .85f) fun onTheGridWithSmallText() = checkGrid()
+
+    @Test
+    fun habitBoxesFitBetweenTheDots() {
+        show(Route.Month(null))
+        val box = rule.onNodeWithContentDescription("Read, Today").performScrollTo()
+        val grid = with(rule.density) { (24.sp.toPx() / 2).roundToInt() * 2 }
+        val before = rule.onNodeWithContentDescription("Read, Yesterday").fetchSemanticsNode()
+        val node = box.fetchSemanticsNode()
+        assertEquals(grid, node.size.width)
+        assertEquals(grid, (node.positionInRoot.x - before.positionInRoot.x).roundToInt())
+    }
+
+    @Test
+    fun anyDayCanStartTheWeek() {
+        show(Route.Settings)
+        rule.onNodeWithContentDescription("Week starts on").performScrollTo().performClick()
+        rule.onNodeWithText("Wednesday").performClick()
+        assertEquals(3, journal.firstWeekday)
+        rule.onNodeWithText("Wednesday").assertExists()
+    }
+
+    @Test
+    fun theLastSyncIsShown() {
+        show(Route.Settings)
+        rule.runOnUiThread { session.syncedAt = System.currentTimeMillis() - 3 * 60_000 }
+        rule.onNodeWithText("Last synced 3 minutes ago").assertIsDisplayed()
+        shot("settings-synced")
     }
 
     @Test

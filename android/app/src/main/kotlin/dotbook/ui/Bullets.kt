@@ -54,14 +54,15 @@ fun Bullet(
         }
     var fresh by remember(i.id) { mutableStateOf(false) }
     val quiet = finished || gone || i.dropped
-    Row(Modifier.fillMaxWidth().padding(start = if (nested) 32.dp else 0.dp)) {
-        Column(Modifier.width(12.dp).padding(top = 14.dp)) {
+    Row(Modifier.fillMaxWidth().padding(start = if (nested) Size.grid else 0.dp)) {
+        // In the margin, beside the bullet's place to press.
+        Column(Modifier.width(0.dp).wrapContentWidth(Alignment.Start, true).offset((-3).dp, Size.grid - 8.dp)) {
             if (i.star) GlyphIcon(Glyph.star, Modifier.semantics { contentDescription = "Starred" }, p.red, 16.dp)
             if (i.idea) GlyphIcon(Glyph.idea, Modifier.semantics { contentDescription = "Idea" }, p.pen, 16.dp)
         }
         val toggles = i.kind == Kind.task && !i.dropped && (!gone || finished)
         Box(
-            Modifier.size(36.dp, Size.row)
+            Modifier.size(Size.grid * 1.5f, Size.row)
                 .clip(RoundedCornerShape(Radius.control))
                 .then(
                     if (toggles)
@@ -76,7 +77,7 @@ fun Bullet(
                             }
                     else Modifier
                 ),
-            Alignment.Center,
+            Alignment.CenterEnd,
         ) {
             key(glyph) { GlyphIcon(glyph, color = if (gone) p.pen else if (quiet) p.ink2 else p.ink, draw = fresh) }
         }
@@ -85,7 +86,8 @@ fun Bullet(
                 .clip(RoundedCornerShape(Radius.control))
                 .clickable(onClickLabel = "Open") { onOpen(i.id) }
                 .heightIn(min = Size.row)
-                .padding(horizontal = Space.xs, vertical = 10.dp),
+                .padding(end = Space.xs)
+                .padding(vertical = Size.grid / 2),
             Arrangement.Center,
         ) {
             Text(
@@ -111,11 +113,17 @@ fun Bullet(
     for (c in line.children) Bullet(session, journal, c, nested = true, onOpen = onOpen)
 }
 
+/**
+ * For a column of bullets. Each is two rows to press, with the words in the middle. Half a row up puts those between
+ * two rows of dots, and leaves one free under them. Half a step to the left puts the bullet itself in the first column,
+ * and its signs in the margin as on paper.
+ */
+@Composable fun Modifier.bullets() = (Size.grid / 2).let { offset(-it, -it) }
+
 @Composable
 fun Bullets(session: Session, journal: Journal, lines: List<Line>, empty: String? = null, onOpen: (String) -> Unit) {
-    if (lines.isEmpty()) empty?.let { Quiet(it, Modifier.padding(vertical = Space.s)) }
-    // Lets the margin signs stand to the left of the text above, as on paper.
-    Column(Modifier.offset(x = (-12).dp)) {
+    if (lines.isEmpty()) empty?.let { Quiet(it, Modifier.padding(bottom = Size.grid)) }
+    Column(Modifier.bullets()) {
         for (l in lines) key(l.item.id, l.sign) { Bullet(session, journal, l, onOpen = onOpen) }
     }
 }

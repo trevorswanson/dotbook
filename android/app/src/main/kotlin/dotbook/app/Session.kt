@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
@@ -82,6 +83,10 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
     var today by mutableStateOf(LocalDate.now().toString())
     var state by mutableStateOf(SyncState.syncing)
         private set
+
+    /** When this phone and the server last had the same journal. 0 before the first time. */
+    var syncedAt by mutableLongStateOf(prefs.getLong(SYNCED, 0))
+        internal set
 
     var notice by mutableStateOf<Notice?>(null)
     /** Each phone has its own. Kept when signing out. */
@@ -229,13 +234,20 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
         val j = journal ?: return
         if (syncer != null || address.isEmpty()) return
         syncer =
-            Syncer(j.store, http) { s ->
+            Syncer(j.store, http, ::met) { s ->
                     val now =
                         if (s == SyncState.offline && HomeNetwork.blocks(context, address)) SyncState.blocked else s
                     main.post { state = now }
                 }
                 .also { it.start() }
         if (account?.username.isNullOrEmpty()) thread { whoAmI() }
+    }
+
+    /** This phone and the server have the same journal now. Called off the main thread. */
+    private fun met() {
+        val now = System.currentTimeMillis()
+        prefs.edit { putLong(SYNCED, now) }
+        main.post { if (signedIn) syncedAt = now }
     }
 
     fun syncNow() {
@@ -248,6 +260,7 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
         val store = (journal ?: load()).store
         return try {
             exchange(store, http)
+            met()
             true
         } catch (_: SignInNeeded) {
             true
@@ -326,6 +339,7 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
             remove(TOKEN)
             remove(DEVICE)
             remove(REMINDED)
+            remove(SYNCED)
             remove(ACCOUNT)
             remove(USERNAME)
             remove(ADMIN)
@@ -336,6 +350,7 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
         loaded = null
         signedIn = false
         account = null
+        syncedAt = 0
     }
 
     companion object {
@@ -350,13 +365,19 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
         private const val DOTS = "dots"
         private const val REMIND = "remind"
         private const val REMINDED = "reminded"
+        private const val SYNCED = "synced"
         val phoneName: String
             get() = Build.MODEL ?: "Android phone"
     }
 }
 
 /** While the app is on screen: sends changes at once and hears about others within a second or so. */
-class Syncer(private val store: Store, private val link: Http, private val changed: (SyncState) -> Unit) {
+class Syncer(
+    private val store: Store,
+    private val link: Http,
+    private val met: () -> Unit,
+    private val changed: (SyncState) -> Unit,
+) {
     private val pushes = Executors.newSingleThreadScheduledExecutor()
     @Volatile private var stopped = false
     @Volatile private var ok = false
@@ -373,7 +394,9 @@ class Syncer(private val store: Store, private val link: Http, private val chang
                         continue
                     }
                     val before = store.meta.cursor
-                    if (link.wait(before) != before && !stopped) pushes.submit(::run).get()
+                    val same = link.wait(before) == before
+                    if (stopped) continue
+                    if (!same) pushes.submit(::run).get() else if (store.waiting == 0) met()
                 } catch (_: InterruptedException) {
                     return@thread
                 } catch (_: Exception) {
@@ -401,6 +424,7 @@ class Syncer(private val store: Store, private val link: Http, private val chang
             exchange(store, link)
             fails = 0
             ok = true
+            met()
             changed(SyncState.synced)
         } catch (e: Exception) {
             ok = false

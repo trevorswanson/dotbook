@@ -1,9 +1,9 @@
 import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useState } from 'preact/hooks'
 import { AccountLine } from './account'
-import { dayLabel, dayOf } from './core/dates'
+import { dayLabel, dayOf, syncedLabel } from './core/dates'
 import { look, setLook } from './look'
-import { http, journal, say, signOut, syncer, syncState, today } from './state'
+import { http, journal, say, signOut, syncedAt, syncer, syncState, today } from './state'
 import { Choice, Sheet } from './ui'
 
 const STATES = {
@@ -14,6 +14,19 @@ const STATES = {
   refused: 'The server refused a change. Update the server, then try again.',
   full: 'Your journal has used up its room on the server. Changes are saved here. Ask whoever runs the server for more.',
 }
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+/** Counts the minutes while it is on screen. */
+function LastSynced() {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 10000)
+    return () => clearInterval(timer)
+  }, [])
+  if (!syncedAt.value) return null
+  return <small>{syncedLabel(syncedAt.value, now, journal.hours24)}</small>
+}
+
 interface Device {
   id: string
   name: string
@@ -72,6 +85,7 @@ export function SettingsPage() {
           <p>
             {STATES[syncState.value]}
             {pending > 0 && ` ${pending} ${pending === 1 ? 'change' : 'changes'} waiting.`}
+            <LastSynced />
           </p>
           <button type="button" onClick={() => syncer.nudge()}>
             Sync now
@@ -110,16 +124,16 @@ export function SettingsPage() {
         />
       </Group>
       <Group title="Journal" note="The same on all your devices.">
-        <Setting
-          name="Week starts on"
-          value={journal.firstWeekday}
-          options={[
-            { v: 6, text: 'Saturday' },
-            { v: 0, text: 'Sunday' },
-            { v: 1, text: 'Monday' },
-          ]}
-          onPick={(v) => journal.setFirstWeekday(v)}
-        />
+        <label class="setting pick">
+          Week starts on
+          <select value={journal.firstWeekday} onChange={(e) => journal.setFirstWeekday(Number(e.currentTarget.value))}>
+            {WEEKDAYS.map((name, day) => (
+              <option key={name} value={day}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
         <Setting
           name="Times"
           value={journal.hours24 ? 24 : 12}
