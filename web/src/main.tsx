@@ -2,6 +2,7 @@ import '@fontsource-variable/atkinson-hyperlegible-next/wght.css'
 import './tokens.css'
 import './styles.css'
 import { render } from 'preact'
+import { flushSync } from 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import { Capture } from './capture'
 import { isMonth, monthOf } from './core/dates'
@@ -56,7 +57,11 @@ function Shell() {
       if (e.metaKey || e.ctrlKey || e.altKey || typing() || path.value.startsWith('/migrate') || path.value.startsWith('/review/')) return
       const tab = TABS.find((t) => t.key === e.key)
       if (tab) { e.preventDefault(); go(tab.to) }
-      if (e.key === '/') { e.preventDefault(); go('/collections'); setTimeout(() => document.querySelector<HTMLInputElement>('input[type=search]')?.focus()) }
+      if (e.key === '/') {
+        e.preventDefault()
+        flushSync(() => go('/collections')) // at once, or the next letters typed would be taken as shortcuts
+        document.querySelector<HTMLInputElement>('input[type=search]')?.focus()
+      }
     }
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
