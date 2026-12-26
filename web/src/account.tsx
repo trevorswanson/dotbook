@@ -89,7 +89,7 @@ function Form({
           {problem}
         </p>
       )}
-      <button class="primary wide" disabled={busy}>
+      <button type="submit" class="primary wide" disabled={busy}>
         {busy ? doing : action}
       </button>
     </form>
@@ -249,7 +249,7 @@ export function ResetPage() {
       (r) => setUsername(r.username),
       (e) => setProblem(problemOf(e, PROBLEMS.wrong_code)),
     )
-  }, [])
+  }, [code])
   if (username === null)
     return (
       <div class="signin">

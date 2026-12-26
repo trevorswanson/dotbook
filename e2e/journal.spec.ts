@@ -1,7 +1,7 @@
 // The container, driven through real browsers. Every test reads and writes the same journal, so each uses its own words.
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { desktop, log, open, phone, row, synced } from './helpers'
+import { desktop, fillSignIn, log, open, PASSWORD, phone, row, synced } from './helpers'
 
 test('log a task, an event and a note, and send a date to the future log', async ({ browser }) => {
   const { context, page } = await open(browser, phone, 'Phone')
@@ -113,10 +113,7 @@ test('pictures and accessibility', async ({ browser }) => {
     desktop: desktop,
     'desktop-dark': { ...desktop, colorScheme: 'dark' },
   })) {
-    const first = await open(browser, options, name, false)
-    await first.page.screenshot({ path: `shots/${name}-signin.png` })
-    await first.context.close()
-    const { context, page } = await open(browser, options, name)
+    const { context, page } = await open(browser, options, name, false)
     const shot = async (what: string, full = false) => {
       await page.evaluate(() => document.fonts.ready)
       await page.screenshot({ path: `shots/${name}-${what}.png`, fullPage: full })
@@ -133,6 +130,10 @@ test('pictures and accessibility', async ({ browser }) => {
           )
           .toBeLessThanOrEqual(0)
     }
+    await expect(page.getByLabel('Username')).toBeVisible()
+    await shot('signin')
+    await fillSignIn(page, PASSWORD, name)
+    await synced(page)
     await shot('today')
     await page.getByLabel('New bullet').fill('Dentist April 14 3pm')
     await shot('capture')
@@ -163,6 +164,10 @@ test('pictures and accessibility', async ({ browser }) => {
       await synced(page)
       await shot(what, true)
     }
+    await page.goto('/settings')
+    await page.getByRole('button', { name: 'Change password' }).click()
+    await expect(page.getByLabel('Current password')).toBeVisible()
+    await shot('password')
     await context.close()
   }
 })

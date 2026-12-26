@@ -322,13 +322,11 @@ function HabitGrid({ month }: { month: Month }) {
             <thead>
               <tr>
                 <th />
-                <>
-                  {days.map((d) => (
-                    <th key={d} scope="col" class={d === now ? 'now' : ''}>
-                      {+d.slice(8)}
-                    </th>
-                  ))}
-                </>
+                {days.map((d) => (
+                  <th key={d} scope="col" class={d === now ? 'now' : ''}>
+                    {+d.slice(8)}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -418,7 +416,9 @@ function HabitSheet({ habit, onClose }: { habit: Habit | null; onClose: () => vo
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button class="primary">Save</button>
+          <button type="submit" class="primary">
+            Save
+          </button>
         </div>
       </form>
     </Sheet>
@@ -532,7 +532,7 @@ export function CollectionsPage() {
               maxLength={120}
               autocomplete="off"
             />
-            <button>Add</button>
+            <button type="submit">Add</button>
           </form>
           {old.length > 0 && (
             <>
@@ -616,7 +616,9 @@ export function CollectionPage({ id }: { id: string }) {
               <button type="button" onClick={() => setEditing(false)}>
                 Cancel
               </button>
-              <button class="primary">Save</button>
+              <button type="submit" class="primary">
+                Save
+              </button>
             </div>
           </form>
         </Sheet>

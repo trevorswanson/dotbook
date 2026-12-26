@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useCallback, useEffect, useState } from 'preact/hooks'
 import { AccountLine } from './account'
 import { dayLabel, dayOf } from './core/dates'
 import { look, setLook } from './look'
@@ -48,15 +48,18 @@ export function SettingsPage() {
   const [devices, setDevices] = useState<{ devices: Device[]; this: string } | null>(null)
   const [server, setServer] = useState('')
   const [leaving, setLeaving] = useState(false)
-  const load = () =>
-    http.call<{ devices: Device[]; this: string }>('GET', '/api/devices').then(setDevices, () => setDevices(null))
+  const load = useCallback(
+    () =>
+      http.call<{ devices: Device[]; this: string }>('GET', '/api/devices').then(setDevices, () => setDevices(null)),
+    [],
+  )
   useEffect(() => {
     void load()
     http.call<{ version: string }>('GET', '/api/me').then(
       (m) => setServer(m.version),
       () => {},
     )
-  }, [syncState.value])
+  }, [syncState.value, load])
   const pending = journal.store.pending.size
   return (
     <section class="page settings">

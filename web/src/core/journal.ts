@@ -143,7 +143,8 @@ export class Journal {
   }
   items(): Item[] {
     this.onRead()
-    return (this.cache ??= [...this.all('item')].map((r) => this.toItem(r)))
+    this.cache ??= [...this.all('item')].map((r) => this.toItem(r))
+    return this.cache
   }
 
   page(log: string): Line[] {

@@ -13,7 +13,7 @@ export default async function setup(config: FullConfig) {
     await page.screenshot({ path: `shots/${name}-setup.png`, fullPage: true })
     await context.close()
   }
-  const { context, page } = await open(
+  const { page } = await open(
     browser,
     { ...desktop, baseURL: use.baseURL, timezoneId: use.timezoneId, locale: use.locale },
     '',
