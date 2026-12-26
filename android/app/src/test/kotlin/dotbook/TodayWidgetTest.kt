@@ -57,8 +57,8 @@ class TodayWidgetTest {
     private fun texts() = rows().map { it.item.text }
 
     /** Draws the widget as a launcher would. */
-    private fun shown(secret: Boolean = false, signedIn: Boolean = true): View {
-        val views = TodayWidget.views(app, 1, today, if (signedIn) rows() else emptyList(), secret, signedIn)
+    private fun shown(signedIn: Boolean = true): View {
+        val views = TodayWidget.views(app, 1, today, if (signedIn) rows() else emptyList(), signedIn)
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val home = AppWidgetHostView(activity) // lists are only for one of these
         home.setBackgroundColor(0xFF7A8CA3.toInt())
@@ -136,19 +136,6 @@ class TodayWidgetTest {
         assertNull(journal.item(gone))
         assertNull(journal.store.type("nothing"))
         assertNull(journal.store.type(""))
-    }
-
-    @Test
-    fun anEncryptedJournalStaysInTheApp() {
-        add("Secret thing")
-        assertFalse(session.secret)
-        session.account = Account("a1", "robin", true, sealed = true)
-        assertTrue(session.secret)
-        val v = shown(secret = true)
-        assertTrue(words(v).any { it.startsWith("1 open task.") })
-        assertEquals(0, v.findViewById<ListView>(R.id.list).adapter?.count ?: 0)
-        assertFalse(words(v).any { "Secret" in it })
-        v.captureRoboImage("../../screenshots/android-widget-encrypted.png")
     }
 
     @Test

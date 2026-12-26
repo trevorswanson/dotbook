@@ -186,9 +186,7 @@ finished there stays until midnight, because the widget has no Undo. In the app 
 The widget is drawn again whenever the journal on the phone changes, at midnight, and when the clock is set. It reads the
 phone's own copy, so it works without the server, and news from other devices comes with the background sync.
 
-What a widget shows, the launcher can read, and so can anyone who looks at the home screen. So for an encrypted journal it
-shows only how many tasks are open. That also holds on a phone that is still locked out of a journal that another device
-encrypted, as soon as it hears of that.
+It shows the entries of an encrypted journal too. Encryption keeps the journal from the server, not from its owner.
 
 ## Obsidian
 

@@ -148,7 +148,6 @@ text to it from other apps. The Review page offers a notification when a week or
 comes in Settings.
 
 The "Today" widget puts today's page on the home screen: press a bullet to tick a task off, or the words to open the entry.
-If your journal is encrypted, it shows only how many tasks are open.
 
 ## Keys in the browser
 

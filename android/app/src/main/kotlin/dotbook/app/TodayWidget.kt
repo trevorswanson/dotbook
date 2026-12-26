@@ -95,7 +95,7 @@ class TodayWidget : AppWidgetProvider() {
             val rows = journal?.let { rows(it, today, session::dayOf) }.orEmpty()
             for (id in ids) manager.updateAppWidget(
                 id,
-                views(context, id, today, rows, session.secret, journal != null),
+                views(context, id, today, rows, journal != null),
             )
             atMidnight(context)
         }
@@ -105,7 +105,6 @@ class TodayWidget : AppWidgetProvider() {
             id: Int,
             today: String,
             rows: List<Row>,
-            secret: Boolean,
             signedIn: Boolean,
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.today)
@@ -119,11 +118,6 @@ class TodayWidget : AppWidgetProvider() {
             val message =
                 when {
                     !signedIn -> "Sign in to see today."
-                    secret -> {
-                        val n = rows.count { it.item.isOpen }
-                        "${if (n == 0) "No" else "$n"} open ${if (n == 1) "task" else "tasks"}.\n" +
-                            "Your journal is encrypted, so what you wrote shows only in the app."
-                    }
                     rows.isEmpty() -> context.getString(R.string.today_empty)
                     else -> null
                 }

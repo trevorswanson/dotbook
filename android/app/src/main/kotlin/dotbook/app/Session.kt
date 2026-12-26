@@ -283,7 +283,6 @@ class Session(
                     val now =
                         if (s == SyncState.offline && HomeNetwork.blocks(context, address)) SyncState.blocked else s
                     main.post { state = now }
-                    if (s == SyncState.locked) heardSealed(true)
                 }
                 .also { it.start() }
         if (account?.username.isNullOrEmpty()) thread { whoAmI() }
@@ -312,7 +311,6 @@ class Session(
         } catch (_: SignInNeeded) {
             true
         } catch (e: Refused) {
-            if (e.reason == "sealed") heardSealed(true)
             e.reason == "sealed" || e.reason == "not_sealed" // waits for the person
         } catch (_: Exception) {
             false
@@ -331,28 +329,11 @@ class Session(
     val hasKey
         get() = key != null
 
-    /** Whether the journal's words have to stay inside the app. */
-    val secret
-        get() = key != null || lost || account?.sealed == true
-
-    /**
-     * Another device turned encryption on or off. The server said so by refusing to sync, so there is no need to ask.
-     */
-    private fun heardSealed(sealed: Boolean) {
-        if (!prefs.contains(ACCOUNT) || prefs.getBoolean(SEALED, false) == sealed) return
-        prefs.edit(commit = true) { putBoolean(SEALED, sealed) }
-        main.post {
-            account = account?.copy(sealed = sealed)
-            TodayWidget.refresh(context, this)
-        }
-    }
-
     private fun keep(k: ByteArray?) {
         val closed = k?.let(box::close)
         prefs.edit(commit = true) { if (closed == null) remove(KEY) else putString(KEY, closed) }
         key = k
         lost = false
-        TodayWidget.refresh(context, this)
     }
 
     /** Encrypts for as long as this phone has a key, whatever the server says about the journal. */
@@ -400,7 +381,6 @@ class Session(
     /** Goes on without encryption, after it was turned off on another device. */
     fun dropKey() {
         keep(null)
-        heardSealed(false)
         syncer?.nudge()
     }
 
