@@ -4,6 +4,11 @@
 the repository's Actions secrets, and leaves you a copy. Keep that copy in a password manager. Phones only accept
 updates signed with the same key, and GitHub can't show it to you again.
 
+You don't need a Google developer account for any of this. From January 2027 Google starts blocking apps from unregistered
+developers, country by country over several months, on phones with Google's services. Either turn on installs from
+unverified developers on the phone (a one-time setup with a day's wait), or register the app with a free limited
+distribution account, which covers 50 devices. See https://developer.android.com/developer-verification.
+
 **Once, after the first release:** GitHub makes a new container package private, even in a public repository. Open the
 package from the repository's page, then Package settings, Change visibility, Public. It can't be made private again.
 Until then your server can't pull the image without signing in.
