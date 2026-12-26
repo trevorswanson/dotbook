@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dotbook.app.Look
 import dotbook.app.Session
+import dotbook.app.SyncState
 import dotbook.app.Theme
 import dotbook.core.*
 import dotbook.ui.*
@@ -391,5 +392,78 @@ class ScreensTest(private val mode: String) {
             .performClick()
         rule.onNodeWithText("The two new passwords are not the same.").assertExists()
         shot("password")
+    }
+
+    /** A server that always says the same, for the screens that ask it something. */
+    private fun <T> answering(vararg answers: Pair<String, String>, use: () -> T): T {
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        for ((path, answer) in answers) server.createContext(path) { x ->
+            answer.toByteArray().let {
+                x.sendResponseHeaders(200, it.size.toLong())
+                x.responseBody.use { b -> b.write(it) }
+            }
+        }
+        server.start()
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("session", 0)
+        prefs.edit().putString("address", "http://127.0.0.1:${server.address.port}").commit()
+        return try {
+            use()
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    private fun waitFor(text: String) =
+        rule.waitUntil(20_000) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+
+    private val kdf = """{"kdf":{"alg":"argon2id","m":19456,"t":2,"p":1,"salt":"${"ab".repeat(16)}"},"own":true}"""
+
+    @Test
+    fun encrypt() =
+        answering("/api/kdf" to kdf, "/api/password/check" to """{"ok":true}""") {
+            show(Route.Settings)
+            rule.onNodeWithText("Encrypt").performScrollTo()
+            shot("settings-encryption")
+            rule.onNodeWithText("Encrypt").performClick()
+            val go = { rule.onNodeWithText("Continue").performScrollTo().performClick() }
+            rule.onNodeWithContentDescription("Your password").performScrollTo().performTextInput("too short")
+            go()
+            waitFor("too easy to guess")
+            shot("encrypt")
+            rule.onNodeWithContentDescription("Your password").performTextReplacement("violet kettle harbor sunrise")
+            go()
+            waitFor("Your recovery code")
+            shot("recovery-code")
+            rule.onNodeWithText("I have saved it").performScrollTo().performClick()
+            rule.onNodeWithContentDescription("The last 8", substring = true).performTextInput("12345678")
+            rule.onNodeWithText("Encrypt my journal").performClick()
+            waitFor("not the end of your code")
+            shot("recovery-check")
+        }
+
+    @Test
+    fun unlock() =
+        answering("/api/key" to kdf) {
+            show()
+            rule.runOnUiThread { session.useForTest(journal, Demo.TODAY, SyncState.locked) }
+            rule.onNodeWithText("Locked").performClick()
+            waitFor("Password from before")
+            shot("unlock")
+            rule.onNodeWithText("Use your recovery code instead").performScrollTo().performClick()
+            rule.onNodeWithContentDescription("Recovery code").performTextInput("1234")
+            rule
+                .onNodeWithContentDescription("The password you sign in with now")
+                .performTextInput("violet kettle harbor sunrise")
+            rule.onNodeWithText("Unlock").performScrollTo().performClick()
+            waitFor("28 letters and digits")
+        }
+
+    @Test
+    fun turnedOff() {
+        show()
+        rule.runOnUiThread { session.useForTest(journal, Demo.TODAY, SyncState.opened) }
+        rule.onNodeWithText("Encryption is off").performClick()
+        shot("turned-off")
+        rule.onNodeWithText("Go on without encryption").performClick()
     }
 }

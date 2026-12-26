@@ -2,6 +2,7 @@ package dotbook
 
 import android.app.Application
 import android.os.Looper
+import dotbook.app.KeyBox
 import dotbook.app.OtherAccount
 import dotbook.app.Session
 import dotbook.app.SqlDisk
@@ -287,5 +288,106 @@ class PhoneTest {
         phone.signOut()
         assertNull(phone.account)
         assertNull(Session(app).account)
+    }
+
+    /** Robolectric has no hardware to keep a key in. */
+    private object OpenBox : KeyBox {
+        override fun close(key: ByteArray) = key.toHexString()
+
+        override fun open(box: String) = box.hexToByteArray()
+    }
+
+    private val own = "violet kettle harbor sunrise"
+
+    @Test
+    fun encryptedJournal() {
+        val phone = Session(app, box = OpenBox)
+        phone.shown()
+        phone.claim(address, "a long password", "robin", own, "Test phone")
+        until("the journal") { phone.journal != null && phone.state == SyncState.synced }
+        val page = "d/" + phone.today
+        phone.journal!!.add(Captured("Only for my own eyes"), Kind.note, page, phone.today)
+        until("the push") { phone.journal!!.store.waiting == 0 }
+
+        assertThrows(SignInNeeded::class.java) { phone.checkPassword("not it") }
+        phone.checkPassword(own)
+        val code = newRecoveryCode()
+        phone.encrypt(own, code)
+        until("encryption") { phone.account?.sealed == true && phone.state == SyncState.synced }
+        val seen = phone.http.call("GET", "/api/export").toString()
+        assertTrue(seen, "\"type\":\"x\"" in seen && "my own eyes" !in seen)
+        assertEquals(1, phone.journal!!.items().size)
+
+        // Another device needs the password, and then sees everything. This phone hears from it at once.
+        val laptop = Http(address, Http(address).signIn("robin", own, "Laptop").token)
+        val other = Journal(Store(Clock("laptop"), MemoryDisk()))
+        assertEquals("sealed", assertThrows(Refused::class.java) { exchange(other.store, laptop) }.reason)
+        val key = laptop.keyByPassword(own).key
+        laptop.prove(key)
+        val link = SealedLink(laptop, Seal(key))
+        exchange(other.store, link)
+        assertEquals(listOf("Only for my own eyes"), other.items().map { it.text })
+        other.add(Captured("From the laptop"), Kind.note, page, phone.today)
+        exchange(other.store, link)
+        until("the news from the laptop") { phone.journal!!.items().size == 2 }
+
+        // The app finds its key again after a restart. A new password goes on opening the journal.
+        val again = Session(app, "again.db", OpenBox)
+        assertTrue(again.syncOnce())
+        phone.changePassword("robin", own, "copper lantern orchard window", true)
+        assertArrayEquals(key, laptop.keyByPassword("copper lantern orchard window").key)
+        assertArrayEquals(key, laptop.keyByCode(code).key)
+
+        // Signing in on a phone opens the journal with the same password.
+        phone.signOut()
+        until("sign-out") { phone.journal == null }
+        phone.signIn(address, "robin", "copper lantern orchard window", "Test phone")
+        until("the journal again") { phone.journal?.items()?.size == 2 && phone.state == SyncState.synced }
+
+        // Turned off elsewhere: nothing leaves this phone until the person agrees.
+        laptop.move(other.store, link, laptop.keyByPassword("copper lantern orchard window").secret, null)
+        phone.journal!!.add(Captured("Not for the server"), Kind.note, page, phone.today)
+        until("the question") { phone.state == SyncState.opened }
+        assertFalse("Not for the server" in laptop.call("GET", "/api/export").toString())
+        phone.dropKey()
+        until("the push") { phone.state == SyncState.synced && phone.journal!!.store.waiting == 0 }
+        phone.encrypt("copper lantern orchard window", newRecoveryCode())
+        until("encryption") { phone.account?.sealed == true && phone.state == SyncState.synced }
+        phone.decrypt("copper lantern orchard window")
+        until("decryption") { phone.account?.sealed == false && phone.state == SyncState.synced }
+        exchange(other.store, laptop)
+        assertEquals(3, other.items().size)
+        phone.signOut()
+    }
+
+    @Test
+    fun anEncryptedJournalOpensOnlyWithItsKey() {
+        val phone = Session(app, "locked.db", OpenBox)
+        phone.shown()
+        phone.claim(address, "a long password", "robin", own, "Test phone")
+        until("the account") { phone.account != null && phone.state == SyncState.synced }
+        val laptop = Http(address, Http(address).signIn("robin", own, "Laptop").token)
+        val code = newRecoveryCode()
+        val key = NewKey(newJournalKey(), own, code, laptop.kdfOf("robin"))
+        laptop.move(Store(Clock("laptop"), MemoryDisk()), laptop, key.secret(), key)
+        phone.journal!!.add(Captured("Written while locked"), Kind.note, "d/" + phone.today, phone.today)
+        until("the lock") { phone.state == SyncState.locked }
+        assertTrue(phone.syncOnce()) // the background job doesn't keep trying
+        assertThrows(SignInNeeded::class.java) { phone.unlock("not it", "") }
+        assertThrows(Mistyped::class.java) { phone.unlock(null, "1234") }
+        phone.unlock(null, code)
+        until("the push") { phone.state == SyncState.synced && phone.journal!!.store.waiting == 0 }
+
+        // A key that this phone can't read any more doesn't make it go on without encryption.
+        val moved =
+            object : KeyBox {
+                override fun close(key: ByteArray) = ""
+
+                override fun open(box: String): ByteArray? = null
+            }
+        val restored = Session(app, "locked.db", moved)
+        val e = assertThrows(Refused::class.java) { restored.Door(restored.http).sync(Meta(), emptyList()) }
+        assertEquals("sealed", e.reason)
+        phone.signOut()
     }
 }

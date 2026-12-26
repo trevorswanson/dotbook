@@ -2,6 +2,7 @@ package dotbook.core
 
 import java.io.File
 import kotlinx.serialization.json.*
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -106,5 +107,37 @@ class SpecTest {
             c.text("ok") == "true",
             account(c["to"]!!)!!.mayTakeOver(account(c["had"]!!)),
         )
+    }
+
+    @Test
+    fun lock() {
+        val s = spec("lock")
+        val key = s.text("key").hexToByteArray()
+        assertEquals(s.text("proof"), proofOf(key))
+        val p = s["password"]!!.jsonObject
+        val unlock = fromPassword(p.text("password"), kdfFrom(p["kdf"]!!.jsonObject)).unlock
+        assertArrayEquals(key, openLock(unlock, By.password, p.text("lock")))
+        assertArrayEquals(key, openLock(unlock, By.password, lock(unlock, By.password, key)))
+        for (c in s["refused"]!!.jsonArray.map { it.jsonObject }) assertThrows(
+            c.text("why"),
+            WrongLock::class.java,
+        ) {
+            openLock(unlock, By.password, c.text("lock"))
+        }
+        val r = s["recovery"]!!.jsonObject
+        for (typed in r["typed"]!!.jsonArray.map { it.jsonPrimitive.content }) {
+            val got = fromCode(typed)
+            assertEquals(typed, r.text("secret"), got.secret)
+            assertArrayEquals(typed, key, openLock(got.unlock, By.recovery, r.text("lock")))
+        }
+        for (typed in s["mistyped"]!!.jsonArray.map { it.jsonPrimitive.content }) assertThrows(
+            typed,
+            Mistyped::class.java,
+        ) {
+            fromCode(typed)
+        }
+        val code = newRecoveryCode()
+        assertTrue(code, Regex("([0-9A-HJKMNP-TV-Z]{4}-){6}[0-9A-HJKMNP-TV-Z]{4}").matches(code))
+        fromCode(code)
     }
 }

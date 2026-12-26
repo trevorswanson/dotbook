@@ -2,13 +2,12 @@ package dotbook.core
 
 import java.security.SecureRandom
 import java.text.Normalizer
-import javax.crypto.Mac
-import javax.crypto.spec.SecretKeySpec
 import kotlinx.serialization.json.*
 import org.bouncycastle.crypto.generators.Argon2BytesGenerator
 import org.bouncycastle.crypto.params.Argon2Parameters
 
-// Turns a password into the secret that signs in. The server only ever sees the secret. spec/secret.json has cases
+// Turns a password into the secret that signs in, and into the key that unlocks an encrypted journal. The server only
+// ever sees the first. spec/secret.json has cases
 // that the web app must get the same answers for.
 
 /** How to do it, as the server keeps it for each account. */
@@ -44,8 +43,19 @@ class UnsafeKdf : java.io.IOException("unsafe kdf")
 /** For a new password. */
 fun newKdf() = Kdf("argon2id", 65536, 3, 1, ByteArray(16).also(SecureRandom()::nextBytes).toHexString())
 
+/**
+ * [secret] shows the server that a password is right. [unlock] opens the locked copy of the journal's key. It stays
+ * here, and can't be worked out from the secret.
+ */
+class Secrets(val secret: String, val unlock: ByteArray)
+
+internal fun secretsFrom(master: ByteArray) =
+    Secrets(hmac(master, "dotbook sign-in v1").toHexString(), hmac(master, "dotbook unlock v1"))
+
+fun signInSecret(password: String, kdf: Kdf) = fromPassword(password, kdf).secret
+
 /** Slow on purpose: up to a second or two on a phone. */
-fun signInSecret(password: String, kdf: Kdf): String {
+fun fromPassword(password: String, kdf: Kdf): Secrets {
     if (!kdf.safe) throw UnsafeKdf()
     val master = ByteArray(32)
     Argon2BytesGenerator().apply {
@@ -60,10 +70,5 @@ fun signInSecret(password: String, kdf: Kdf): String {
         )
         generateBytes(Normalizer.normalize(password, Normalizer.Form.NFKC).toByteArray(), master)
     }
-    // The master stays here. Encrypting the journal will take another secret from it, which can't be worked out from
-    // this one.
-    return Mac.getInstance("HmacSHA256")
-        .apply { init(SecretKeySpec(master, "HmacSHA256")) }
-        .doFinal("dotbook sign-in v1".toByteArray())
-        .toHexString()
+    return secretsFrom(master)
 }

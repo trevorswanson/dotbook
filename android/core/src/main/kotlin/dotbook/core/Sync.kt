@@ -28,8 +28,8 @@ interface Link {
     /** With [sealed], the server only takes and gives what is encrypted. */
     fun sync(meta: Meta, changes: List<Pending>, sealed: Boolean = false): SyncReply
 
-    /** Returns once the server is past [cursor], or after about 25 seconds. */
-    fun wait(cursor: Long): Long
+    /** Returns once the server has more than [meta] says, or after about 25 seconds. */
+    fun wait(meta: Meta): Long
 }
 
 const val PROTOCOL = 1
@@ -62,9 +62,15 @@ fun exchange(store: Store, link: Link, wall: () -> Long = System::currentTimeMil
 
 /**
  * Whose journal a device has. The username is empty until the first account has been set up. An account that was made
- * at the sign-in provider has no [password].
+ * at the sign-in provider has no [password]. The journal is encrypted when it is [sealed].
  */
-data class Account(val id: String, val username: String, val admin: Boolean, val password: Boolean = true) {
+data class Account(
+    val id: String,
+    val username: String,
+    val admin: Boolean,
+    val password: Boolean = true,
+    val sealed: Boolean = false,
+) {
     /**
      * Whether a device that has the journal of [had] may sign in to this account. If not, that journal would be sent
      * here.
@@ -149,11 +155,22 @@ class Http(address: String, private val token: String = "") : Link {
         held?.disconnect()
     }
 
-    override fun sync(meta: Meta, changes: List<Pending>, sealed: Boolean): SyncReply {
+    /** The way to a new journal that will take the place of this one. */
+    fun filling(journal: String) =
+        object : Link {
+            override fun sync(meta: Meta, changes: List<Pending>, sealed: Boolean) =
+                sync("/api/move/$journal/sync", meta, changes, sealed)
+
+            override fun wait(meta: Meta) = throw UnsupportedOperationException("nobody else writes there")
+        }
+
+    override fun sync(meta: Meta, changes: List<Pending>, sealed: Boolean) = sync("/api/sync", meta, changes, sealed)
+
+    private fun sync(path: String, meta: Meta, changes: List<Pending>, sealed: Boolean): SyncReply {
         val o =
             call(
                 "POST",
-                "/api/sync",
+                path,
                 buildJsonObject {
                     put("protocol", PROTOCOL)
                     put("epoch", meta.epoch)
@@ -172,8 +189,11 @@ class Http(address: String, private val token: String = "") : Link {
         )
     }
 
-    override fun wait(cursor: Long) =
-        call("GET", "/api/wait?cursor=$cursor", readTimeout = 40_000, hold = true)["cursor"]!!.jsonPrimitive.long
+    override fun wait(meta: Meta) =
+        call("GET", "/api/wait?cursor=${meta.cursor}&epoch=${meta.epoch}", readTimeout = 40_000, hold = true)[
+                "cursor"]!!
+            .jsonPrimitive
+            .long
 
     // ---- accounts ----
 
@@ -242,14 +262,24 @@ class Http(address: String, private val token: String = "") : Link {
             putLogin(password)
         }
 
-    /** With [keep], other devices stay signed in. */
-    fun changePassword(username: String, current: String, password: String, keep: Boolean) {
+    /**
+     * With [keep], other devices stay signed in. [journalKey] is the key of an encrypted journal that the same password
+     * opens.
+     */
+    fun changePassword(
+        username: String,
+        current: String,
+        password: String,
+        keep: Boolean,
+        journalKey: ByteArray? = null,
+    ) {
         call(
             "POST",
             "/api/password",
             buildJsonObject {
                 put("current", secretFor(username, current))
-                putLogin(password)
+                if (journalKey == null) putLogin(password)
+                else newLock(password, journalKey).forEach { (k, v) -> put(k, v) }
                 put("keep", keep)
             },
         )
@@ -259,11 +289,14 @@ class Http(address: String, private val token: String = "") : Link {
         call("POST", "/api/logout", JsonObject(emptyMap()))
     }
 
-    private fun secretFor(username: String, password: String): String =
-        signInSecret(
-            password,
-            kdfFrom(call("POST", "/api/kdf", buildJsonObject { put("username", username) })["kdf"]!!.jsonObject),
-        )
+    fun checkPassword(username: String, password: String) {
+        call("POST", "/api/password/check", buildJsonObject { put("current", secretFor(username, password)) })
+    }
+
+    fun kdfOf(username: String) =
+        kdfFrom(call("POST", "/api/kdf", buildJsonObject { put("username", username) })["kdf"]!!.jsonObject)
+
+    private fun secretFor(username: String, password: String) = signInSecret(password, kdfOf(username))
 
     private fun JsonObjectBuilder.putLogin(password: String) {
         val kdf = newKdf()
@@ -295,6 +328,7 @@ class Http(address: String, private val token: String = "") : Link {
                 it.text("username"),
                 it["admin"]!!.jsonPrimitive.boolean,
                 it["password"]?.jsonPrimitive?.boolean != false,
+                it["sealed"]?.jsonPrimitive?.boolean == true,
             )
         }
 
