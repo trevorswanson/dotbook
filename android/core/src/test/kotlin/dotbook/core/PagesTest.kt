@@ -88,6 +88,30 @@ class PagesTest {
         assertEquals(wrong.joinToString("\n"), 0, wrong.size)
     }
 
+    @Test fun lookingBack() {
+        fun journal(first: Int = 1) = Book().journal.also { it.setFirstWeekday(first) }
+        val j = journal()
+        assertEquals(listOf(ReviewMonth("2026-12", listOf("2026-12-07", "2026-12-14", "2026-12-21"))), j.reviewMonths("2026-12-25"))
+        j.add(Captured("Older"), Kind.note, "d/2026-11-20", "2026-11-20")
+        assertEquals(listOf("2026-12", "2026-11"), j.reviewMonths("2026-12-25").map { it.month })
+        assertEquals(
+            "the week that began last month", listOf(ReviewMonth("2027-01", emptyList()), ReviewMonth("2026-12", listOf("2026-12-07", "2026-12-14", "2026-12-21", "2026-12-28"))),
+            journal().reviewMonths("2027-01-02"),
+        )
+        val sundays = journal(0)
+        sundays.finishReview("w:2026-12-07")
+        sundays.answer("w:2026-12-13", 0, "Well")
+        sundays.answer("w:2026-12-14", 0, "")
+        assertEquals(listOf("2026-12-06", "2026-12-07", "2026-12-13", "2026-12-20"), sundays.reviewMonths("2026-12-25")[0].weeks)
+        assertEquals(listOf(Stage.done, Stage.begun, null), listOf("w:2026-12-07", "w:2026-12-13", "w:2026-12-14").map(sundays::reviewStage))
+    }
+
+    @Test fun aMonthInWeeks() {
+        assertEquals(4, monthWeeks("2027-02", 1).size)
+        assertEquals(listOf(null, "2027-03-01", "2027-03-02", "2027-03-03", "2027-03-04", "2027-03-05", "2027-03-06"), monthWeeks("2027-03", 0)[0])
+        assertEquals("28–3", weekRange("2026-12-28"))
+    }
+
     @Test fun whateverYouDo() {
         for (seed in 1L..150L) {
             val b = Book()

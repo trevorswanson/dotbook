@@ -276,7 +276,7 @@ test('the logging box is on every page and follows it', async () => {
   await logs('Logged from the list', 'Today')
   await tab('Review')
   await logs('Logged from the reviews', 'Today')
-  await page.getByRole('link', { name: /^This week/ }).click()
+  await goto('/review/w/2027-03-08')
   await logs('Call the florist', 'Mon, Mar 15')
   await expect(row(page, 'Call the florist')).toHaveCount(1) // under Look ahead
   await goto('/review/w/2027-03-01')
@@ -318,12 +318,80 @@ test('the logging box grows with the text, up to three lines', async () => {
 
 test('the toast sits right on the logging box', async () => {
   const gap = async (below: string) => { const [t, b] = [await page.locator('.toast').boundingBox(), await page.locator(below).boundingBox()]; return b!.y - t!.y - t!.height }
-  await goto('/review/w/2027-02-22')
+  await goto('/review/w/2027-03-08')
   await button('Finish review').click()
   await expect(page.locator('.toast')).toContainText('Review done')
   expect(await gap('.foot .capture-box')).toBeGreaterThanOrEqual(0)
   expect(await gap('.foot .capture-box')).toBeLessThan(40)
   await page.screenshot({ path: 'shots/phone-toast.png' })
+})
+
+test('the calendar: days with entries, further out to a year, and to another day', async () => {
+  await button('Calendar').click()
+  const picker = page.getByRole('dialog', { name: 'Pick a day' })
+  await expect(picker.getByRole('button', { name: 'Saturday, March 6, has entries' })).toHaveClass(/filled/)
+  await expect(picker.getByRole('button', { name: 'Sunday, March 7, empty' })).not.toHaveClass(/filled/)
+  await expect(picker.getByRole('button', { name: /^Wednesday, March 10, now, open/ })).toHaveClass(/now/)
+  await picker.getByRole('button', { name: 'Saturday, March 6, has entries' }).click()
+  await expect(picker).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Saturday, Mar 6' })).toBeVisible()
+  await expect(row(page, 'Dinner at Lena and Jo')).toHaveCount(1)
+
+  await button('Saturday, Mar 6').click() // the title does the same
+  await picker.getByRole('button', { name: 'March 2027, show the year' }).click()
+  await picker.getByRole('button', { name: 'April 2027, has entries' }).click()
+  await picker.getByRole('button', { name: 'Thursday, April 22, has entries' }).click()
+  await expect(row(page, 'School concert')).toHaveCount(1)
+  await button('Calendar').click()
+  await page.goBack()
+  await expect(picker).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Saturday, Mar 6' })).toBeVisible()
+  await button('Calendar').click()
+  await picker.getByRole('button', { name: 'Go to today' }).click()
+  await expect(page.getByRole('heading', { name: 'Wednesday, Mar 10' })).toBeVisible()
+})
+
+test('all months: a year at a time', async () => {
+  await tab('Month')
+  await button('All months').click()
+  const picker = page.getByRole('dialog', { name: 'Pick a month' })
+  await expect(picker.getByRole('button', { name: 'March 2027, now, open, has entries' })).toBeVisible()
+  await picker.getByRole('button', { name: 'Next year' }).click()
+  await expect(picker.getByRole('heading', { name: '2028' })).toBeVisible()
+  await picker.getByRole('button', { name: 'Previous year' }).click()
+  await picker.getByRole('button', { name: 'July 2027, has entries' }).click()
+  await expect(page.getByRole('heading', { name: 'July 2027' })).toBeVisible()
+  await expect(anywhereInCalendar('Lake trip')).toHaveCount(1)
+  await page.getByRole('link', { name: 'Back to this month' }).click()
+  await expect(page.getByRole('heading', { name: 'March 2027' })).toBeVisible()
+})
+
+test('past reviews: a year at a time, then one after the other', async () => {
+  await tab('Review')
+  await expect(page.getByRole('link', { name: 'Week of February 22, reviewed' })).toHaveClass(/filled/)
+  await expect(page.getByRole('link', { name: 'Week of February 15, not reviewed' })).not.toHaveClass(/filled/)
+  await expect(page.getByRole('link', { name: 'Week of March 15, not reviewed' })).toHaveCount(0)
+  await button('Previous year').click()
+  await page.getByRole('link', { name: 'December 2026, reviewed' }).click()
+  await expect(page.locator('.wrote')).toContainText('Two weeks with everyone in one house')
+  await page.getByRole('link', { name: 'All reviews' }).click()
+  await page.getByRole('link', { name: 'Week of February 22, reviewed' }).click()
+  await expect(page.locator('.wrote')).toContainText('The cabinets are ordered')
+  await page.getByRole('link', { name: 'Next week' }).click()
+  await page.getByRole('link', { name: 'Next week' }).click()
+  await expect(page.getByRole('heading', { name: 'Week of March 8' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Next week' })).toHaveCount(0)
+})
+
+test('the review tab asks only for what is due', async () => {
+  await tab('Review')
+  const due = page.locator('.nudge', { hasText: 'Last week is ready to look back on' })
+  await due.click()
+  await expect(page.getByRole('heading', { name: 'Week of March 1' })).toBeVisible()
+  await button('Finish review').click()
+  await tab('Review')
+  await expect(page.getByRole('link', { name: 'Week of March 1, reviewed' })).toBeVisible()
+  await expect(due).toHaveCount(0)
 })
 
 test('settings: first day of the week, devices, and a copy of everything', async () => {

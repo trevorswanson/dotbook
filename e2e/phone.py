@@ -176,7 +176,7 @@ for tab in ("Month", "Future", "Collections", "Review", "Today"):
 # Finish a review while the keyboard is up. The notice has to end up right on the logging box.
 shell("settings put secure show_ime_with_hard_keyboard 1")
 tap("Review", exact=True)
-tap("Last week")
+tap("Week of")
 scroll_to("What went well?", field=True)
 write("What went well?", "Painted")
 if find("New bullet", field=True) is not None:

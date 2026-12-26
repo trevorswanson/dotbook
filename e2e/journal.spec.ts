@@ -125,7 +125,14 @@ test('pictures and accessibility', async ({ browser }) => {
     await row(page, 'Call the plumber').locator('.words').click()
     await shot('bullet')
     await page.keyboard.press('Escape')
-    for (const [what, url] of Object.entries({ month: '/month', future: '/future', collections: '/collections', collection: '/c/kitchen', review: '/review', week: '/review/w/2027-03-01', monthsetup: '/review/m/2027-02', settings: '/settings', migrate: '/migrate/month' })) {
+    await page.getByRole('button', { name: 'Calendar' }).click()
+    await shot('calendar')
+    await page.keyboard.press('Escape')
+    await page.goto('/month')
+    await page.getByRole('button', { name: 'All months' }).click()
+    await shot('months')
+    await page.keyboard.press('Escape')
+    for (const [what, url] of Object.entries({ month: '/month', future: '/future', collections: '/collections', collection: '/c/kitchen', review: '/review', week: '/review/w/2027-03-01', reviewed: '/review/w/2027-02-22', monthsetup: '/review/m/2027-02', settings: '/settings', migrate: '/migrate/month' })) {
       await page.goto(url)
       await synced(page)
       await shot(what, true)

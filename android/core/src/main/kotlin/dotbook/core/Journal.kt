@@ -22,6 +22,10 @@ data class Line(val item: Item, val order: Double, val sign: Sign? = null, val c
 data class Collection(val id: String, val title: String, val order: Double, val archived: Boolean)
 data class Habit(val id: String, val name: String, val goal: Int, val order: Double, val archived: Boolean)
 data class Conflict(val id: String, val item: String, val field: String, val value: String)
+/** The days and months that have something on their page. */
+data class Filled(val days: Set<String>, val months: Set<String>)
+data class ReviewMonth(val month: String, val weeks: List<String>)
+enum class Stage { done, begun }
 data class ReviewState(val answers: List<String>, val done: Long?)
 data class Nudge(val kind: What, val count: Int, val id: String? = null) { enum class What { day, month, conflict, review } }
 data class Added(val id: String, val at: Place, val undo: Undo)
@@ -140,6 +144,15 @@ class Journal(val store: Store, private val now: () -> Long = System::currentTim
             .groupBy { it.date ?: dayOfLog(it.log)?.takeIf { _ -> it.kind == Kind.event } }
         return daysIn(month).associateWith { d -> on[d].orEmpty().sortedWith(compareBy<Item> { it.time ?: "" }.then(byOrder)) }
     }
+    /** The days and months that have something on their page, for the pickers. */
+    fun filled(): Filled {
+        val items = items()
+        val ids = items.map { it.id }.toSet()
+        val logs = items.map { it.log } + marks().filter { it.item in ids }.map { it.log }
+        val days = (logs.mapNotNull(::dayOfLog) + items.filter { !it.dropped }.mapNotNull { it.date }).toSet()
+        val lists = logs.filter { it.startsWith("m/") } + items.map { it.log }.filter { isFuture(it) && it != "f/someday" }
+        return Filled(days, days.map(::monthOf).toSet() + lists.map { it.drop(2) })
+    }
     fun comingUp(from: String, to: String) = items().filter { it.date != null && it.date in from..to && !it.dropped && it.done == null }.sortedWith(byDate)
     fun finished(from: String, to: String, dayOf: (Long) -> String) =
         items().filter { it.done != null && it.kind == Kind.task && dayOf(it.done) in from..to }.sortedBy { it.done }
@@ -166,6 +179,19 @@ class Journal(val store: Store, private val now: () -> Long = System::currentTim
     }.filterNotNull().filter { store.type(it.item) != null && !get(it.item, "deleted").truthy }
     fun review(id: String) = ReviewState((1..4).map { get(id, "a$it").string }, get(id, "done").number.toLong().takeIf { it != 0L })
     fun reviews() = all("review") { it.id to it.n("done").toLong().takeIf { d -> d != 0L } }.sortedByDescending { it.first.drop(2) }
+    /** How far a review has come: finished, begun or not touched. */
+    fun reviewStage(id: String): Stage? = review(id).let { r -> if (r.done != null) Stage.done else if (r.answers.any { it.isNotBlank() }) Stage.begun else null }
+    /** The months that can be looked back on, newest first, each with the weeks that start in it. It goes back to the first page or review. */
+    fun reviewMonths(today: String): List<ReviewMonth> {
+        val kept = reviews().map { it.first }.filter { reviewStage(it) != null }
+        val weeks = kept.filter { it.startsWith("w:") }.map { it.drop(2) } // also those from when weeks began on another day
+        val now = weekStart(today, firstWeekday)
+        val first = (filled().months + kept.map { it.drop(2).take(7) } + monthOf(now)).min()
+        return generateSequence(monthOf(today)) { addMonths(it, -1) }.takeWhile { it >= first }.map { month ->
+            val own = daysIn(month).filter { weekday(it) == firstWeekday && it <= now }
+            ReviewMonth(month, (own + weeks.filter { monthOf(it) == month }).distinct().sorted())
+        }.toList()
+    }
     val firstWeekday: Int get() = get("settings", "weekStart")?.number?.toInt() ?: 1
 
     /** The one thing worth a nudge now, most basic first. */
