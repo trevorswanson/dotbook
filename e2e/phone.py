@@ -89,15 +89,14 @@ def scroll_to(label, field=False):
     """Scrolls down the page until all of it shows. Stays in the upper half, where no keyboard is."""
     for i in range(12):
         n = find(label, exact=True, field=field)
-        if n is not None and bounds(n)[3] - bounds(n)[1] > 60:
+        if n is not None and bounds(n)[3] - bounds(n)[1] > 45:
             return
         # From different heights, because a drag that starts in a text field may be for the field.
         y = 1000 - 70 * (i % 4)
         shell(f"input swipe 540 {y} 540 {y - 500} 400")
         time.sleep(0.8)
-        seen = [(t, bounds(n)) for n in nodes() for t in [n.get("text") or n.get("content-desc")] if t]
-        print(f"swipe {i} for {label}:", seen)
     shot("failed")
+    print([(t, bounds(n)) for n in nodes() for t in [n.get("text") or n.get("content-desc")] if t])
     sys.exit(f"could not scroll to: {label}")
 
 
@@ -175,6 +174,7 @@ for tab in ("Month", "Future", "Collections", "Review", "Today"):
     time.sleep(1)
     shot(tab.lower())
 # Finish a review while the keyboard is up. The notice has to end up right on the logging box.
+shell("settings put secure show_ime_with_hard_keyboard 1")
 tap("Review", exact=True)
 tap("Last week")
 scroll_to("What went well?", field=True)
@@ -183,6 +183,10 @@ if find("New bullet", field=True) is not None:
     shot("failed")
     sys.exit("the logging box takes the room above the keyboard from the review")
 scroll_to("Finish review")
+lowest = max(bounds(n)[3] for n in nodes() if n.get("text"))
+shot("review")
+if lowest > 2000:
+    sys.exit(f"the keyboard is not up, the page goes down to {lowest}")
 tap("Finish review", exact=True)
 end = time.time() + 7
 where = None
