@@ -516,6 +516,22 @@ test('swiping turns the days', async () => {
   expect(await page.locator('.turns').evaluate((e) => getComputedStyle(e).transform)).toBe('none')
 })
 
+test('quick swipes all count, whatever the time between them', async () => {
+  const day = (name: string) => expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+  for (const gap of [0, 40, 80, 120, 160, 240]) {
+    for (const [dx, name] of [
+      [-150, 'Sunday, March 14'],
+      [150, 'Wednesday, March 10'],
+    ] as const) {
+      for (let i = 0; i < 4; i++) {
+        await swipe(dx)
+        await new Promise((done) => setTimeout(done, gap))
+      }
+      await day(name)
+    }
+  }
+})
+
 test('the month opens at today, and Back finds it as it was left', async () => {
   await page.clock.setFixedTime(new Date('2027-03-26T14:30:00Z'))
   const date = (name: string) => page.getByRole('link', { name, exact: true })

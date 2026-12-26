@@ -9,7 +9,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -135,35 +134,32 @@ private fun target(route: Route, journal: Journal, today: String): Target? =
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Shell(session: Session, journal: Journal, start: Route = Route.Day(null)) {
-    val stack =
-        rememberSaveable(
-            saver =
-                Saver(
-                    { s -> ArrayList(s.map { it.name }) },
-                    { l: ArrayList<String> -> l.map(Route::parse).toMutableStateList() },
-                )
-        ) {
-            mutableStateListOf(start)
-        }
+    val stack = rememberSaveable(saver = Stack.Kept) { Stack(start) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var signing by remember { mutableStateOf(false) }
     val draft = rememberDraft() // kept here, so that what was typed is still there on the next page
     var writingOnPage by remember { mutableStateOf(false) }
-    val route = stack.last()
+    val route = stack.layers.last().route
+    // Today stays as it was scrolled, whichever way leads back to it.
+    val scroll = rememberSaveable(session.today, saver = ScrollState.Saver) { ScrollState(0) }
     val nav = remember {
         Nav(
             { to ->
                 // A tab, or the next day, month or review, replaces what is there. Anything else can be backed out of.
-                val here = stack.last()
+                val routes = stack.layers.map { it.route }
+                val here = routes.last()
                 val sideways =
                     (to is Route.Day && here is Route.Day) ||
                         (to is Route.Month && here is Route.Month) ||
                         (to is Route.Review && here is Route.Review)
-                if (TABS.any { it.route == to }) {
-                    stack.clear()
-                    if (to != Route.Day(null)) stack += Route.Day(null)
-                } else if (sideways && stack.size > 1) stack.removeAt(stack.lastIndex)
-                if (stack.lastOrNull() != to) stack += to
+                val under =
+                    when {
+                        to == Route.Day(null) -> emptyList()
+                        TABS.any { it.route == to } -> listOf(Route.Day(null))
+                        sideways && routes.size > 1 -> routes.dropLast(1)
+                        else -> routes
+                    }
+                if (to != here) stack.show(if (under.lastOrNull() == to) under else under + to)
             },
             { opened = it },
         )
@@ -194,7 +190,7 @@ fun Shell(session: Session, journal: Journal, start: Route = Route.Day(null)) {
                     Column {
                         TroubleLine(session, onSync)
                         when (shown) {
-                            is Route.Day -> DayPages(session, journal, shown.day ?: session.today, nav)
+                            is Route.Day -> DayPages(session, journal, shown.day ?: session.today, nav, scroll)
                             is Route.Month -> MonthPage(session, journal, shown.month ?: monthOf(session.today), nav)
                             Route.Future -> FuturePage(session, journal, nav)
                             Route.Topics -> CollectionsPage(session, journal, nav)

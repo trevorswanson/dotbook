@@ -387,6 +387,7 @@ html:has(.month) { scroll-padding-top: calc(4 * var(--grid)); }
   .month header { padding-right: calc(var(--size-row) + var(--grid)); }
   .shell:has(.month) .corner { position: sticky; top: 0; z-index: 3; }
 }
+.spread:has(.turns) { touch-action: pan-y pinch-zoom; } /* also where the page has just moved away */
 @media (max-width: 1099px) { /* an empty day can be swiped anywhere too */
   .spread:has(.turns) { flex: 1; display: flex; flex-direction: column; }
   .turns { flex: 1; }

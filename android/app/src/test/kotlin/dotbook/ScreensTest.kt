@@ -321,6 +321,52 @@ class ScreensTest(private val mode: String) {
         rule.onNodeWithText("Log to Today").assertExists()
     }
 
+    /** Whatever the time between them, also when the next finger is down while a day settles. */
+    @Test
+    fun quickSwipesAllCount() {
+        show()
+        val clock = rule.mainClock
+        fun title() = rule.onNodeWithContentDescription(longDay(session.today))
+        fun flick(way: Int) {
+            rule.onRoot().performTouchInput { down(center) }
+            repeat(4) {
+                clock.advanceTimeBy(16)
+                rule.onRoot().performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(-way * width / 14f, 0f)) }
+            }
+            rule.onRoot().performTouchInput { up() }
+        }
+        for (gap in 0L..640L step 32) for (way in listOf(1, -1)) {
+            clock.autoAdvance = false
+            repeat(4) {
+                flick(way)
+                clock.advanceTimeBy(gap)
+            }
+            clock.autoAdvance = true
+            // The page before stays around, off the screen.
+            fun seen(m: SemanticsMatcher) =
+                rule.onAllNodes(m).fetchSemanticsNodes().count {
+                    it.boundsInRoot.width > 0 && it.boundsInRoot.left >= 0
+                }
+            assertEquals("$way every $gap ms", 1, seen(hasContentDescription(longDay(addDays(Demo.TODAY, 4 * way)))))
+            rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+            title().assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun todayStaysAsItWasScrolled() {
+        show()
+        rule.runOnUiThread { repeat(20) { journal.addHabit("Habit $it", 1) } }
+        val title = hasContentDescription(longDay(Demo.TODAY))
+        rule.onRoot().performTouchInput { swipe(center, center - androidx.compose.ui.geometry.Offset(0f, height / 4f)) }
+        val top = rule.onNode(title).fetchSemanticsNode().positionInRoot.y
+        assertTrue("scrolled", top < 0)
+        rule.onRoot().performTouchInput { swipeLeft() }
+        rule.onNodeWithContentDescription("Thursday, March 11").assertIsDisplayed()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        assertEquals(top, rule.onNode(title).fetchSemanticsNode().positionInRoot.y)
+    }
+
     @Test
     fun bullet() {
         show()

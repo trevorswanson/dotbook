@@ -118,8 +118,8 @@ export function DayPage({ day }: { day: Day }) {
   useEffect(() => setFar(false), [day])
   const swipe = useSwipe((by) => go(path(addDays(day, by))))
   return (
-    <div class="spread">
-      <section class="page turns" {...swipe}>
+    <div class="spread" {...swipe}>
+      <section class="page turns">
         <header>
           <ZoomTitle title={weekdayName(day)} name={longDay(day)} onZoom={() => setFar(true)} />
           <Turn
