@@ -115,7 +115,7 @@ function Claim({ title, done }: { title?: ComponentChildren; done?: () => void }
       <p>Choose the username and password you will sign in with from now on. The journal and devices on this server stay as they are.</p>
       <label class="field">Server password<input type="password" name="server" autocomplete="off" required /></label>
       <p class="quiet note">The one from DOTBOOK_PASSWORD. It is needed only this once.</p>
-      <Username />
+      <Username value={account.value?.username} />
       <NewPassword />
       {title && <DeviceName />}
     </Form>

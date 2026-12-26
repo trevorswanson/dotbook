@@ -6,7 +6,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -18,8 +17,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dotbook.app.BuildConfig
@@ -210,69 +207,6 @@ fun QuickCapture(session: Session, start: String, onDone: () -> Unit) = DotbookT
     }
 }
 
-@Composable
-fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
-    var address by rememberSaveable { mutableStateOf(session.address) }
-    var password by remember { mutableStateOf("") }
-    var device by rememberSaveable { mutableStateOf(Session.phoneName) }
-    var problem by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    var blocked by remember { mutableStateOf(false) }
-    fun connect() {
-        scope.launch {
-            var answered = false
-            problem = withContext(Dispatchers.IO) {
-                try { session.signIn(address, password, device); "" }
-                catch (_: SignInNeeded) { answered = true; "That password is not right." }
-                catch (_: TooManyTries) { answered = true; "Too many tries. Wait half a minute, then try again." }
-                catch (e: java.net.UnknownHostException) { "No server was found at that address." }
-                catch (e: java.net.ConnectException) { "Nothing answered at that address. Check it, and the port if it has one." }
-                catch (e: java.net.SocketTimeoutException) { "The server took too long to answer." }
-                catch (e: javax.net.ssl.SSLException) { "The server's certificate could not be checked." }
-                catch (e: Exception) { e.message ?: "The server did not answer." }
-            }
-            blocked = problem.isNotEmpty() && !answered && withContext(Dispatchers.IO) { HomeNetwork.blocks(context, Http.cleanAddress(address)) }
-            if (blocked) problem = BLOCKED
-            busy = false
-            if (problem.isEmpty()) onDone()
-        }
-    }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { connect() }
-    fun go() {
-        if (address.isBlank() || password.isEmpty() || busy) return
-        busy = true
-        problem = ""
-        blocked = false
-        scope.launch {
-            if (withContext(Dispatchers.IO) { HomeNetwork.blocks(context, Http.cleanAddress(address)) }) ask.launch(HomeNetwork.PERMISSION) else connect()
-        }
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
-        Text(if (again) "Sign in again" else "Dotbook", style = if (again) Type.title else Type.display)
-        if (!again) Text("Your journal lives on your own server. Enter its address to connect this phone.", style = Type.body)
-        Column {
-            Text("Server address", Modifier.padding(bottom = Space.xs), style = Type.body)
-            Field(address, { address = it }, "Server address", hint = "journal.example.com", options = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Next))
-            if (address.trim().startsWith("http://", ignoreCase = true)) Quiet("Without https, others on the network could read your journal and password.", Modifier.padding(top = Space.xs), palette.red)
-        }
-        Column {
-            Text("Password", Modifier.padding(bottom = Space.xs), style = Type.body)
-            Field(password, { password = it }, "Password", Modifier.semantics { contentType = androidx.compose.ui.autofill.ContentType.Password }, secret = true,
-                options = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go), actions = androidx.compose.foundation.text.KeyboardActions(onGo = { go() }))
-        }
-        Column {
-            Text("Name this device", Modifier.padding(bottom = Space.xs), style = Type.body)
-            Field(device, { device = it.take(60) }, "Name this device")
-        }
-        if (problem.isNotEmpty()) Text(problem, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, color = palette.red, style = Type.body)
-        if (blocked) Btn("Open Android settings", Modifier.fillMaxWidth()) { HomeNetwork.openSettings(context) }
-        Btn(if (busy) "Signing in" else "Sign in", Modifier.fillMaxWidth(), primary = true, enabled = !busy, onClick = ::go)
-    }
-}
-
-private const val BLOCKED = "Android is keeping Dotbook off your home network. In Android's settings for Dotbook, open Permissions and allow Nearby devices."
 private val SYNC_TEXT = mapOf(
     SyncState.synced to "Everything is on the server.", SyncState.syncing to "Syncing now.",
     SyncState.offline to "The server is out of reach. Changes are saved here and will be sent.",
@@ -296,6 +230,7 @@ fun SettingsPage(session: Session, journal: Journal) {
         runCatching {
             val o = session.http.call("GET", "/api/devices")
             val v = session.http.call("GET", "/api/me").text("version")
+            session.whoAmI()
             withContext(Dispatchers.Main) {
                 me = o.text("this")
                 devices = o["devices"]!!.jsonArray.map { it.jsonObject }.map { DeviceRow(it.text("id"), it.text("name"), it["seen"]!!.jsonPrimitive.long) }
@@ -329,6 +264,7 @@ fun SettingsPage(session: Session, journal: Journal) {
             Setting("Times", journal.hours24, listOf(false to "3:30 PM", true to "15:30")) { journal.setHours24(it) }
         }
         ReminderSettings(session)
+        Panel("Account") { AccountLine(session) { scope.launch { load() } } }
         Panel("Devices") {
             if (devices == null) Quiet("Shown when the server is in reach.", Modifier.padding(vertical = Space.m))
             devices.orEmpty().forEachIndexed { n, d ->

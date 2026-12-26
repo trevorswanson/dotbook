@@ -37,7 +37,7 @@ class ScreensTest(private val mode: String) {
 
     private fun show(route: Route = Route.Day(null)) {
         journal = Journal(Store(Clock("test"), MemoryDisk())).also(Demo::fill)
-        session = Session(RuntimeEnvironment.getApplication()).also { it.useForTest(journal, Demo.TODAY) }
+        session = Session(RuntimeEnvironment.getApplication()).also { it.useForTest(journal, Demo.TODAY); it.account = Account("a1", "robin", true) }
         rule.setContent { DotbookTheme(Look(if (mode == "dark") Theme.dark else Theme.light)) { Box(Modifier.fillMaxSize().paper()) { Shell(session, journal, route) } } }
     }
     private fun shot(name: String) { rule.waitForIdle(); captureScreenRoboImage("../../screenshots/android-$mode-$name.png") }
@@ -163,5 +163,30 @@ class ScreensTest(private val mode: String) {
         session = Session(RuntimeEnvironment.getApplication())
         rule.setContent { Root(session) }
         shot("signin")
+        // The server says what to ask for next.
+        for ((answer, next) in listOf("true" to "Password", "false" to "Set up your account")) {
+            val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+            server.createContext("/api/server") { x -> """{"claimed":$answer}""".toByteArray().let { x.sendResponseHeaders(200, it.size.toLong()); x.responseBody.use { b -> b.write(it) } } }
+            server.start()
+            rule.onNodeWithContentDescription("Server address").performTextReplacement("http://127.0.0.1:${server.address.port}")
+            rule.onNodeWithText("Continue").performClick()
+            rule.waitUntil(10_000) { rule.onAllNodesWithText(next).fetchSemanticsNodes().isNotEmpty() }
+            server.stop(0)
+            shot(if (answer == "true") "signin-account" else "claim")
+            rule.onNodeWithText("Change address").performClick()
+        }
+    }
+
+    @Test fun changePassword() {
+        show(Route.Settings)
+        rule.onNodeWithText("Signed in as robin.").performScrollTo()
+        shot("settings-account")
+        rule.onNodeWithText("Change password").performClick()
+        rule.onNodeWithContentDescription("Current password").performTextInput("my own password")
+        rule.onNodeWithContentDescription("New password").performTextInput("a second password")
+        rule.onNodeWithContentDescription("New password again").performTextInput("a second pasword")
+        rule.onAllNodesWithText("Change password").filterToOne(hasClickAction() and hasAnyAncestor(isDialog())).performScrollTo().performClick()
+        rule.onNodeWithText("The two new passwords are not the same.").assertExists()
+        shot("password")
     }
 }

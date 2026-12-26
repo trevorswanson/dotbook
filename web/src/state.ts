@@ -1,4 +1,5 @@
 import { signal, effect } from '@preact/signals'
+import { mayTakeOver, type Account } from './core/account'
 import { Clock, randomId } from './core/clock'
 import { dayOf, timeLabel, type Day } from './core/dates'
 import { IdbDisk } from './core/disk'
@@ -27,9 +28,8 @@ export const clock = (t: string) => timeLabel(t, journal.hours24)
 const DEVICE = 'dotbook-device'
 export const deviceId = () => localStorage.getItem(DEVICE)
 
-/** Whose journal this browser has. The username is empty until the first account has been set up. */
-export interface Account { id: string; username: string; admin: boolean }
 const ACCOUNT = 'dotbook-account'
+/** Whose journal this browser has. */
 export const account = signal<Account | null>(JSON.parse(localStorage.getItem(ACCOUNT) ?? 'null'))
 function remember(a: Account) {
   localStorage.setItem(ACCOUNT, JSON.stringify(a))
@@ -71,8 +71,7 @@ export class OtherAccount extends Error { constructor(public username: string) {
 async function enter(path: string, body: object, device: string) {
   const out = await http.call<{ account: Account; device: { id: string } }>('POST', path, { ...body, device, cookie: true })
   const mine = account.value
-  // A journal from before there were accounts belongs to the first one, which is the admin's.
-  if (deviceId() && (mine ? mine.id !== out.account.id : !out.account.admin)) {
+  if (deviceId() && !mayTakeOver(mine, out.account)) {
     await http.call('POST', '/api/logout', {})
     throw new OtherAccount(mine?.username ?? '')
   }

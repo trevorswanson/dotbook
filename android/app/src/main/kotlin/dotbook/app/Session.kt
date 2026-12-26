@@ -28,6 +28,9 @@ enum class TextSize(val label: String, val scale: Float) { small("Small", .9f), 
 /** How the app looks on this phone. */
 data class Look(val theme: Theme = Theme.auto, val size: TextSize = TextSize.normal, val dots: Boolean = true)
 
+/** This phone has the journal of [username], which is empty when the account has no name yet. */
+class OtherAccount(val username: String) : java.io.IOException("another account")
+
 class Notice(val text: String, val undo: Undo?)
 
 class App : Application() {
@@ -66,6 +69,8 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
     /** A review that a reminder was tapped for, until the screens have opened it. */
     var goTo by mutableStateOf<String?>(null)
     val address: String get() = prefs.getString(ADDRESS, "").orEmpty()
+    /** Whose journal this is. null when a server from before accounts was the last one that answered. */
+    var account by mutableStateOf(prefs.getString(ACCOUNT, null)?.let { Account(it, prefs.getString(USERNAME, "").orEmpty(), prefs.getBoolean(ADMIN, false)) }); internal set
     val http get() = Http(address, prefs.getString(TOKEN, "").orEmpty())
 
     fun say(text: String, undo: Undo? = null) { notice = Notice(text, undo) }
@@ -145,6 +150,7 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
             val now = if (s == SyncState.offline && HomeNetwork.blocks(context, address)) SyncState.blocked else s
             main.post { state = now }
         }.also { it.start() }
+        if (account?.username.isNullOrEmpty()) thread { whoAmI() }
     }
     fun syncNow() { syncer?.nudge() }
 
@@ -157,10 +163,30 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
 
     // ---- signing in and out ----
 
-    /** Runs off the main thread. */
-    fun signIn(address: String, password: String, device: String) {
-        val link = Http(address)
-        val s = link.signIn(password, device)
+    /** Asks the server whose journal this is. Runs off the main thread, like all of these. */
+    fun whoAmI() { runCatching { http.whoAmI() }.getOrNull()?.let(::remember) }
+    private fun remember(a: Account) {
+        if (!prefs.contains(TOKEN)) return // signed out meanwhile
+        prefs.edit(commit = true) { putString(ACCOUNT, a.id); putString(USERNAME, a.username); putBoolean(ADMIN, a.admin) }
+        main.post { if (signedIn) account = a }
+    }
+
+    /** Without a username, for a server from before accounts. */
+    fun signIn(address: String, username: String?, password: String, device: String) =
+        enter(Http(address)) { if (username == null) it.signInWithServerPassword(password, device) else it.signIn(username, password, device) }
+    fun claim(address: String, serverPassword: String, username: String, password: String, device: String) {
+        val base = Http.cleanAddress(address)
+        enter(if (signedIn && base == this.address) http else Http(base)) { it.claim(serverPassword, username, password, device) }
+    }
+    private fun enter(link: Http, by: (Http) -> SignedIn) {
+        val s = by(link)
+        val a = s.account
+        val had = account
+        // Signing in to another account over a journal that is here would send that journal to it.
+        if (signedIn && !(if (a != null) a.mayTakeOver(had) else had == null || had.admin)) {
+            runCatching { Http(link.base, s.token).signOut() }
+            throw OtherAccount(had?.username.orEmpty())
+        }
         prefs.edit(commit = true) { putString(ADDRESS, link.base); putString(TOKEN, s.token); putString(DEVICE, s.device) }
         main.post {
             signedIn = true
@@ -171,28 +197,33 @@ class Session(private val context: Context, private val file: String = SqlDisk.F
             SyncWork.regularly(context)
             remind?.let { Reminders.plan(context, it) }
         }
+        a?.let(::remember)
     }
     fun signOut() {
         val link = http
-        thread { runCatching { link.call("POST", "/api/logout", kotlinx.serialization.json.JsonObject(emptyMap())) } }
+        thread { runCatching { link.signOut() } }
         syncer?.stop()
         syncer = null
         SyncWork.stop(context)
         Reminders.plan(context, Remind.off)
         Reminders.clear(context) { true }
         goTo = null
-        prefs.edit(commit = true) { remove(TOKEN); remove(DEVICE); remove(REMINDED) }
+        prefs.edit(commit = true) { remove(TOKEN); remove(DEVICE); remove(REMINDED); remove(ACCOUNT); remove(USERNAME); remove(ADMIN) }
         disk?.close()
         context.deleteDatabase(file)
         journal = null
         loaded = null
         signedIn = false
+        account = null
     }
 
     companion object {
         private const val ADDRESS = "address"
         private const val TOKEN = "token"
         private const val DEVICE = "device"
+        private const val ACCOUNT = "account"
+        private const val USERNAME = "username"
+        private const val ADMIN = "admin"
         private const val THEME = "theme"
         private const val TEXT_SIZE = "textSize"
         private const val DOTS = "dots"
