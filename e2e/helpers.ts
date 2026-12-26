@@ -1,14 +1,21 @@
-import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import { type Browser, type BrowserContext, expect, type Page } from '@playwright/test'
 import { NOW, PASSWORD } from './seed'
 
 export const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
 export const desktop = { viewport: { width: 1440, height: 900 } }
 
-export async function open(browser: Browser, options: object, device: string, signIn = true): Promise<{ context: BrowserContext; page: Page }> {
+export async function open(
+  browser: Browser,
+  options: object,
+  device: string,
+  signIn = true,
+): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext(options)
   const page = await context.newPage()
   await page.clock.install({ time: NOW })
-  page.on('pageerror', (e) => { throw e })
+  page.on('pageerror', (e) => {
+    throw e
+  })
   await page.goto('/')
   if (signIn) {
     await page.getByLabel('Password').fill(PASSWORD)

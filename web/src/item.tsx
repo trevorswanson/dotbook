@@ -1,6 +1,6 @@
 import { useRef, useState } from 'preact/hooks'
 import { KINDS, pageName } from './capture'
-import { addDays, dayLabel, monthOf, type Day } from './core/dates'
+import { addDays, type Day, dayLabel, monthOf } from './core/dates'
 import type { Item, Line, When } from './core/journal'
 import type { GlyphName } from './glyphs'
 import { CollectionSheet, LaterSheet } from './later'
@@ -35,12 +35,46 @@ export function Row({ line, nested, hint }: { line: Line; nested?: boolean; hint
   const toggles = i.kind === 'task' && !i.dropped && (!gone || !!i.done)
   return (
     <li>
-      <div class={`row ${i.done && i.kind === 'task' ? 'done' : ''} ${i.dropped ? 'dropped' : ''} ${gone ? 'gone' : ''} ${nested ? 'nested' : ''}`}>
-        <span class="margin">{i.star && <span title="Star" class="star"><Glyph name="star" /></span>}{i.idea && <span title="Idea" class="idea"><Glyph name="idea" /></span>}</span>
-        {toggles
-          ? <button type="button" class="bullet" aria-pressed={!!i.done} aria-label={`Done: ${i.text}`} onClick={() => { setFresh(true); toggleDone(i) }}><Glyph key={name} name={name} draw={fresh} /></button>
-          : <span class="bullet" title={line.sign ? `Moved to ${pageName(i.log, now)}` : undefined}><Glyph name={name} /></span>}
-        <button type="button" class="words" onClick={() => { opened.value = i.id }}>
+      <div
+        class={`row ${i.done && i.kind === 'task' ? 'done' : ''} ${i.dropped ? 'dropped' : ''} ${gone ? 'gone' : ''} ${nested ? 'nested' : ''}`}
+      >
+        <span class="margin">
+          {i.star && (
+            <span title="Star" class="star">
+              <Glyph name="star" />
+            </span>
+          )}
+          {i.idea && (
+            <span title="Idea" class="idea">
+              <Glyph name="idea" />
+            </span>
+          )}
+        </span>
+        {toggles ? (
+          <button
+            type="button"
+            class="bullet"
+            aria-pressed={!!i.done}
+            aria-label={`Done: ${i.text}`}
+            onClick={() => {
+              setFresh(true)
+              toggleDone(i)
+            }}
+          >
+            <Glyph key={name} name={name} draw={fresh} />
+          </button>
+        ) : (
+          <span class="bullet" title={line.sign ? `Moved to ${pageName(i.log, now)}` : undefined}>
+            <Glyph name={name} />
+          </span>
+        )}
+        <button
+          type="button"
+          class="words"
+          onClick={() => {
+            opened.value = i.id
+          }}
+        >
           <span class="text">{i.text || 'Empty'}</span>
           {(shown || gone || hint || clash || i.body) && (
             <span class="meta">
@@ -53,7 +87,13 @@ export function Row({ line, nested, hint }: { line: Line; nested?: boolean; hint
           )}
         </button>
       </div>
-      {line.children.length > 0 && <ul>{line.children.map((c) => <Row key={c.item.id + c.sign} line={c} nested />)}</ul>}
+      {line.children.length > 0 && (
+        <ul>
+          {line.children.map((c) => (
+            <Row key={c.item.id + c.sign} line={c} nested />
+          ))}
+        </ul>
+      )}
     </li>
   )
 }
@@ -62,7 +102,13 @@ export const plainLine = (item: Item): Line => ({ item, order: 0, sign: null, ch
 
 export function Rows({ lines, empty }: { lines: Line[]; empty?: string }) {
   if (!lines.length) return empty ? <p class="empty">{empty}</p> : null
-  return <ul class="rows">{lines.map((l) => <Row key={l.item.id + l.sign} line={l} />)}</ul>
+  return (
+    <ul class="rows">
+      {lines.map((l) => (
+        <Row key={l.item.id + l.sign} line={l} />
+      ))}
+    </ul>
+  )
 }
 
 const WORDS: Record<string, string> = { text: 'wording', body: 'details' }
@@ -98,8 +144,16 @@ function Editor({ i }: { i: Item }) {
     if (Object.keys(f).length) journal.change(i.id, f)
     saveWhen(tell)
   }
-  const close = () => { save(true); opened.value = null }
-  const act = (what: string, run: () => () => void) => { save(); const undo = run(); opened.value = null; say(what, undo) }
+  const close = () => {
+    save(true)
+    opened.value = null
+  }
+  const act = (what: string, run: () => () => void) => {
+    save()
+    const undo = run()
+    opened.value = null
+    say(what, undo)
+  }
   const moveTo = (log: string) => act(`Moved to ${pageName(log, now)}`, () => journal.move(i.id, log, now))
   const month = 'm/' + monthOf(now)
   const page = journal.page(i.log)
@@ -107,61 +161,211 @@ function Editor({ i }: { i: Item }) {
   const conflicts = journal.conflicts(i.id)
   return (
     <Sheet title="Bullet" onClose={close}>
-      <textarea ref={text} class="edit-text" defaultValue={i.text} rows={2} aria-label="Text" maxLength={2000}
-        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); close() } }} />
+      <textarea
+        ref={text}
+        class="edit-text"
+        defaultValue={i.text}
+        rows={2}
+        aria-label="Text"
+        maxLength={2000}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            close()
+          }
+        }}
+      />
       {conflicts.map((c) => (
         <div class="clash" key={c.id}>
           <p>This {WORDS[c.field] ?? c.field} was changed on two devices. The other version:</p>
           <blockquote>{c.value}</blockquote>
           <div class="chips">
-            <button type="button" onClick={() => { const undo = journal.settle(c, false); say('Kept this version', undo) }}>Keep this one</button>
-            <button type="button" onClick={() => { journal.settle(c, true); if (text.current && c.field === 'text') text.current.value = c.value; if (body.current && c.field === 'body') body.current.value = c.value; say('Switched to the other version') }}>Use the other</button>
+            <button
+              type="button"
+              onClick={() => {
+                const undo = journal.settle(c, false)
+                say('Kept this version', undo)
+              }}
+            >
+              Keep this one
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                journal.settle(c, true)
+                if (text.current && c.field === 'text') text.current.value = c.value
+                if (body.current && c.field === 'body') body.current.value = c.value
+                say('Switched to the other version')
+              }}
+            >
+              Use the other
+            </button>
           </div>
         </div>
       ))}
-      <Choice label="Kind" value={i.kind} options={KINDS.map((k) => ({ v: k.kind, text: k.name, glyph: k.kind }))} onPick={(kind) => { journal.setKind(i.id, kind, now); if (kind !== 'task') setWhen({ ...when, by: false }) }} />
+      <Choice
+        label="Kind"
+        value={i.kind}
+        options={KINDS.map((k) => ({ v: k.kind, text: k.name, glyph: k.kind }))}
+        onPick={(kind) => {
+          journal.setKind(i.id, kind, now)
+          if (kind !== 'task') setWhen({ ...when, by: false })
+        }}
+      />
       <div class="chips">
-        <button type="button" aria-pressed={i.star} onClick={() => journal.change(i.id, { star: !i.star })}><Glyph name="star" />Star</button>
-        <button type="button" aria-pressed={i.idea} onClick={() => journal.change(i.id, { idea: !i.idea })}><Glyph name="idea" />Idea</button>
-        {i.kind === 'task' && !i.dropped && <button type="button" aria-pressed={!!i.done} onClick={() => journal.setDone(i.id, !i.done)}><Glyph name="done" />Done</button>}
+        <button type="button" aria-pressed={i.star} onClick={() => journal.change(i.id, { star: !i.star })}>
+          <Glyph name="star" />
+          Star
+        </button>
+        <button type="button" aria-pressed={i.idea} onClick={() => journal.change(i.id, { idea: !i.idea })}>
+          <Glyph name="idea" />
+          Idea
+        </button>
+        {i.kind === 'task' && !i.dropped && (
+          <button type="button" aria-pressed={!!i.done} onClick={() => journal.setDone(i.id, !i.done)}>
+            <Glyph name="done" />
+            Done
+          </button>
+        )}
       </div>
 
       <h3>Move from {pageName(i.log, now)}</h3>
       <div class="chips">
-        {i.log !== 'd/' + now && <button type="button" onClick={() => moveTo('d/' + now)}>Today</button>}
-        {i.log !== 'd/' + addDays(now, 1) && <button type="button" onClick={() => act('Moved to tomorrow', () => journal.move(i.id, 'd/' + addDays(now, 1), now))}>Tomorrow</button>}
-        {i.log !== month && <button type="button" onClick={() => moveTo(month)}>This month</button>}
-        <button type="button" onClick={() => { save(); setAsking('later') }}>Schedule…</button>
-        <button type="button" onClick={() => { save(); setAsking('collection') }}>Collection…</button>
+        {i.log !== 'd/' + now && (
+          <button type="button" onClick={() => moveTo('d/' + now)}>
+            Today
+          </button>
+        )}
+        {i.log !== 'd/' + addDays(now, 1) && (
+          <button
+            type="button"
+            onClick={() => act('Moved to tomorrow', () => journal.move(i.id, 'd/' + addDays(now, 1), now))}
+          >
+            Tomorrow
+          </button>
+        )}
+        {i.log !== month && (
+          <button type="button" onClick={() => moveTo(month)}>
+            This month
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            save()
+            setAsking('later')
+          }}
+        >
+          Schedule…
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            save()
+            setAsking('collection')
+          }}
+        >
+          Collection…
+        </button>
       </div>
 
       <h3>Date</h3>
       <div class="inline">
-        <input type="date" aria-label="Date" min="1900-01-01" max="2199-12-31" defaultValue={i.date ?? ''} onInput={(e) => { if (e.currentTarget.validity.valid) { const date = e.currentTarget.value || null; setWhen(date ? { ...when, date } : { date, time: null }) } }} />
-        <input type="time" aria-label="Time" value={when.time ?? ''} onInput={(e) => { if (e.currentTarget.validity.valid) setWhen({ ...when, time: e.currentTarget.value || null }) }} />
-        {when.date && i.kind === 'task' && <label class="check"><input type="checkbox" checked={!!when.by} onChange={(e) => setWhen({ ...when, by: e.currentTarget.checked })} />Deadline</label>}
+        <input
+          type="date"
+          aria-label="Date"
+          min="1900-01-01"
+          max="2199-12-31"
+          defaultValue={i.date ?? ''}
+          onInput={(e) => {
+            if (e.currentTarget.validity.valid) {
+              const date = e.currentTarget.value || null
+              setWhen(date ? { ...when, date } : { date, time: null })
+            }
+          }}
+        />
+        <input
+          type="time"
+          aria-label="Time"
+          value={when.time ?? ''}
+          onInput={(e) => {
+            if (e.currentTarget.validity.valid) setWhen({ ...when, time: e.currentTarget.value || null })
+          }}
+        />
+        {when.date && i.kind === 'task' && (
+          <label class="check">
+            <input
+              type="checkbox"
+              checked={!!when.by}
+              onChange={(e) => setWhen({ ...when, by: e.currentTarget.checked })}
+            />
+            Deadline
+          </label>
+        )}
       </div>
-      {goesTo !== i.log && <p class="quiet" aria-live="polite">Moves to {pageName(goesTo, now)} when you close this</p>}
+      {goesTo !== i.log && (
+        <p class="quiet" aria-live="polite">
+          Moves to {pageName(goesTo, now)} when you close this
+        </p>
+      )}
 
       <h3>Details</h3>
-      <textarea ref={body} defaultValue={i.body} rows={3} aria-label="Details" placeholder="Anything longer than a line" />
+      <textarea
+        ref={body}
+        defaultValue={i.body}
+        rows={3}
+        aria-label="Details"
+        placeholder="Anything longer than a line"
+      />
 
       <h3>On the page</h3>
       <div class="chips">
-        <button type="button" onClick={() => journal.shift(i.id, -1)}>Move up</button>
-        <button type="button" onClick={() => journal.shift(i.id, 1)}>Move down</button>
-        {i.parent ? <button type="button" onClick={() => journal.nest(i.id, false)}>Take out</button>
-          : canNest && <button type="button" onClick={() => journal.nest(i.id, true)}>Nest under the one above</button>}
+        <button type="button" onClick={() => journal.shift(i.id, -1)}>
+          Move up
+        </button>
+        <button type="button" onClick={() => journal.shift(i.id, 1)}>
+          Move down
+        </button>
+        {i.parent ? (
+          <button type="button" onClick={() => journal.nest(i.id, false)}>
+            Take out
+          </button>
+        ) : (
+          canNest && (
+            <button type="button" onClick={() => journal.nest(i.id, true)}>
+              Nest under the one above
+            </button>
+          )
+        )}
       </div>
       <div class="ends">
-        {i.dropped ? <button type="button" onClick={() => act('Picked up again', () => journal.setDropped(i.id, false))}>Pick up again</button>
-          : <button type="button" onClick={() => act('Dropped', () => journal.setDropped(i.id, true))}>Drop</button>}
-        <button type="button" class="danger" onClick={() => act('Deleted', () => journal.remove(i.id))}>Delete</button>
-        <button type="button" class="primary" onClick={close}>Close</button>
+        {i.dropped ? (
+          <button type="button" onClick={() => act('Picked up again', () => journal.setDropped(i.id, false))}>
+            Pick up again
+          </button>
+        ) : (
+          <button type="button" onClick={() => act('Dropped', () => journal.setDropped(i.id, true))}>
+            Drop
+          </button>
+        )}
+        <button type="button" class="danger" onClick={() => act('Deleted', () => journal.remove(i.id))}>
+          Delete
+        </button>
+        <button type="button" class="primary" onClick={close}>
+          Close
+        </button>
       </div>
-      {asking === 'later' && <LaterSheet title="Schedule" onClose={() => setAsking(null)} onPick={(p) => act(
-        `Moved to ${p.date ? dayLabel(p.date, now) : pageName('f/' + p.month, now)}`,
-        () => p.date ? journal.schedule(i.id, p.date, now) : journal.scheduleMonth(i.id, p.month!, now))} />}
+      {asking === 'later' && (
+        <LaterSheet
+          title="Schedule"
+          onClose={() => setAsking(null)}
+          onPick={(p) =>
+            act(`Moved to ${p.date ? dayLabel(p.date, now) : pageName('f/' + p.month, now)}`, () =>
+              p.date ? journal.schedule(i.id, p.date, now) : journal.scheduleMonth(i.id, p.month!, now),
+            )
+          }
+        />
+      )}
       {asking === 'collection' && <CollectionSheet onClose={() => setAsking(null)} onPick={(c) => moveTo('c/' + c)} />}
     </Sheet>
   )

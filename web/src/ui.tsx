@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
-import { glyphs, type GlyphName } from './glyphs'
+import { type GlyphName, glyphs } from './glyphs'
 import { go } from './state'
 
 export function Glyph({ name, draw }: { name: GlyphName; draw?: boolean }) {
@@ -12,18 +12,42 @@ export function Glyph({ name, draw }: { name: GlyphName; draw?: boolean }) {
   )
 }
 
-export function Link({ to, children, ...rest }: { to: string; children: ComponentChildren; class?: string; 'aria-label'?: string; 'aria-current'?: 'page' }) {
+export function Link({
+  to,
+  children,
+  ...rest
+}: {
+  to: string
+  children: ComponentChildren
+  class?: string
+  'aria-label'?: string
+  'aria-current'?: 'page'
+}) {
   return (
-    <a href={to} {...rest} onClick={(e) => {
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return
-      e.preventDefault()
-      go(to)
-    }}>{children}</a>
+    <a
+      href={to}
+      {...rest}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return
+        e.preventDefault()
+        go(to)
+      }}
+    >
+      {children}
+    </a>
   )
 }
 
 /** A dialog that closes on Escape, on Back and on a press outside. */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ComponentChildren }) {
+export function Sheet({
+  title,
+  onClose,
+  children,
+}: {
+  title: string
+  onClose: () => void
+  children: ComponentChildren
+}) {
   const ref = useRef<HTMLDialogElement>(null)
   const close = useRef(onClose)
   close.current = onClose
@@ -31,30 +55,57 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     const d = ref.current!
     const before = document.activeElement as HTMLElement | null
     d.showModal?.()
-    return () => { d.close?.(); before?.focus?.() }
+    return () => {
+      d.close?.()
+      before?.focus?.()
+    }
   }, [])
   return (
-    <dialog ref={ref} class="sheet" aria-label={title} autofocus
-      onCancel={(e) => { e.preventDefault(); close.current() }}
-      onPointerDown={(e) => { if (e.target === ref.current) close.current() }}>
+    <dialog
+      ref={ref}
+      class="sheet"
+      aria-label={title}
+      autofocus
+      onCancel={(e) => {
+        e.preventDefault()
+        close.current()
+      }}
+      onPointerDown={(e) => {
+        if (e.target === ref.current) close.current()
+      }}
+    >
       <div class="sheet-body">{children}</div>
     </dialog>
   )
 }
 
-export function Choice<T extends string | number>({ label, value, options, onPick }: { label: string; value: T; options: { v: T; text: string; glyph?: GlyphName }[]; onPick: (v: T) => void }) {
+export function Choice<T extends string | number>({
+  label,
+  value,
+  options,
+  onPick,
+}: {
+  label: string
+  value: T
+  options: { v: T; text: string; glyph?: GlyphName }[]
+  onPick: (v: T) => void
+}) {
   return (
     <div class="choice" role="group" aria-label={label}>
       {options.map((o) => (
         <button key={o.v} type="button" aria-pressed={o.v === value} onClick={() => onPick(o.v)}>
-          {o.glyph && <Glyph name={o.glyph} />}{o.text}
+          {o.glyph && <Glyph name={o.glyph} />}
+          {o.text}
         </button>
       ))}
     </div>
   )
 }
 /** Keeps the keyboard up on phones when a button beside a text field is pressed. */
-export const keepFocus = { onPointerDown: (e: Event) => e.preventDefault(), onMouseDown: (e: Event) => e.preventDefault() }
+export const keepFocus = {
+  onPointerDown: (e: Event) => e.preventDefault(),
+  onMouseDown: (e: Event) => e.preventDefault(),
+}
 
 export const typing = () => {
   const a = document.activeElement

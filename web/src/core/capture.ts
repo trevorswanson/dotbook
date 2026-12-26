@@ -1,5 +1,5 @@
 // Reads dates and times out of what was typed. The same rules exist in Kotlin; spec/capture.json holds both to them.
-import { addDays, addMonths, isDay, isMonth, makeDay, monthOf, weekday, weekStart, type Day, type Month } from './dates'
+import { addDays, addMonths, type Day, isDay, isMonth, type Month, makeDay, monthOf, weekday, weekStart } from './dates'
 
 export type Kind = 'task' | 'event' | 'note'
 export interface Captured {
@@ -11,7 +11,8 @@ export interface Captured {
   by?: boolean
 }
 
-const MONTHS = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?'
+const MONTHS =
+  'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?'
 const DAYS = 'sunday|monday|tuesday|wednesday|thursday|friday|saturday'
 const SHORT = 'sun|mon|tues?|wed|thu(?:rs?)?|fri|sat'
 const PRE = '(?:(on|by|before|due(?:\\s+(?:on|by))?)\\s+(?:the\\s+)?)?'
@@ -32,31 +33,55 @@ const coming = (today: Day, month: number, day: number, year?: string): Day | nu
 const ok = (date: Day | null, pre?: string): Found | null => (date ? { date, ...(isBy(pre) && { by: true }) } : null)
 
 const rules: Rule[] = [
-  [re(`${PRE}(today|tonight|tomorrow|yesterday)`), (m, t) => ok(addDays(t, { tomorrow: 1, yesterday: -1 }[m[2].toLowerCase()] ?? 0), m[1])],
+  [
+    re(`${PRE}(today|tonight|tomorrow|yesterday)`),
+    (m, t) => ok(addDays(t, { tomorrow: 1, yesterday: -1 }[m[2].toLowerCase()] ?? 0), m[1]),
+  ],
   [re(`${PRE}(?:(this|next)\\s+)?(${DAYS})`), (m, t) => ok(dayFor(t, dayNo(m[3]), m[2]), m[1])],
-  [re(`(?:(on|by|before|due(?:\\s+(?:on|by))?)\\s+(?:(this|next)\\s+)?|(this|next)\\s+)(${SHORT})`), (m, t) => ok(dayFor(t, dayNo(m[4]), m[2] ?? m[3]), m[1])],
-  [re(`${PRE}(${MONTHS})\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?`), (m, t) => ok(coming(t, monthNo(m[2]), +m[3], m[4]), m[1])],
-  [re(`${PRE}(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MONTHS})(?:,?\\s+(\\d{4}))?`), (m, t) => ok(coming(t, monthNo(m[3]), +m[2], m[4]), m[1])],
+  [
+    re(`(?:(on|by|before|due(?:\\s+(?:on|by))?)\\s+(?:(this|next)\\s+)?|(this|next)\\s+)(${SHORT})`),
+    (m, t) => ok(dayFor(t, dayNo(m[4]), m[2] ?? m[3]), m[1]),
+  ],
+  [
+    re(`${PRE}(${MONTHS})\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?`),
+    (m, t) => ok(coming(t, monthNo(m[2]), +m[3], m[4]), m[1]),
+  ],
+  [
+    re(`${PRE}(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MONTHS})(?:,?\\s+(\\d{4}))?`),
+    (m, t) => ok(coming(t, monthNo(m[3]), +m[2], m[4]), m[1]),
+  ],
   [re(`${PRE}(\\d{4})-(\\d\\d)-(\\d\\d)`), (m) => ok(makeDay(+m[2], +m[3], +m[4]), m[1])],
   // 1/2 can be half a gallon, so a bare one only counts at the end.
-  [re(`${PRE}(\\d{1,2})/(\\d{1,2})(?:/(\\d{4}|\\d\\d))?`), (m, t, end) => (m[1] || m[4] || end ? ok(coming(t, +m[2], +m[3], m[4]), m[1]) : null)],
-  [re(`(on|by|before|due(?:\\s+(?:on|by))?)\\s+the\\s+(\\d{1,2})(?:st|nd|rd|th)`), (m, t) => {
-    const here = makeDay(+t.slice(0, 4), +t.slice(5, 7), +m[2])
-    const next = addMonths(monthOf(t), 1)
-    return ok(here && here >= t ? here : makeDay(+next.slice(0, 4), +next.slice(5), +m[2]), m[1])
-  }],
-  [re(`in\\s+(\\d{1,3}|an?)\\s+(day|week|month)s?`), (m, t) => {
-    const n = /^a/i.test(m[1]) ? 1 : +m[1]
-    if (/^m/i.test(m[2])) return { month: addMonths(monthOf(t), n) }
-    return { date: addDays(t, /^w/i.test(m[2]) ? n * 7 : n) }
-  }],
+  [
+    re(`${PRE}(\\d{1,2})/(\\d{1,2})(?:/(\\d{4}|\\d\\d))?`),
+    (m, t, end) => (m[1] || m[4] || end ? ok(coming(t, +m[2], +m[3], m[4]), m[1]) : null),
+  ],
+  [
+    re(`(on|by|before|due(?:\\s+(?:on|by))?)\\s+the\\s+(\\d{1,2})(?:st|nd|rd|th)`),
+    (m, t) => {
+      const here = makeDay(+t.slice(0, 4), +t.slice(5, 7), +m[2])
+      const next = addMonths(monthOf(t), 1)
+      return ok(here && here >= t ? here : makeDay(+next.slice(0, 4), +next.slice(5), +m[2]), m[1])
+    },
+  ],
+  [
+    re(`in\\s+(\\d{1,3}|an?)\\s+(day|week|month)s?`),
+    (m, t) => {
+      const n = /^a/i.test(m[1]) ? 1 : +m[1]
+      if (/^m/i.test(m[2])) return { month: addMonths(monthOf(t), n) }
+      return { date: addDays(t, /^w/i.test(m[2]) ? n * 7 : n) }
+    },
+  ],
   [re('next\\s+week'), (_, t) => ({ date: addDays(weekStart(t), 7) })],
   [re('next\\s+month'), (_, t) => ({ month: addMonths(monthOf(t), 1) })],
-  [re(`(?:in|by)\\s+(${MONTHS})(?:\\s+(\\d{4}))?`), (m, t) => {
-    const y = +(m[2] ?? t.slice(0, 4))
-    const month = `${y}-${String(monthNo(m[1])).padStart(2, '0')}`
-    return { month: !m[2] && month < monthOf(t) ? addMonths(month, 12) : month }
-  }],
+  [
+    re(`(?:in|by)\\s+(${MONTHS})(?:\\s+(\\d{4}))?`),
+    (m, t) => {
+      const y = +(m[2] ?? t.slice(0, 4))
+      const month = `${y}-${String(monthNo(m[1])).padStart(2, '0')}`
+      return { month: !m[2] && month < monthOf(t) ? addMonths(month, 12) : month }
+    },
+  ],
   [re('someday'), (_m, _t, end) => (end ? { month: 'someday' } : null)],
 ]
 
@@ -67,13 +92,22 @@ function dayFor(today: Day, day: number, which?: string): Day {
 
 const p2 = (n: number) => String(n).padStart(2, '0')
 const timeRules: [RegExp, (m: RegExpMatchArray) => { time: string; by?: boolean } | null][] = [
-  [re('(?:(by|before)\\s+|at\\s+|@\\s*)?(\\d{1,2})(?::([0-5]\\d))?\\s*(am|pm)'), (m) => {
-    const h = +m[2]
-    if (h < 1 || h > 12) return null
-    return { time: `${p2((h % 12) + (/pm/i.test(m[4]) ? 12 : 0))}:${m[3] ?? '00'}`, ...(m[1] && { by: true }) }
-  }],
-  [re('(?:(by|before)\\s+|at\\s+|@\\s*)?([01]?\\d|2[0-3]):([0-5]\\d)'), (m) => ({ time: `${p2(+m[2])}:${m[3]}`, ...(m[1] && { by: true }) })],
-  [re('(?:at|by)\\s+(noon|midnight)'), (m) => ({ time: /noon/i.test(m[1]) ? '12:00' : '00:00', ...(/^\s*by/i.test(m[0]) && { by: true }) })],
+  [
+    re('(?:(by|before)\\s+|at\\s+|@\\s*)?(\\d{1,2})(?::([0-5]\\d))?\\s*(am|pm)'),
+    (m) => {
+      const h = +m[2]
+      if (h < 1 || h > 12) return null
+      return { time: `${p2((h % 12) + (/pm/i.test(m[4]) ? 12 : 0))}:${m[3] ?? '00'}`, ...(m[1] && { by: true }) }
+    },
+  ],
+  [
+    re('(?:(by|before)\\s+|at\\s+|@\\s*)?([01]?\\d|2[0-3]):([0-5]\\d)'),
+    (m) => ({ time: `${p2(+m[2])}:${m[3]}`, ...(m[1] && { by: true }) }),
+  ],
+  [
+    re('(?:at|by)\\s+(noon|midnight)'),
+    (m) => ({ time: /noon/i.test(m[1]) ? '12:00' : '00:00', ...(/^\s*by/i.test(m[0]) && { by: true }) }),
+  ],
 ]
 
 /** The last match wins: people put the date at the end. */
@@ -100,7 +134,10 @@ export function capture(typed: string, today: Day, readDates = true): Captured {
     text = text.slice(sign[0].length)
   }
   if (readDates) {
-    const day = last<Found>(text, rules.map(([r, f]) => [r, (m, end) => f(m, today, end)]))
+    const day = last<Found>(
+      text,
+      rules.map(([r, f]) => [r, (m, end) => f(m, today, end)]),
+    )
     if (day && cut(text, day.from, day.to)) {
       Object.assign(out, day.value)
       text = cut(text, day.from, day.to)
@@ -117,7 +154,13 @@ export function capture(typed: string, today: Day, readDates = true): Captured {
   return out
 }
 
-export interface Place { log: string; date?: Day; time?: string; by?: boolean; leaves?: string }
+export interface Place {
+  log: string
+  date?: Day
+  time?: string
+  by?: boolean
+  leaves?: string
+}
 
 /**
  * Which page a bullet with this date belongs on, and so where a new one goes. A date puts it on that day, or in the future
@@ -128,7 +171,8 @@ export function place(c: Omit<Captured, 'text' | 'kind'>, from: string, today: D
   const onDay = from.startsWith('d/') ? from.slice(2) : null
   // Written on a day to come, or with a time, it is meant for the day of that page.
   const day = c.date ?? (onDay && (c.time || onDay > today) ? onDay : undefined)
-  const leaving = (log: string) => (log !== from && (onDay ? onDay <= today : from.startsWith('c/')) ? { leaves: from } : {})
+  const leaving = (log: string) =>
+    log !== from && (onDay ? onDay <= today : from.startsWith('c/')) ? { leaves: from } : {}
   if (c.month) {
     if (keep) return { log: from }
     const log = c.month === monthOf(today) ? 'm/' + c.month : 'f/' + c.month
@@ -137,7 +181,7 @@ export function place(c: Omit<Captured, 'text' | 'kind'>, from: string, today: D
   if (!day) return { log: from, ...(c.time && { time: c.time }) }
   const dated = { date: day, ...(c.time && { time: c.time }), ...(c.by && { by: true }) }
   const stays = c.by || from.startsWith('c/')
-  if (onDay || from.startsWith('c/') ? keep ?? stays : stays) return { log: from, ...dated }
+  if (onDay || from.startsWith('c/') ? (keep ?? stays) : stays) return { log: from, ...dated }
   if (day <= today) return { log: 'd/' + day, ...dated }
   const log = monthOf(day) === monthOf(today) ? 'd/' + day : 'f/' + monthOf(day)
   return { log, ...dated, ...leaving(log) }

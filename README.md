@@ -87,6 +87,14 @@ cd web && npm ci && npm test && npm run build                   # writes into se
 cd android && ./gradlew :core:test :app:testDebugUnitTest       # needs the Android SDK
 ```
 
+Checks that CI runs besides the tests, and what puts the layout right:
+
+```sh
+cd server && gofmt -w . && go vet ./...
+cd web && npm run format && npm run check                       # also covers e2e and design
+cd android && ./gradlew ktfmtFormat
+```
+
 `spec/*.json` holds the cases that the browser and Android versions must both pass. A bug in where entries show starts with
 a new case in `spec/journal.json`. After changing `design/tokens.json`,
 run `node design/build.mjs`. Releases: [docs/RELEASING.md](docs/RELEASING.md).
