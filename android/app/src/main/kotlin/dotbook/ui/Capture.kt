@@ -331,25 +331,37 @@ fun DayDialog(start: String, onClose: () -> Unit, onPick: (String) -> Unit) {
 
 @Composable
 fun CollectionSheet(journal: Journal, onClose: () -> Unit, onPick: (String) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    fun add() {
-        if (name.isNotBlank()) onPick(journal.addCollection(name.trim()))
-    }
     Sheet(onClose) {
         Text("Move to a collection", Modifier.padding(bottom = Space.s), style = Type.title)
         for (c in journal.collections()) ListLink(c.title) { onPick(c.id) }
-        Row(Modifier.padding(top = Space.m), Arrangement.spacedBy(Space.s)) {
-            Field(
-                name,
-                { name = it },
-                "New collection",
-                Modifier.weight(1f),
-                "New collection",
-                options = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                actions = KeyboardActions(onDone = { add() }),
-            )
-            Btn("Add", onClick = ::add)
-        }
+        NewCollection(journal, onAdd = onPick)
         Btn("Cancel", Modifier.padding(top = Space.l).fillMaxWidth(), onClick = onClose)
+    }
+}
+
+/** [ruled]: on a page, where everything keeps to the dots. */
+@Composable
+fun NewCollection(journal: Journal, ruled: Boolean = false, onAdd: (String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    fun add() {
+        if (name.isBlank()) return
+        val id = journal.addCollection(name.trim())
+        name = ""
+        onAdd(id)
+    }
+    Row(
+        Modifier.padding(top = if (ruled) Size.grid else Space.m),
+        Arrangement.spacedBy(if (ruled) Size.grid else Space.s),
+    ) {
+        Field(
+            name,
+            { name = it.take(120) },
+            "New collection",
+            Modifier.weight(1f),
+            "New collection",
+            options = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            actions = KeyboardActions(onDone = { add() }),
+        )
+        Btn("Add", if (ruled) Modifier.wholeSteps() else Modifier, onClick = ::add)
     }
 }

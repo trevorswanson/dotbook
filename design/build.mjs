@@ -7,6 +7,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const t = JSON.parse(readFileSync(root + 'design/tokens.json', 'utf8'))
 const note = 'Made by design/build.mjs from design/tokens.json. Change it there.'
 const { about: _, ...glyphs } = t.glyph
+const { about: iconUse, ...icons } = t.icon
 const dash = (s) => s.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())
 const vars = (mode) =>
   Object.entries(t.color)
@@ -55,6 +56,9 @@ ${vars('dark')}
 const ts = `// ${note}
 export const glyphs = ${JSON.stringify(glyphs, null, 2)} as const
 export type GlyphName = keyof typeof glyphs
+/** ${iconUse} */
+export const icons = ${JSON.stringify(icons, null, 2)} as const
+export type IconName = keyof typeof icons
 export const pageColor = { light: '${t.color.page.light}', dark: '${t.color.page.dark}' }
 `
 const argb = (hex) => '0xFF' + hex.slice(1)
@@ -115,6 +119,13 @@ ${Object.entries(t.type)
 enum class Glyph(val path: String, val filled: Boolean) {
 ${Object.entries(glyphs)
   .map(([k, v]) => `    ${k}("${v.fill ?? v.stroke}", ${!!v.fill}),`)
+  .join('\n')}
+}
+
+/** ${iconUse} */
+object Icons {
+${Object.entries(icons)
+  .map(([k, v]) => `    const val ${k} = "${v}"`)
   .join('\n')}
 }
 `

@@ -12,7 +12,7 @@ import {
   weekStart,
 } from './core/dates'
 import { journal, today } from './state'
-import { Sheet } from './ui'
+import { Icon, Sheet } from './ui'
 
 /** The page's title, which zooms out when pressed. The name is what it says in full, with what stands on the line under it. */
 export const ZoomTitle = ({ title, name, onZoom }: { title: string; name: string; onZoom: () => void }) => (
@@ -26,9 +26,7 @@ export const ZoomTitle = ({ title, name, onZoom }: { title: string; name: string
 export function Step({ label, onStep, off }: { label: string; onStep: () => void; off?: boolean }) {
   return (
     <button type="button" class="icon" aria-label={label} disabled={off} onClick={onStep}>
-      <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">
-        <path d={label.startsWith('Previous') ? 'M14.5 6l-6 6l6 6' : 'M9.5 6l6 6l-6 6'} />
-      </svg>
+      <Icon name={label.startsWith('Previous') ? 'back' : 'next'} />
     </button>
   )
 }

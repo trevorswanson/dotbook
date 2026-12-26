@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef } from 'preact/hooks'
-import { type GlyphName, glyphs } from './glyphs'
+import { type GlyphName, glyphs, type IconName, icons } from './glyphs'
 import { go } from './state'
 
 export function Glyph({ name, draw }: { name: GlyphName; draw?: boolean }) {
@@ -11,6 +11,12 @@ export function Glyph({ name, draw }: { name: GlyphName; draw?: boolean }) {
     </svg>
   )
 }
+
+export const Icon = ({ name }: { name: IconName }) => (
+  <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">
+    <path d={icons[name]} />
+  </svg>
+)
 
 export function Link({
   to,

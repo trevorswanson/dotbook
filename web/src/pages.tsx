@@ -18,11 +18,12 @@ import {
 } from './core/dates'
 import type { Habit, Item } from './core/journal'
 import { plainLine, Row, Rows, whenLabel } from './item'
+import { NewCollection } from './later'
 import { Picker, ZoomTitle } from './picker'
 import { Sorter } from './sorter'
 import { go, journal, opened, returned, say, today } from './state'
 import { useSwipe } from './swipe'
-import { Choice, Glyph, Link, Sheet } from './ui'
+import { Choice, Glyph, Icon, Link, Sheet } from './ui'
 
 /** The way to the page before and the one after, and between them the way to all of them. */
 export function Turn({
@@ -41,22 +42,16 @@ export function Turn({
   return (
     <span class="turn">
       <Link to={back} class="icon" aria-label={`Previous ${label}`}>
-        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M14.5 6l-6 6l6 6" />
-        </svg>
+        <Icon name="back" />
       </Link>
       {all && (
         <button type="button" class="icon" aria-label={all} title={all} aria-haspopup="dialog" onClick={onAll}>
-          <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 7h14v12H5zM5 11h14M9 4.5V8M15 4.5V8" />
-          </svg>
+          <Icon name="calendar" />
         </button>
       )}
       {next && (
         <Link to={next} class="icon" aria-label={`Next ${label}`}>
-          <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M9.5 6l6 6l-6 6" />
-          </svg>
+          <Icon name="next" />
         </Link>
       )}
       {!next && <span class="icon" />}
@@ -463,9 +458,7 @@ export function FuturePage() {
             <h2>
               {monthName(m)}
               <button type="button" class="icon" aria-label={`Add to ${monthName(m)}`} onClick={() => setAdding(m)}>
-                <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 6v12M6 12h12" />
-                </svg>
+                <Icon name="add" />
               </button>
             </h2>
             <Rows lines={lines} />
@@ -531,23 +524,7 @@ export function CollectionsPage() {
           {!list.length && (
             <p class="empty">A page for anything that isn't one day: a project, a trip, books to read.</p>
           )}
-          <form
-            class="inline"
-            onSubmit={(e) => {
-              e.preventDefault()
-              const title = new FormData(e.currentTarget).get('title')!.toString().trim()
-              if (title) go('/c/' + journal.addCollection(title))
-            }}
-          >
-            <input
-              name="title"
-              placeholder="New collection"
-              aria-label="New collection"
-              maxLength={120}
-              autocomplete="off"
-            />
-            <button type="submit">Add</button>
-          </form>
+          <NewCollection onAdd={(id) => go('/c/' + id)} />
           {old.length > 0 && (
             <>
               <h2>Put away</h2>
@@ -592,9 +569,7 @@ export function CollectionPage({ id }: { id: string }) {
           aria-haspopup="dialog"
           onClick={() => setEditing(true)}
         >
-          <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 19l1-4L15.5 5.5l3 3L9 18zM13.5 7.5l3 3" />
-          </svg>
+          <Icon name="edit" />
         </button>
         {c.archived && <p class="quiet under">Put away</p>}
       </header>

@@ -2,8 +2,8 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { pageName } from './capture'
 import { dayLabel, type Month, monthName, monthOf } from './core/dates'
 import type { Item, Undo } from './core/journal'
-import { whenLabel } from './item'
-import { CollectionSheet, LaterSheet } from './later'
+import { type Act, ScheduleSheet, whenLabel } from './item'
+import { CollectionSheet } from './later'
 import { journal, opened, say, today } from './state'
 import { Glyph, typing } from './ui'
 
@@ -18,7 +18,7 @@ export function Sorter({ find, month, done }: { find: () => Item[]; month?: Mont
   const queue = find().filter((i) => !skipped.includes(i.id))
   const item = queue[0]
 
-  const act = (what: string, run: () => Undo) => {
+  const act: Act = (what, run) => {
     const undo = run()
     const all = () => {
       undo()
@@ -30,6 +30,7 @@ export function Sorter({ find, month, done }: { find: () => Item[]; month?: Mont
     setAsking(null)
     say(what, all)
   }
+  const moveTo = (log: string) => act(`Moved to ${pageName(log, now)}`, () => journal.move(item.id, log, now))
   const choices = !item
     ? []
     : [
@@ -60,8 +61,7 @@ export function Sorter({ find, month, done }: { find: () => Item[]; month?: Mont
               {
                 key: 'm',
                 name: `${monthName(target).split(' ')[0]} tasks`,
-                run: () =>
-                  act(`Moved to ${pageName('m/' + target, now)}`, () => journal.move(item.id, 'm/' + target, now)),
+                run: () => moveTo('m/' + target),
               },
             ]
           : []),
@@ -138,10 +138,7 @@ export function Sorter({ find, month, done }: { find: () => Item[]; month?: Mont
           </button>
         ))}
         {home && (
-          <button
-            type="button"
-            onClick={() => act(`Moved to ${home.title}`, () => journal.move(item.id, 'c/' + home.id, now))}
-          >
+          <button type="button" onClick={() => moveTo('c/' + home.id)}>
             Back to {home.title}
           </button>
         )}
@@ -149,23 +146,8 @@ export function Sorter({ find, month, done }: { find: () => Item[]; month?: Mont
           Skip for now
         </button>
       </div>
-      {asking === 'later' && (
-        <LaterSheet
-          title="Schedule"
-          onClose={() => setAsking(null)}
-          onPick={(p) =>
-            act(`Moved to ${p.date ? dayLabel(p.date, now) : pageName('f/' + p.month, now)}`, () =>
-              p.date ? journal.schedule(item.id, p.date, now) : journal.scheduleMonth(item.id, p.month!, now),
-            )
-          }
-        />
-      )}
-      {asking === 'collection' && (
-        <CollectionSheet
-          onClose={() => setAsking(null)}
-          onPick={(c) => act(`Moved to ${pageName('c/' + c, now)}`, () => journal.move(item.id, 'c/' + c, now))}
-        />
-      )}
+      {asking === 'later' && <ScheduleSheet id={item.id} act={act} onClose={() => setAsking(null)} />}
+      {asking === 'collection' && <CollectionSheet onClose={() => setAsking(null)} onPick={(c) => moveTo('c/' + c)} />}
     </section>
   )
 }
