@@ -283,7 +283,7 @@ class Session(
                     val now =
                         if (s == SyncState.offline && HomeNetwork.blocks(context, address)) SyncState.blocked else s
                     main.post { state = now }
-                    if (s == SyncState.locked) encryptedElsewhere()
+                    if (s == SyncState.locked) heardSealed(true)
                 }
                 .also { it.start() }
         if (account?.username.isNullOrEmpty()) thread { whoAmI() }
@@ -312,7 +312,7 @@ class Session(
         } catch (_: SignInNeeded) {
             true
         } catch (e: Refused) {
-            if (e.reason == "sealed") encryptedElsewhere()
+            if (e.reason == "sealed") heardSealed(true)
             e.reason == "sealed" || e.reason == "not_sealed" // waits for the person
         } catch (_: Exception) {
             false
@@ -335,9 +335,16 @@ class Session(
     val secret
         get() = key != null || lost || account?.sealed == true
 
-    /** Another device encrypted the journal, and this phone hasn't heard yet. */
-    private fun encryptedElsewhere() {
-        if (account?.sealed != true) whoAmI()
+    /**
+     * Another device turned encryption on or off. The server said so by refusing to sync, so there is no need to ask.
+     */
+    private fun heardSealed(sealed: Boolean) {
+        if (!prefs.contains(ACCOUNT) || prefs.getBoolean(SEALED, false) == sealed) return
+        prefs.edit(commit = true) { putBoolean(SEALED, sealed) }
+        main.post {
+            account = account?.copy(sealed = sealed)
+            TodayWidget.refresh(context, this)
+        }
     }
 
     private fun keep(k: ByteArray?) {
@@ -393,8 +400,8 @@ class Session(
     /** Goes on without encryption, after it was turned off on another device. */
     fun dropKey() {
         keep(null)
+        heardSealed(false)
         syncer?.nudge()
-        thread { whoAmI() } // or this phone would go on calling the journal encrypted
     }
 
     /**

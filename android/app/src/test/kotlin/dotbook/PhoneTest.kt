@@ -365,7 +365,9 @@ class PhoneTest {
         phone.journal!!.add(Captured("Not for the server"), Kind.note, page, phone.today)
         until("the question") { phone.state == SyncState.opened }
         assertFalse("Not for the server" in laptop.call("GET", "/api/export").toString())
+        assertTrue(phone.secret)
         phone.dropKey()
+        until("the widget to hear of it") { !phone.secret }
         until("the push") { phone.state == SyncState.synced && phone.journal!!.store.waiting == 0 }
         phone.encrypt("copper lantern orchard window", newRecoveryCode())
         until("encryption") { phone.account?.sealed == true && phone.state == SyncState.synced }
@@ -387,7 +389,8 @@ class PhoneTest {
         val key = NewKey(newJournalKey(), own, code, laptop.kdfOf("robin"))
         laptop.move(Store(Clock("laptop"), MemoryDisk()), laptop, key.secret(), key)
         phone.journal!!.add(Captured("Written while locked"), Kind.note, "d/" + phone.today, phone.today)
-        until("the lock") { phone.state == SyncState.locked }
+        assertFalse(phone.secret)
+        until("the lock") { phone.state == SyncState.locked && phone.secret }
         assertTrue(phone.syncOnce()) // the background job doesn't keep trying
         assertThrows(SignInNeeded::class.java) { phone.unlock("not it", "") }
         assertThrows(Mistyped::class.java) { phone.unlock(null, "1234") }
