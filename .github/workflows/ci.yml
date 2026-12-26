@@ -54,7 +54,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
       - run: cd server && go build -o ../build/dotbook .
-      - run: ./gradlew :core:test :app:testDebugUnitTest :app:lintRelease :app:assembleRelease --console=plain
+      - run: ./gradlew :core:test :app:testDebugUnitTest :app:lintRelease --console=plain
         working-directory: android
       - if: always() && github.ref == 'refs/heads/main' && github.event_name == 'push'
         run: |

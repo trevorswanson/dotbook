@@ -4,6 +4,10 @@
 the repository's Actions secrets, and leaves you a copy. Keep that copy in a password manager. Phones only accept
 updates signed with the same key, and GitHub can't show it to you again.
 
+**Once, after the first release:** GitHub makes a new container package private, even in a public repository. Open the
+package from the repository's page, then Package settings, Change visibility, Public. It can't be made private again.
+Until then your server can't pull the image without signing in.
+
 **Each time:** Actions, Release, Run workflow, and enter a version higher than the last. It runs every test, then builds
 the signed APK and the image for amd64 and arm64, and publishes both only if everything passed. Obtainium sees the new
 release, and anything that follows `ghcr.io/<owner>/dotbook:latest` sees the new image.
