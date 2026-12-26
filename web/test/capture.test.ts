@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { capture, place } from '../src/core/capture'
+import { capture, place, reviewTarget } from '../src/core/capture'
 import captures from '../../spec/capture.json'
 import places from '../../spec/place.json'
 
@@ -11,4 +11,5 @@ describe('place', () => {
   for (const c of places.cases) {
     it(`${c.from} ${JSON.stringify(c.in)} keep=${c.keep}`, () => expect(place(c.in, c.from, places.today, c.keep)).toEqual(c.out))
   }
+  for (const c of places.reviews) it(`reviewing ${c.id}`, () => expect(reviewTarget(c.id, places.today)).toBe(c.out))
 })

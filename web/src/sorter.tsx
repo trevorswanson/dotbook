@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { pageName } from './capture'
 import { addMonths, dayLabel, monthName, monthOf, type Month } from './core/dates'
 import type { Item, Undo } from './core/journal'
@@ -38,7 +38,7 @@ export function Sorter({ find, month, done }: { find: () => Item[]; month?: Mont
   // Always the choices for the bullet on screen, even for keys pressed in quick succession.
   const latest = useRef({ back, choices })
   latest.current = { back, choices }
-  useEffect(() => {
+  useLayoutEffect(() => { // before the card shows, so that no key is lost
     const key = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || typing() || opened.value) return
       const { back, choices } = latest.current

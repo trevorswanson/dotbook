@@ -1,5 +1,5 @@
 {
-  "about": "Which page a new bullet goes on. today is 2026-12-25. from is the page it was typed on. leaves is the page that keeps a mark.",
+  "about": "Which page a new bullet goes on. today is 2026-12-25. from is the page it was typed on. leaves is the page that keeps a mark. reviews has the page that a review writes on.",
   "today": "2026-12-25",
   "cases": [
     {"from": "d/2026-12-25", "in": {}, "out": {"log": "d/2026-12-25"}},
@@ -38,5 +38,13 @@
     {"from": "f/2027-02", "in": {"date": "2026-12-30"}, "out": {"log": "d/2026-12-30", "date": "2026-12-30"}},
     {"from": "f/someday", "in": {}, "out": {"log": "f/someday"}},
     {"from": "c/k", "in": {"month": "2027-03"}, "out": {"log": "f/2027-03", "leaves": "c/k"}}
+  ],
+  "reviews": [
+    {"id": "w:2026-12-21", "out": "d/2026-12-28"},
+    {"id": "w:2026-12-14", "out": "d/2026-12-26"},
+    {"id": "w:2026-11-02", "out": "d/2026-12-26"},
+    {"id": "m:2026-12", "out": "m/2027-01"},
+    {"id": "m:2026-11", "out": "m/2026-12"},
+    {"id": "m:2026-08", "out": "m/2026-12"}
   ]
 }

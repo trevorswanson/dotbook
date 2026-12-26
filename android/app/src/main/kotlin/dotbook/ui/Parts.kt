@@ -106,17 +106,17 @@ fun SubHeading(text: String, modifier: Modifier = Modifier) = Text(text, modifie
 
 @Composable
 fun Field(
-    value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, hint: String = "", style: TextStyle = Type.body, lines: Int = 1, single: Boolean = true,
+    value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, hint: String = "", style: TextStyle = Type.body, lines: Int = 1, most: Int = Int.MAX_VALUE, single: Boolean = true,
     options: KeyboardOptions = KeyboardOptions.Default, actions: KeyboardActions = KeyboardActions.Default, secret: Boolean = false, bare: Boolean = false,
 ) {
     val p = palette
     BasicTextField(
-        value, onChange, modifier.fillMaxWidth().semantics { contentDescription = label }, textStyle = style.copy(color = p.ink), singleLine = single, minLines = lines,
+        value, onChange, modifier.fillMaxWidth().semantics { contentDescription = label }, textStyle = style.copy(color = p.ink), singleLine = single, minLines = lines, maxLines = if (single) 1 else most,
         cursorBrush = SolidColor(p.pen), keyboardOptions = options, keyboardActions = actions,
         visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
         decorationBox = { inner ->
             Box((if (bare) Modifier else Modifier.clip(control).background(p.page).border(1.dp, p.line, control)).heightIn(min = Size.row).padding(horizontal = Space.m, vertical = Space.s), Alignment.CenterStart) {
-                if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = p.ink2, style = style, maxLines = if (single) 1 else 3, overflow = TextOverflow.Ellipsis)
+                if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = p.ink2, style = style, maxLines = if (single || bare) 1 else 3, overflow = TextOverflow.Ellipsis)
                 inner()
             }
         },

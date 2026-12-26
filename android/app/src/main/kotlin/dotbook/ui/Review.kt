@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -71,6 +72,7 @@ fun ReviewPage(session: Session, journal: Journal, id: String, nav: Nav) {
     val target = if (week) null else addMonths(period, 1)
     val cutoff = minOf(next, today)
     val review = journal.review(id)
+    val focus = LocalFocusManager.current
     PageFrame(session, journal) {
         Title(reviewName(id), review.done?.let { "Reviewed " + dayLabel(session.dayOf(it), today) } ?: "All reviews", if (review.done == null) ({ nav.go(Route.Reviews) }) else null)
 
@@ -107,8 +109,6 @@ fun ReviewPage(session: Session, journal: Journal, id: String, nav: Nav) {
         val ahead = journal.comingUp(maxOf(next, today), until)
         if (ahead.isEmpty()) Quiet("Nothing dated ${if (week) "in the next week" else "next month"} yet.")
         Column(Modifier.offset(x = (-12).dp)) { for (i in ahead) key(i.id) { Bullet(session, journal, plain(i), loose = true, onOpen = nav.open) } }
-        Spacer(Modifier.height(Space.m))
-        CaptureBar(session, journal, "d/$today")
 
         Step(n, "Reflect")
         PROMPTS[id[0]]!!.forEachIndexed { q, prompt ->
@@ -116,7 +116,7 @@ fun ReviewPage(session: Session, journal: Journal, id: String, nav: Nav) {
         }
         Btn(if (review.done == null) "Finish review" else "Open this review again", Modifier.padding(top = Space.l).fillMaxWidth(), primary = true) {
             if (review.done != null) journal.finishReview(id, false)
-            else { session.say("Review done", journal.finishReview(id)); nav.go(Route.Day(null)) }
+            else { focus.clearFocus(); session.say("Review done", journal.finishReview(id)); nav.go(Route.Day(null)) }
         }
     }
 }

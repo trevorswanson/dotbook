@@ -263,6 +263,69 @@ test('a weekly review', async () => {
   await expect(button('Finish review')).toBeVisible()
 })
 
+test('the logging box is on every page and follows it', async () => {
+  const box = page.getByLabel('New bullet')
+  const logs = async (text: string, place: string) => {
+    await log(page, text, 'Task')
+    await expect(page.locator('.toast')).toContainText(`Task put on ${place}`)
+  }
+  await tab('Future')
+  await logs('Buy seed potatoes', 'Future log, April 2027')
+  await expect(section('April 2027').locator('.row', { hasText: 'Buy seed potatoes' })).toHaveCount(1)
+  await tab('Collections')
+  await logs('Logged from the list', 'Today')
+  await tab('Review')
+  await logs('Logged from the reviews', 'Today')
+  await page.getByRole('link', { name: /^This week/ }).click()
+  await logs('Call the florist', 'Mon, Mar 15')
+  await expect(row(page, 'Call the florist')).toHaveCount(1) // under Look ahead
+  await goto('/review/w/2027-03-01')
+  await logs('Water the ferns', 'Tomorrow')
+  await goto('/review/m/2027-03')
+  await logs('Paint the fence', 'April 2027 tasks')
+  await goto('/month/2027-04')
+  await expect(inList('Paint the fence')).toHaveCount(1)
+
+  // What is typed comes along to the next page, and the settings only hide it.
+  await tab('Today')
+  await box.fill('Half a thought')
+  await tab('Review')
+  await expect(page.locator('.reading')).toContainText('Goes to Today')
+  await page.locator('.sync').click()
+  await expect(box).toBeHidden()
+  await tab('Month')
+  await expect(box).toHaveValue('Half a thought')
+  await page.locator('.pens').getByRole('button', { name: 'Task' }).click()
+  await expect(inList('Half a thought')).toHaveCount(1)
+})
+
+test('the logging box grows with the text, up to three lines', async () => {
+  const box = page.getByLabel('New bullet')
+  const height = async () => (await box.boundingBox())!.height
+  const heights = [await height()]
+  for (const n of [1, 2, 3, 8]) { await box.fill('Several words that fill a line. '.repeat(n)); heights.push(await height()) }
+  const [empty, one, two, three, eight] = heights
+  expect(one).toBeGreaterThanOrEqual(empty)
+  expect(two).toBeGreaterThan(one)
+  expect(three).toBeGreaterThanOrEqual(two)
+  expect(eight).toBeLessThan(empty * 2.1)
+  expect(await box.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true) // the rest scrolls
+  await page.screenshot({ path: 'shots/phone-long.png' })
+  await box.press('Enter') // logs, and is not a new line
+  await expect(box).toHaveValue('')
+  expect(await height()).toBe(empty)
+})
+
+test('the toast sits right on the logging box', async () => {
+  const gap = async (below: string) => { const [t, b] = [await page.locator('.toast').boundingBox(), await page.locator(below).boundingBox()]; return b!.y - t!.y - t!.height }
+  await goto('/review/w/2027-02-22')
+  await button('Finish review').click()
+  await expect(page.locator('.toast')).toContainText('Review done')
+  expect(await gap('.foot .capture-box')).toBeGreaterThanOrEqual(0)
+  expect(await gap('.foot .capture-box')).toBeLessThan(40)
+  await page.screenshot({ path: 'shots/phone-toast.png' })
+})
+
 test('settings: first day of the week, devices, and a copy of everything', async () => {
   await goto('/settings')
   await button('Sunday').click()

@@ -1,4 +1,3 @@
-import { Capture } from './capture'
 import { addDays, addMonths, dayLabel, dayOf, daysIn, isDay, isMonth, longDay, monthName, monthOf, weekStart } from './core/dates'
 import { dayOn, type Item } from './core/journal'
 import { plainLine, Row } from './item'
@@ -104,7 +103,6 @@ export function ReviewPage({ kind, period }: { kind: 'w' | 'm'; period: string }
 
       <Step>Look ahead</Step>
       {ahead.length ? <ul class="rows">{ahead.map((i) => <Row key={i.id} line={plainLine(i)} />)}</ul> : <p class="empty">Nothing dated {kind === 'w' ? 'in the next week' : 'next month'} yet.</p>}
-      <Capture key={id} from={'d/' + now} inline />
 
       <Step>Reflect</Step>
       {PROMPTS[kind].map((q, n) => (

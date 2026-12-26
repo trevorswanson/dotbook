@@ -24,15 +24,14 @@ import dotbook.core.*
 /** What a page can do besides reading and writing the journal. */
 class Nav(val go: (Route) -> Unit, val open: (String) -> Unit)
 
-/** A page that scrolls, with the capture bar pinned under it when [log] names the page to write on. */
+/** A page that scrolls. The logging box under it belongs to the [Shell]. */
 @Composable
-fun PageFrame(session: Session, journal: Journal, log: String? = null, content: @Composable ColumnScope.() -> Unit) {
+fun PageFrame(session: Session, journal: Journal, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.l).padding(bottom = Space.xl).widthIn(max = Size.column).align(Alignment.CenterHorizontally).fillMaxWidth(),
             content = content,
         )
-        if (log != null) Box(Modifier.align(Alignment.CenterHorizontally).widthIn(max = Size.column).padding(horizontal = Space.s).padding(bottom = Space.s)) { CaptureBar(session, journal, log) }
     }
 }
 
@@ -51,8 +50,7 @@ fun Title(text: String, under: String = "", onUnder: (() -> Unit)? = null, actio
 fun DayPage(session: Session, journal: Journal, day: String, nav: Nav) {
     val today = session.today
     val isToday = day == today
-    val log = "d/$day"
-    PageFrame(session, journal, log) {
+    PageFrame(session, journal) {
         Title(dayTitle(day), if (isToday) "Today" else "Back to today", if (isToday) null else ({ nav.go(Route.Day(null)) })) {
             fun to(d: String) = nav.go(Route.Day(d.takeIf { it != today }))
             IconBtn(Icons.back, "Previous day") { to(addDays(day, -1)) }
@@ -120,7 +118,7 @@ private fun HabitsOn(journal: Journal, day: String) {
 fun MonthPage(session: Session, journal: Journal, month: String, nav: Nav) {
     val p = palette
     val today = session.today
-    PageFrame(session, journal, "m/$month") {
+    PageFrame(session, journal) {
         Title(monthName(month)) {
             IconBtn(Icons.back, "Previous month") { nav.go(Route.Month(addMonths(month, -1))) }
             IconBtn(Icons.next, "Next month") { nav.go(Route.Month(addMonths(month, 1))) }
@@ -283,7 +281,7 @@ fun TopicPage(session: Session, journal: Journal, id: String, nav: Nav) {
     val c = journal.collection(id)
     var editing by remember { mutableStateOf(false) }
     if (c == null) { PageFrame(session, journal) { Title("Not found", "All collections", { nav.go(Route.Topics) }) }; return }
-    PageFrame(session, journal, "c/$id") {
+    PageFrame(session, journal) {
         Title(c.title, if (c.archived) "Put away" else "") { Btn("Edit") { editing = true } }
         Bullets(session, journal, journal.page("c/$id"), "Nothing here yet. Tasks you move to a day stay listed here, and get an X when they're done.", nav.open)
     }
