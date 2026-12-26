@@ -13,8 +13,8 @@ import (
 	"syscall"
 	"time"
 
+	"dotbook/accounts"
 	"dotbook/api"
-	"dotbook/store"
 	"dotbook/vault"
 	"dotbook/web"
 )
@@ -48,6 +48,12 @@ func main() {
 		switch os.Args[1] {
 		case "healthcheck":
 			os.Exit(healthcheck())
+		case "reset":
+			if err := reset(os.Args[2:]); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			return
 		case "version":
 			fmt.Println(version)
 			return
@@ -59,32 +65,51 @@ func main() {
 	}
 }
 
+func dataDir() string { return env("DOTBOOK_DATA", "/data") }
+
 func run() error {
-	pass, err := password()
+	acc, err := accounts.Open(dataDir())
 	if err != nil {
 		return err
 	}
-	st, err := store.Open(env("DOTBOOK_DATA", "/data"))
+	defer acc.Close()
+	journals := accounts.NewJournals(dataDir())
+	defer journals.Close()
+	// The first journal stays open: it may be written as Markdown, and a database that can't be opened should show at start.
+	first, done, err := journals.Use(accounts.FirstJournal)
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer done()
+	if err := acc.Begin(first); err != nil {
+		return err
+	}
+	pass := ""
+	if _, unclaimed := acc.Unclaimed(); unclaimed {
+		if pass, err = password(); err != nil {
+			return err
+		}
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	changed := func() {}
+	changed := func(string) {}
 	if dir := os.Getenv("DOTBOOK_VAULT"); dir != "" {
-		v := vault.New(dir, st.All)
-		changed = v.Changed
+		v := vault.New(dir, first.All)
+		changed = func(journal string) {
+			if journal == accounts.FirstJournal {
+				v.Changed()
+			}
+		}
 		go v.Run(ctx)
 		v.Changed()
 	}
-	go backups(ctx, st)
+	go tidy(ctx, acc, journals)
 
 	srv := &http.Server{
 		Addr:              env("DOTBOOK_ADDR", ":8080"),
-		Handler:           api.New(st, pass, version, web.FS(), changed),
+		Handler:           api.New(api.Config{Accounts: acc, Journals: journals, Password: pass, Version: version, Web: web.FS(), Changed: changed}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      90 * time.Second,
@@ -106,19 +131,70 @@ func run() error {
 	return nil
 }
 
-func backups(ctx context.Context, st *store.Store) {
-	for {
-		if name, err := st.Backup(); err != nil {
-			slog.Error("backup failed", "error", err)
-		} else if name != "" {
-			slog.Info("backup saved", "file", name)
+// tidy saves a daily copy of every database, and closes journals that nobody uses.
+func tidy(ctx context.Context, acc *accounts.Accounts, journals *accounts.Journals) {
+	const often = 5 * time.Minute
+	for n := 0; ; n++ {
+		if n%12 == 0 {
+			backups(ctx, acc, journals)
 		}
+		journals.CloseIdle(time.Now())
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(time.Hour):
+		case <-time.After(often):
 		}
 	}
+}
+
+func backups(ctx context.Context, acc *accounts.Accounts, journals *accounts.Journals) {
+	saved := func(what, name string, err error) {
+		if err != nil {
+			slog.Error("backup failed", "of", what, "error", err)
+		} else if name != "" {
+			slog.Info("backup saved", "of", what, "file", name)
+		}
+	}
+	name, err := acc.Backup()
+	saved("accounts", name, err)
+	ids, err := acc.Journals()
+	if err != nil {
+		slog.Error("backup failed", "error", err)
+	}
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			return
+		}
+		st, done, err := journals.Use(id)
+		if err != nil {
+			slog.Error("could not open a journal", "journal", id, "error", err)
+			continue
+		}
+		name, err := st.Backup()
+		done()
+		saved("journal "+id, name, err)
+	}
+}
+
+// reset prints a code for someone who forgot their password. It works while the server runs.
+func reset(args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: dotbook reset <username>")
+	}
+	acc, err := accounts.Open(dataDir())
+	if err != nil {
+		return err
+	}
+	defer acc.Close()
+	code, err := acc.ResetCode(args[0])
+	if errors.Is(err, accounts.ErrNone) {
+		return fmt.Errorf("there is no account named %q", args[0])
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Open this page of your server within an hour to choose a new password. It works once:\n\n  /reset#%s\n", code)
+	return nil
 }
 
 func healthcheck() int {

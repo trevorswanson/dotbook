@@ -1,0 +1,412 @@
+// Package accounts knows who may sign in, on which devices, and which journal is theirs.
+package accounts
+
+import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"strings"
+	"time"
+
+	"dotbook/db"
+	"dotbook/store"
+)
+
+// Each entry runs once, in order, in its own transaction. Never edit one that has shipped: add another.
+var migrations = []string{
+	// The first account has no username until its owner has chosen one.
+	`CREATE TABLE accounts (id TEXT PRIMARY KEY, username TEXT UNIQUE, admin INTEGER NOT NULL, journal TEXT NOT NULL UNIQUE,
+	   kdf TEXT NOT NULL, secret TEXT NOT NULL, created INTEGER NOT NULL);
+	 CREATE TABLE devices (id TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES accounts(id), name TEXT NOT NULL,
+	   token TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, seen INTEGER NOT NULL);
+	 CREATE INDEX devices_account ON devices(account);
+	 CREATE TABLE codes (code TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES accounts(id), expires INTEGER NOT NULL);
+	 CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);`,
+}
+
+const (
+	unusedFor = 90 * 24 * time.Hour // a sign-in that isn't used for this long ends
+	codeLasts = time.Hour
+	// FirstJournal is the journal of the first account. It is where the only journal was before there were accounts.
+	FirstJournal = ""
+)
+
+var (
+	ErrTaken   = errors.New("taken")
+	ErrInvalid = errors.New("invalid")
+	ErrNone    = errors.New("no such account or code")
+
+	usernameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)
+	secretRe   = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	saltRe     = regexp.MustCompile(`^[0-9a-f]{32,128}$`)
+)
+
+// KDF says how a device turns the password into the secret that signs in. The server never sees the password.
+type KDF struct {
+	Alg    string `json:"alg"`
+	Memory int    `json:"m"` // KiB
+	Passes int    `json:"t"`
+	Lanes  int    `json:"p"`
+	Salt   string `json:"salt"`
+}
+
+func (k KDF) valid() bool {
+	return k.Alg == "argon2id" && k.Memory >= 19456 && k.Memory <= 1<<20 && k.Passes >= 2 && k.Passes <= 100 &&
+		k.Lanes >= 1 && k.Lanes <= 16 && saltRe.MatchString(k.Salt)
+}
+
+// Login is what the server keeps of a password. Secret is 32 bytes that the device made with KDF, as hex.
+type Login struct {
+	KDF    KDF    `json:"kdf"`
+	Secret string `json:"secret"`
+}
+
+func (l Login) valid() bool { return l.KDF.valid() && secretRe.MatchString(l.Secret) }
+
+type Account struct {
+	ID       string `json:"id"`
+	Username string `json:"username"`
+	Admin    bool   `json:"admin"`
+	Journal  string `json:"-"`
+}
+
+type Accounts struct {
+	db  *db.DB
+	now func() time.Time
+	key []byte
+}
+
+func Open(dir string) (*Accounts, error) {
+	conn, err := db.Open(db.File{Dir: dir, Name: "accounts.db", Backups: "backups/accounts", Migrations: migrations, Clean: signOutAll}, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	a := &Accounts{db: conn, now: time.Now}
+	if err := a.load(); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return a, nil
+}
+
+// A copy holds no sign-ins, so restoring one can't bring back a device that was signed out since.
+func signOutAll(c *sql.DB) error {
+	_, err := c.Exec(`DELETE FROM devices; DELETE FROM codes;`)
+	return err
+}
+
+func (a *Accounts) load() error {
+	if _, err := a.db.Exec(`INSERT INTO meta VALUES('key',?) ON CONFLICT DO NOTHING`, randomID(32)); err != nil {
+		return err
+	}
+	var key string
+	if err := a.db.QueryRow(`SELECT v FROM meta WHERE k='key'`).Scan(&key); err != nil {
+		return err
+	}
+	a.key = []byte(key)
+	return nil
+}
+
+func (a *Accounts) Close() error            { return a.db.Close() }
+func (a *Accounts) Ping() error             { return a.db.QueryRow(`SELECT 1 FROM meta`).Scan(new(int)) }
+func (a *Accounts) Backup() (string, error) { return a.db.Backup(a.now()) }
+
+func randomID(n int) string {
+	b := make([]byte, n)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// Tokens, codes and secrets are 128 random bits or more, or were made slowly on the device. A fast hash is enough for them.
+func hash(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])
+}
+
+// ---- accounts ----
+
+const accountColumns = `a.id, COALESCE(a.username,''), a.admin, a.journal`
+
+func (a *Account) fields() []any { return []any{&a.ID, &a.Username, &a.Admin, &a.Journal} }
+
+// Begin makes the first account, which owns the journal that is there. Devices that signed in before there were
+// accounts stay signed in to it.
+func (a *Accounts) Begin(first *store.Store) error {
+	old, err := first.OldDevices()
+	if err != nil {
+		return err
+	}
+	tx, err := a.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var n int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM accounts`).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		id := randomID(8)
+		if _, err := tx.Exec(`INSERT INTO accounts VALUES(?,NULL,1,?,'','',?)`, id, FirstJournal, a.now().UnixMilli()); err != nil {
+			return err
+		}
+		for _, d := range old {
+			if _, err := tx.Exec(`INSERT INTO devices VALUES(?,?,?,?,?,?)`, d.ID, id, d.Name, d.Token, d.Created, d.Seen); err != nil {
+				return err
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if len(old) == 0 {
+		return nil
+	}
+	return first.ForgetOldDevices()
+}
+
+// Unclaimed returns the first account while it has no username yet.
+func (a *Accounts) Unclaimed() (Account, bool) {
+	var acc Account
+	err := a.db.QueryRow(`SELECT ` + accountColumns + ` FROM accounts a WHERE a.username IS NULL`).Scan(acc.fields()...)
+	return acc, err == nil
+}
+
+func CleanUsername(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+// Claim gives the first account its username and password. It works once.
+func (a *Accounts) Claim(username string, l Login) (Account, error) {
+	username = CleanUsername(username)
+	if !usernameRe.MatchString(username) || !l.valid() {
+		return Account{}, ErrInvalid
+	}
+	kdf, _ := json.Marshal(l.KDF)
+	var acc Account
+	err := a.db.QueryRow(`UPDATE accounts AS a SET username=?, kdf=?, secret=? WHERE username IS NULL
+		RETURNING id, username, admin, journal`, username, string(kdf), hash(l.Secret)).Scan(acc.fields()...)
+	if errors.Is(err, sql.ErrNoRows) {
+		return acc, ErrTaken
+	}
+	return acc, err
+}
+
+// Add makes an account with an empty journal.
+func (a *Accounts) Add(username string, l Login) (Account, error) {
+	acc := Account{ID: randomID(8), Username: CleanUsername(username), Journal: randomID(8)}
+	if !usernameRe.MatchString(acc.Username) || !l.valid() {
+		return Account{}, ErrInvalid
+	}
+	kdf, _ := json.Marshal(l.KDF)
+	res, err := a.db.Exec(`INSERT INTO accounts VALUES(?,?,0,?,?,?,?) ON CONFLICT(username) DO NOTHING`,
+		acc.ID, acc.Username, acc.Journal, string(kdf), hash(l.Secret), a.now().UnixMilli())
+	if err != nil {
+		return Account{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return Account{}, ErrTaken
+	}
+	return acc, nil
+}
+
+func (a *Accounts) Journals() (ids []string, err error) {
+	rows, err := a.db.Query(`SELECT journal FROM accounts`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// ---- passwords ----
+
+// KDF returns how to make the secret for a username. A name that nobody has gets an answer too, and always the same
+// one, so that asking doesn't tell who has an account here.
+func (a *Accounts) KDF(username string) (KDF, error) {
+	username = CleanUsername(username)
+	var raw string
+	err := a.db.QueryRow(`SELECT kdf FROM accounts WHERE username=?`, username).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		m := hmac.New(sha256.New, a.key)
+		m.Write([]byte(username))
+		return KDF{"argon2id", 65536, 3, 1, hex.EncodeToString(m.Sum(nil)[:16])}, nil
+	}
+	if err != nil {
+		return KDF{}, err
+	}
+	var k KDF
+	return k, json.Unmarshal([]byte(raw), &k)
+}
+
+func (a *Accounts) Check(username, secret string) (Account, bool) {
+	var acc Account
+	var want string
+	err := a.db.QueryRow(`SELECT `+accountColumns+`, a.secret FROM accounts a WHERE a.username=?`, CleanUsername(username)).
+		Scan(append(acc.fields(), &want)...)
+	if subtle.ConstantTimeCompare([]byte(hash(secret)), []byte(want)) != 1 || err != nil {
+		return Account{}, false
+	}
+	return acc, true
+}
+
+// SetLogin changes the password. It signs out every device but this one, unless others may stay.
+func (a *Accounts) SetLogin(account string, l Login, this string, others bool) error {
+	if !l.valid() {
+		return ErrInvalid
+	}
+	tx, err := a.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := setLogin(tx, account, l); err != nil {
+		return err
+	}
+	if !others {
+		if _, err := tx.Exec(`DELETE FROM devices WHERE account=? AND id<>?`, account, this); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func setLogin(tx *sql.Tx, account string, l Login) error {
+	kdf, _ := json.Marshal(l.KDF)
+	if _, err := tx.Exec(`UPDATE accounts SET kdf=?, secret=? WHERE id=?`, string(kdf), hash(l.Secret), account); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`DELETE FROM codes WHERE account=?`, account)
+	return err
+}
+
+// ResetCode makes a code that sets a new password for an account. It works once, for an hour.
+func (a *Accounts) ResetCode(username string) (string, error) {
+	code := randomID(16)
+	res, err := a.db.Exec(`INSERT INTO codes SELECT ?, id, ? FROM accounts WHERE username=?`,
+		hash(code), a.now().Add(codeLasts).UnixMilli(), CleanUsername(username))
+	if err != nil {
+		return "", err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return "", ErrNone
+	}
+	return code, nil
+}
+
+type queryer interface {
+	QueryRow(string, ...any) *sql.Row
+}
+
+func (a *Accounts) byCode(q queryer, code string) (Account, error) {
+	var acc Account
+	err := q.QueryRow(`SELECT `+accountColumns+` FROM codes c JOIN accounts a ON a.id=c.account WHERE c.code=? AND c.expires>?`,
+		hash(code), a.now().UnixMilli()).Scan(acc.fields()...)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNone
+	}
+	return acc, err
+}
+
+// ByCode tells whose password a code can reset.
+func (a *Accounts) ByCode(code string) (Account, error) { return a.byCode(a.db, code) }
+
+// Reset uses a code. Every device is signed out.
+func (a *Accounts) Reset(code string, l Login) (Account, error) {
+	if !l.valid() {
+		return Account{}, ErrInvalid
+	}
+	tx, err := a.db.Begin()
+	if err != nil {
+		return Account{}, err
+	}
+	defer tx.Rollback()
+	acc, err := a.byCode(tx, code)
+	if err != nil {
+		return acc, err
+	}
+	if err := setLogin(tx, acc.ID, l); err != nil {
+		return acc, err
+	}
+	if _, err := tx.Exec(`DELETE FROM devices WHERE account=?`, acc.ID); err != nil {
+		return acc, err
+	}
+	return acc, tx.Commit()
+}
+
+// ---- devices ----
+
+type Device struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Created int64  `json:"created"`
+	Seen    int64  `json:"seen"`
+}
+
+func (a *Accounts) AddDevice(account, name string) (Device, string, error) {
+	name = strings.TrimSpace(name)
+	if r := []rune(name); len(r) > 60 {
+		name = string(r[:60])
+	}
+	if name == "" {
+		name = "Unnamed device"
+	}
+	now := a.now().UnixMilli()
+	d, token := Device{randomID(4), name, now, now}, randomID(32)
+	_, err := a.db.Exec(`INSERT INTO devices VALUES(?,?,?,?,?,?)`, d.ID, account, d.Name, hash(token), now, now)
+	return d, token, err
+}
+
+func (a *Accounts) ByToken(token string) (Account, Device, bool) {
+	var acc Account
+	var d Device
+	err := a.db.QueryRow(`SELECT `+accountColumns+`, d.id, d.name, d.created, d.seen FROM devices d JOIN accounts a ON a.id=d.account
+		WHERE d.token=?`, hash(token)).Scan(append(acc.fields(), &d.ID, &d.Name, &d.Created, &d.Seen)...)
+	if err != nil {
+		return acc, d, false
+	}
+	now := a.now().UnixMilli()
+	if now-d.Seen > unusedFor.Milliseconds() {
+		a.db.Exec(`DELETE FROM devices WHERE id=?`, d.ID)
+		return Account{}, Device{}, false
+	}
+	// Once an hour is enough for "last seen", and saves a disk write on every request.
+	if now-d.Seen > time.Hour.Milliseconds() {
+		a.db.Exec(`UPDATE devices SET seen=? WHERE id=?`, now, d.ID)
+	}
+	return acc, d, true
+}
+
+func (a *Accounts) Devices(account string) ([]Device, error) {
+	rows, err := a.db.Query(`SELECT id,name,created,seen FROM devices WHERE account=? AND seen>=? ORDER BY seen DESC`,
+		account, a.now().Add(-unusedFor).UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []Device{}
+	for rows.Next() {
+		var d Device
+		if err := rows.Scan(&d.ID, &d.Name, &d.Created, &d.Seen); err != nil {
+			return nil, err
+		}
+		list = append(list, d)
+	}
+	return list, rows.Err()
+}
+
+func (a *Accounts) RemoveDevice(account, id string) error {
+	_, err := a.db.Exec(`DELETE FROM devices WHERE account=? AND id=?`, account, id)
+	return err
+}
