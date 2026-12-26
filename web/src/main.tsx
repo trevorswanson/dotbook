@@ -9,6 +9,7 @@ import { Capture } from './capture'
 import { reviewTarget } from './core/capture'
 import { addMonths, isMonth, monthOf } from './core/dates'
 import { RecoverPage, TurnedOff, Unlock } from './encryption'
+import type { IconName } from './glyphs'
 import { ItemSheet } from './item'
 import { EmailPage, ForgotPage, JoinPage, ProviderPage, RegisterPage } from './join'
 import { CollectionPage, CollectionsPage, DayPage, dayFrom, FuturePage, MigratePage, MonthPage } from './pages'
@@ -17,14 +18,14 @@ import { PeoplePage } from './people'
 import { ReviewHome, ReviewPage } from './review'
 import { SettingsPage } from './settings'
 import { go, journal, path, ready, start, syncState, toast, today } from './state'
-import { Link, Sheet, typing } from './ui'
+import { Icon, Link, Sheet, typing } from './ui'
 
-const TABS = [
-  { to: '/', name: 'Today', key: 't', icon: 'M6 4.5h12v15H6zM9.5 9h5M9.5 12.5h5' },
-  { to: '/month', name: 'Month', key: 'm', icon: 'M5 6h14v13H5zM5 10h14M9 4v3M15 4v3' },
-  { to: '/future', name: 'Future', key: 'f', icon: 'M5 12h13M13 7l5 5l-5 5' },
-  { to: '/collections', name: 'Collections', key: 'c', icon: 'M5 7h14M5 12h14M5 17h9' },
-  { to: '/review', name: 'Review', key: 'r', icon: 'M19 12a7 7 0 1 1-2.2-5.1M19 4.5v3.5h-3.5' },
+const TABS: { to: string; name: string; key: string; icon: IconName }[] = [
+  { to: '/', name: 'Today', key: 't', icon: 'today' },
+  { to: '/month', name: 'Month', key: 'm', icon: 'month' },
+  { to: '/future', name: 'Future', key: 'f', icon: 'future' },
+  { to: '/collections', name: 'Collections', key: 'c', icon: 'collections' },
+  { to: '/review', name: 'Review', key: 'r', icon: 'review' },
 ]
 const tabOf = (p: string) =>
   p === '/' || p.startsWith('/day')
@@ -105,7 +106,6 @@ function SharePage() {
   )
 }
 
-const SETTINGS = 'M5 8h7M16 8h3M12 8a2 2 0 1 0 4 0a2 2 0 1 0-4 0M5 16h3M12 16h7M8 16a2 2 0 1 0 4 0a2 2 0 1 0-4 0'
 const DOTS = {
   synced: 'Synced',
   syncing: 'Syncing',
@@ -155,9 +155,7 @@ function Shell() {
       <nav aria-label="Pages">
         {TABS.map((t) => (
           <Link key={t.to} to={t.to} class="tab" aria-current={at === t.to ? 'page' : undefined}>
-            <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">
-              <path d={t.icon} />
-            </svg>
+            <Icon name={t.icon} />
             {t.name}
           </Link>
         ))}
@@ -182,9 +180,7 @@ function Shell() {
           aria-label={`Settings. ${DOTS[state]}`}
           aria-current={at === '/settings' ? 'page' : undefined}
         >
-          <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">
-            <path d={SETTINGS} />
-          </svg>
+          <Icon name="settings" />
           <span>
             Settings<small>{DOTS[state]}</small>
           </span>

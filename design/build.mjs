@@ -7,6 +7,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const t = JSON.parse(readFileSync(root + 'design/tokens.json', 'utf8'))
 const note = 'Made by design/build.mjs from design/tokens.json. Change it there.'
 const { about: _, ...glyphs } = t.glyph
+const { about: iconUse, ...icons } = t.icon
 const dash = (s) => s.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())
 const vars = (mode) =>
   Object.entries(t.color)
@@ -55,6 +56,9 @@ ${vars('dark')}
 const ts = `// ${note}
 export const glyphs = ${JSON.stringify(glyphs, null, 2)} as const
 export type GlyphName = keyof typeof glyphs
+/** ${iconUse} */
+export const icons = ${JSON.stringify(icons, null, 2)} as const
+export type IconName = keyof typeof icons
 export const pageColor = { light: '${t.color.page.light}', dark: '${t.color.page.dark}' }
 `
 const argb = (hex) => '0xFF' + hex.slice(1)
@@ -117,6 +121,13 @@ ${Object.entries(glyphs)
   .map(([k, v]) => `    ${k}("${v.fill ?? v.stroke}", ${!!v.fill}),`)
   .join('\n')}
 }
+
+/** ${iconUse} */
+object Icons {
+${Object.entries(icons)
+  .map(([k, v]) => `    const val ${k} = "${v}"`)
+  .join('\n')}
+}
 `
 const icon = (bg, fg, dot) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><rect width="108" height="108" fill="${bg}"/>${[30, 46, 62, 78].flatMap((x) => [30, 46, 62, 78].map((y) => (x === 46 && y === 46 ? '' : `<circle cx="${x}" cy="${y}" r="2.4" fill="${dot}"/>`))).join('')}<circle cx="46" cy="46" r="11" fill="${fg}"/></svg>\n`
@@ -128,16 +139,23 @@ const files = {
   'android/app/src/main/kotlin/dotbook/ui/Tokens.kt': kt,
 }
 // For the widget, which can't draw paths itself.
-const inks = { task: 'ink', event: 'ink', note: 'ink', done: 'ink2', star: 'red', idea: 'pen_ink' }
-for (const [k, ink] of Object.entries(inks)) {
-  const g = glyphs[k]
-  const paint = g.fill
+const drawings = {
+  glyph_task: [glyphs.task, 'ink'],
+  glyph_event: [glyphs.event, 'ink'],
+  glyph_note: [glyphs.note, 'ink'],
+  glyph_done: [glyphs.done, 'ink2'],
+  glyph_star: [glyphs.star, 'red'],
+  glyph_idea: [glyphs.idea, 'pen_ink'],
+  ic_add: [{ stroke: icons.add }, 'pen_ink'],
+}
+for (const [name, [shape, ink]] of Object.entries(drawings)) {
+  const paint = shape.fill
     ? `android:fillColor="@color/${ink}"`
     : `android:strokeWidth="2" android:strokeColor="@color/${ink}" android:strokeLineCap="round" android:strokeLineJoin="round"`
-  files[`android/app/src/main/res/drawable/glyph_${k}.xml`] = `<?xml version="1.0" encoding="utf-8"?>
+  files[`android/app/src/main/res/drawable/${name}.xml`] = `<?xml version="1.0" encoding="utf-8"?>
 <!-- ${note} -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path ${paint} android:pathData="${g.fill ?? g.stroke}" />
+    <path ${paint} android:pathData="${shape.fill ?? shape.stroke}" />
 </vector>
 `
 }

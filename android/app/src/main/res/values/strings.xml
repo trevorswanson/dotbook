@@ -11,4 +11,5 @@
     <string name="today_event">Dinner with Lena</string>
     <string name="today_when">7 PM</string>
     <string name="today_done">Pay the water bill</string>
+    <string name="log_short">Log</string>
 </resources>

@@ -63,6 +63,7 @@ fun Sorter(
         }
         return
     }
+    fun moveTo(log: String) = act("Moved to ${journal.pageName(log, today)}") { journal.move(item.id, log, today) }
     val options = buildList {
         if (target == now) add(Option("Today") { act("Moved to today") { journal.move(item.id, "d/$today", today) } })
         item.date
@@ -77,9 +78,7 @@ fun Sorter(
         if (item.log != "m/$target" && (item.by || item.date?.let(::monthOf) != target))
             add(
                 Option(monthName(target).substringBefore(' ') + " tasks") {
-                    act("Moved to ${journal.pageName("m/$target", today)}") {
-                        journal.move(item.id, "m/$target", today)
-                    }
+                    moveTo("m/$target")
                 }
             )
         add(Option("Schedule…") { later = true })
@@ -87,11 +86,7 @@ fun Sorter(
         if (item.kind == Kind.task) add(Option("Already done") { act("Done") { journal.setDone(item.id, true) } })
         add(Option("Drop") { act("Dropped") { journal.setDropped(item.id, true) } })
         journal.cameFrom(item.id)?.let { c ->
-            add(
-                Option("Back to ${c.title}") {
-                    act("Moved to ${c.title}") { journal.move(item.id, "c/${c.id}", today) }
-                }
-            )
+            add(Option("Back to ${c.title}") { moveTo("c/${c.id}") })
         }
     }
     Column {
@@ -124,14 +119,6 @@ fun Sorter(
             skipped = skipped + item.id
         }
     }
-    if (later)
-        LaterSheet("Schedule", today, onClose = { later = false }) { d, m ->
-            act("Moved to ${if (d != null) dayLabel(d, today) else journal.pageName("f/$m", today)}") {
-                if (d != null) journal.schedule(item.id, d, today) else journal.scheduleMonth(item.id, m!!, today)
-            }
-        }
-    if (collections)
-        CollectionSheet(journal, { collections = false }) {
-            act("Moved to ${journal.pageName("c/$it", today)}") { journal.move(item.id, "c/$it", today) }
-        }
+    if (later) ScheduleSheet(journal, item.id, today, { later = false }, ::act)
+    if (collections) CollectionSheet(journal, { collections = false }) { moveTo("c/$it") }
 }

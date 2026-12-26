@@ -272,6 +272,13 @@ class ScreensTest(private val mode: String) {
         }
         rule.onNodeWithText("Call the plumber about the sink").assertExists()
         shot("back")
+        rule.runOnUiThread {
+            val back = rule.activity.onBackPressedDispatcher
+            back.dispatchOnBackCancelled()
+            back.dispatchOnBackStarted(BackEventCompat(1080f, 900f, 0f, BackEventCompat.EDGE_RIGHT))
+            back.dispatchOnBackProgressed(BackEventCompat(580f, 900f, .7f, BackEventCompat.EDGE_RIGHT))
+        }
+        shot("back-from-the-right")
     }
 
     /** Late in a month, today is far below the first screen. */

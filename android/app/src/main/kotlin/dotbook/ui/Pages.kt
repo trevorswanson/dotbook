@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
@@ -629,14 +628,6 @@ fun FuturePage(session: Session, journal: Journal, nav: Nav) {
 fun CollectionsPage(session: Session, journal: Journal, nav: Nav) {
     val today = session.today
     var query by rememberSaveable { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
-    fun add() {
-        if (name.isNotBlank()) {
-            val id = journal.addCollection(name.trim())
-            name = ""
-            nav.go(Route.Topic(id))
-        }
-    }
     PageFrame(session, journal) {
         Title("Collections")
         Field(
@@ -678,18 +669,7 @@ fun CollectionsPage(session: Session, journal: Journal, nav: Nav) {
                 "A page for anything that isn't one day: a project, a trip, books to read.",
                 Modifier.padding(top = Size.grid),
             )
-        Row(Modifier.padding(top = Size.grid), Arrangement.spacedBy(Size.grid)) {
-            Field(
-                name,
-                { name = it.take(120) },
-                "New collection",
-                Modifier.weight(1f),
-                "New collection",
-                options = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                actions = KeyboardActions(onDone = { add() }),
-            )
-            Btn("Add", Modifier.wholeSteps(), onClick = ::add)
-        }
+        NewCollection(journal, ruled = true) { nav.go(Route.Topic(it)) }
         val old = journal.collections(archived = true)
         if (old.isNotEmpty()) {
             Heading("Put away")

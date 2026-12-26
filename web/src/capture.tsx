@@ -3,7 +3,7 @@ import { type Captured, type Kind, place } from './core/capture'
 import { type Day, dayLabel, monthName } from './core/dates'
 import { LaterSheet } from './later'
 import { clock, journal, say, today } from './state'
-import { Glyph, keepFocus, typing } from './ui'
+import { Glyph, Icon, keepFocus, typing } from './ui'
 
 export const KINDS: { kind: Kind; name: string }[] = [
   { kind: 'task', name: 'Task' },
@@ -210,9 +210,7 @@ export function Capture({
             title="Pick a date"
             onClick={() => setPicking(true)}
           >
-            <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M5 7h14v12H5zM5 11h14M9 4.5V8M15 4.5V8" />
-            </svg>
+            <Icon name="calendar" />
           </button>
         </div>
         <div class="pens">
