@@ -29,9 +29,7 @@ def nodes():
 
 def find(label, exact=False, field=False):
     for n in nodes():
-        if field and not n.get("class", "").endswith("EditText"):
-            continue
-        for t in (n.get("text", ""), n.get("content-desc", "")):
+        for t in (n.get("content-desc", ""),) if field else (n.get("text", ""), n.get("content-desc", "")):
             if t == label or (not exact and label in t):
                 return n
 
@@ -44,8 +42,8 @@ def wait(label, seconds=40, exact=False, field=False):
             return n
         time.sleep(0.7)
     shot("failed")
-    print([(n.get("text"), n.get("content-desc")) for n in nodes() if n.get("text") or n.get("content-desc")])
-    print(shell("logcat -d -t 300 *:E", check=False)[-6000:])
+    print([(n.get("class"), n.get("text"), n.get("content-desc")) for n in nodes() if n.get("text") or n.get("content-desc")])
+    print(shell("logcat -d -t 60 AndroidRuntime:E dotbook:V *:S", check=False)[-6000:])
     sys.exit(f"never appeared: {label}")
 
 
