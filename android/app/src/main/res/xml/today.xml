@@ -2,7 +2,7 @@
 <!-- It is drawn when the journal or the day changes, so Android doesn't have to ask on a schedule. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
-    android:configure="dotbook.app.TodayLookActivity"
+    android:configure="dotbook.app.WidgetLookActivity"
     android:description="@string/today_about"
     android:initialLayout="@layout/today"
     android:minWidth="180dp"

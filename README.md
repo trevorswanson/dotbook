@@ -148,7 +148,9 @@ text to it from other apps. The Review page offers a notification when a week or
 comes in Settings.
 
 The "Today" widget puts today's page on the home screen: press a bullet to tick a task off, or the words to open the entry.
-Long-press the widget, or open the app's Settings, to change how it looks. The app keeps its own look.
+The "Habits" widget has a box for each day of this week: press one to tick it, or a habit's name to tick today. When it is
+narrow, it shows only the last few days. Long-press either widget, or open the app's Settings, to change how it looks. The
+app keeps its own look.
 
 ## Keys in the browser
 

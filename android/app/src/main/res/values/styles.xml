@@ -73,4 +73,26 @@
         <item name="android:textSize">19sp</item>
         <item name="android:textStyle">bold</item>
     </style>
+
+    <!-- The habits widget. WidgetStyle.kt sets the sizes and the room around them, to fit the grid. -->
+    <style name="Today.Text.Letter">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/ink2</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+    <style name="Today.Text.Letter.Now">
+        <item name="android:textColor">@color/pen_ink</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="Today.Text.Name">
+        <item name="android:maxLines">1</item>
+    </style>
+    <style name="Today.Box">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:adjustViewBounds">true</item>
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+    </style>
 </resources>

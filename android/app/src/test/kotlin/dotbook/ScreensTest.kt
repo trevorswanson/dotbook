@@ -17,8 +17,8 @@ import dotbook.app.R
 import dotbook.app.Session
 import dotbook.app.SyncState
 import dotbook.app.Theme
-import dotbook.app.TodayLookActivity
 import dotbook.app.TodayWidget
+import dotbook.app.WidgetLookActivity
 import dotbook.core.*
 import dotbook.ui.*
 import kotlin.math.roundToInt
@@ -151,7 +151,7 @@ class ScreensTest(private val mode: String) {
         shot("settings-widget")
         rule.onNodeWithText("Change look").performClick()
         val opened = shadowOf(rule.activity).nextStartedActivity
-        assertEquals(TodayLookActivity::class.java.name, opened.component!!.className)
+        assertEquals(WidgetLookActivity::class.java.name, opened.component!!.className)
         assertTrue(opened.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0) in TodayWidget.ids(rule.activity))
     }
 
@@ -160,7 +160,7 @@ class ScreensTest(private val mode: String) {
     fun widgetLook() {
         session = Session(RuntimeEnvironment.getApplication())
         session.lookLike(Look(if (mode == "dark") Theme.dark else Theme.light))
-        rule.setContent { WidgetLook(session, 7) {} }
+        rule.setContent { WidgetLook(session, 7, false) {} }
         shot("widget-look")
         rule.onNodeWithText(if (mode == "dark") "Light" else "Dark").performClick()
         rule.onNodeWithText("Compact").performClick()

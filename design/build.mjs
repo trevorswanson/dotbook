@@ -138,7 +138,7 @@ const files = {
   'web/public/icon.svg': icon(pen, '#FFFFFF', '#8FA1EA'),
   'android/app/src/main/kotlin/dotbook/ui/Tokens.kt': kt,
 }
-// For the widget, which can't draw paths itself.
+// For the widgets, which can't draw paths themselves.
 const drawings = {
   glyph_task: [glyphs.task, 'ink'],
   glyph_event: [glyphs.event, 'ink'],
@@ -148,17 +148,27 @@ const drawings = {
   glyph_idea: [glyphs.idea, 'pen_ink'],
   ic_add: [{ stroke: icons.add }, 'pen_ink'],
 }
-for (const [name, [shape, ink]] of Object.entries(drawings)) {
-  const paint = shape.fill
-    ? `android:fillColor="@color/${ink}"`
-    : `android:strokeWidth="2" android:strokeColor="@color/${ink}" android:strokeLineCap="round" android:strokeLineJoin="round"`
-  files[`android/app/src/main/res/drawable/${name}.xml`] = `<?xml version="1.0" encoding="utf-8"?>
+const drawing = (size, paths) => `<?xml version="1.0" encoding="utf-8"?>
 <!-- ${note} -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path ${paint} android:pathData="${shape.fill ?? shape.stroke}" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="${size}dp" android:height="${size}dp" android:viewportWidth="24" android:viewportHeight="24">
+${paths.join('\n')}
 </vector>
 `
+const path = (shape, ink, width = 2) => {
+  const paint = shape.fill
+    ? `android:fillColor="@color/${ink}"`
+    : `android:strokeWidth="${width}" android:strokeColor="@color/${ink}" android:strokeLineCap="round" android:strokeLineJoin="round"`
+  return `    <path ${paint} android:pathData="${shape.fill ?? shape.stroke}" />`
 }
+const drawable = (name) => `android/app/src/main/res/drawable/${name}.xml`
+for (const [name, [shape, ink]] of Object.entries(drawings)) files[drawable(name)] = drawing(24, [path(shape, ink)])
+// A habit's box. A widget can only make a drawing smaller, so it is as large as the largest text needs.
+const box = {
+  stroke:
+    'M6 2.5h12a3.5 3.5 0 0 1 3.5 3.5v12a3.5 3.5 0 0 1-3.5 3.5h-12a3.5 3.5 0 0 1-3.5-3.5v-12a3.5 3.5 0 0 1 3.5-3.5z',
+}
+files[drawable('box')] = drawing(96, [path(box, 'ink2', 1)])
+files[drawable('box_done')] = drawing(96, [path(box, 'pen_ink', 1), path(glyphs.done, 'pen_ink')])
 let stale = 0
 for (const [name, body] of Object.entries(files)) {
   let old = ''

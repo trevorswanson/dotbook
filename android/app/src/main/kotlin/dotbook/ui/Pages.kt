@@ -379,7 +379,13 @@ fun MonthPage(session: Session, journal: Journal, month: String, nav: Nav) {
     val scroll = rememberScrollState()
     var placed by rememberSaveable { mutableStateOf(!isNow) }
     var todayAt by remember { mutableStateOf<Float?>(null) }
-    LaunchedEffect(Unit) {
+    var habitsAt by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(session.goToHabits) {
+        if (session.goToHabits && isNow) { // pressed on the home screen
+            scroll.scrollTo(snapshotFlow { habitsAt }.filterNotNull().first().toInt())
+            placed = true
+            session.goToHabits = false
+        }
         if (placed) return@LaunchedEffect
         val y = snapshotFlow { todayAt }.filterNotNull().first()
         scroll.scrollTo((y - scroll.viewportSize / 3).toInt())
@@ -459,7 +465,7 @@ fun MonthPage(session: Session, journal: Journal, month: String, nav: Nav) {
         }
         Heading("Tasks for the month")
         Bullets(session, journal, list, "What do you want to get done this month?", nav.open)
-        HabitGrid(session, journal, month)
+        Column(Modifier.onPlaced { habitsAt = it.positionInParent().y }) { HabitGrid(session, journal, month) }
     }
 }
 

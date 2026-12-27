@@ -590,4 +590,18 @@ class FlowsTest {
         assertEquals(1, shown("Standup"))
         assertNull(session.goToItem)
     }
+
+    @Test
+    fun theHabitsWidgetOpensTheHabits() {
+        show(Route.Day(null)) { repeat(3) { addHabit("Habit $it", 1) } }
+        session.goToHabits = true
+        rule.waitForIdle()
+        rule.onNodeWithText("Habits").assertIsDisplayed()
+        assertFalse(session.goToHabits)
+        // Again, from the same page.
+        rule.onNodeWithText("Tasks for the month").performScrollTo()
+        session.goToHabits = true
+        rule.waitForIdle()
+        rule.onNodeWithText("Habits").assertIsDisplayed()
+    }
 }

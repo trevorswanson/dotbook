@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
     private fun follow(intent: Intent) {
         Reminders.reviewIn(intent)?.let { session.goTo = it }
         TodayWidget.itemIn(intent)?.let { session.goToItem = it }
+        if (HabitsWidget.opensHabits(intent)) session.goToHabits = true
         intent.data?.let(session::cameBack)
     }
 
@@ -95,23 +96,26 @@ class CaptureActivity : ComponentActivity() {
     }
 }
 
-/** The settings of one Today widget. The launcher opens it for a widget that is there or being placed. */
-class TodayLookActivity : ComponentActivity() {
+/**
+ * The settings of one widget with a look of its own. The launcher opens it for a widget that is there or being placed.
+ */
+class WidgetLookActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        if (id !in TodayWidget.ids(this)) return finish()
+        val habits = id in HabitsWidget.ids(this)
+        if (!habits && id !in TodayWidget.ids(this)) return finish()
         // Also for someone who only goes back: without this, Android before 12 doesn't place the widget. It also leaves
         // the first drawing to this screen.
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
-        TodayWidget.refresh(this, session)
-        setContent { WidgetLook(session, id, ::finish) }
+        HomePage.refreshAll(this, session)
+        setContent { WidgetLook(session, id, habits, ::finish) }
     }
 
     companion object {
         fun intent(context: Context, id: Int): Intent =
-            Intent(context, TodayLookActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            Intent(context, WidgetLookActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
     }
 }
 
