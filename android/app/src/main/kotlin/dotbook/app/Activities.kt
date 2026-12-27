@@ -16,6 +16,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import dotbook.ui.QuickCapture
 import dotbook.ui.Root
+import dotbook.ui.WidgetLook
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,6 +35,7 @@ class MainActivity : ComponentActivity() {
 
     private fun follow(intent: Intent) {
         Reminders.reviewIn(intent)?.let { session.goTo = it }
+        TodayWidget.itemIn(intent)?.let { session.goToItem = it }
         intent.data?.let(session::cameBack)
     }
 
@@ -90,6 +92,26 @@ class CaptureActivity : ComponentActivity() {
                 intent(context),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
+    }
+}
+
+/** The settings of one Today widget. The launcher opens it for a widget that is there or being placed. */
+class TodayLookActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        if (id !in TodayWidget.ids(this)) return finish()
+        // Also for someone who only goes back: without this, Android before 12 doesn't place the widget. It also leaves
+        // the first drawing to this screen.
+        setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+        TodayWidget.refresh(this, session)
+        setContent { WidgetLook(session, id, ::finish) }
+    }
+
+    companion object {
+        fun intent(context: Context, id: Int): Intent =
+            Intent(context, TodayLookActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
     }
 }
 

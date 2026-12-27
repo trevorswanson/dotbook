@@ -1,6 +1,7 @@
 package dotbook
 
 import android.app.Application
+import android.appwidget.AppWidgetManager
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -12,9 +13,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dotbook.app.Look
+import dotbook.app.R
 import dotbook.app.Session
 import dotbook.app.SyncState
 import dotbook.app.Theme
+import dotbook.app.TodayLookActivity
+import dotbook.app.TodayWidget
 import dotbook.core.*
 import dotbook.ui.*
 import kotlin.math.roundToInt
@@ -24,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -129,6 +134,41 @@ class ScreensTest(private val mode: String) {
         shot("settings")
         rule.onNodeWithText("Sign out of this phone").performScrollTo()
         shot("settings-more")
+    }
+
+    @Test
+    fun settingsWithoutAWidget() {
+        show(Route.Settings)
+        rule.onNodeWithText("Change look").assertDoesNotExist()
+    }
+
+    @Test
+    fun settingsWithAWidget() {
+        shadowOf(AppWidgetManager.getInstance(RuntimeEnvironment.getApplication()))
+            .createWidget(TodayWidget::class.java, R.layout.today)
+        show(Route.Settings)
+        rule.onNodeWithText("Change look").performScrollTo()
+        shot("settings-widget")
+        rule.onNodeWithText("Change look").performClick()
+        val opened = shadowOf(rule.activity).nextStartedActivity
+        assertEquals(TodayLookActivity::class.java.name, opened.component!!.className)
+        assertTrue(opened.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0) in TodayWidget.ids(rule.activity))
+    }
+
+    /** The widget has its own look, here the other one than the app's. */
+    @Test
+    fun widgetLook() {
+        session = Session(RuntimeEnvironment.getApplication())
+        session.lookLike(Look(if (mode == "dark") Theme.dark else Theme.light))
+        rule.setContent { WidgetLook(session, 7) {} }
+        shot("widget-look")
+        rule.onNodeWithText(if (mode == "dark") "Light" else "Dark").performClick()
+        rule.onNodeWithText("Compact").performClick()
+        rule.onNodeWithText("Plain").performClick()
+        shot("widget-look-changed")
+        val theme = if (mode == "dark") Theme.light else Theme.dark
+        assertEquals(Look(theme, dots = false, compact = true), session.widgetLook(7))
+        assertEquals("not the app's", Look(session.look.theme), session.look)
     }
 
     /** The longest titles, on a narrow phone with larger text. */

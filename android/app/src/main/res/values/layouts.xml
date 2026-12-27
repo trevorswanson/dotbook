@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same layouts under another name, for a widget that is always light or always dark. A launcher keeps its views as
+     long as the name stays, and would keep the colors set on them after a change back to Auto. -->
+<resources>
+    <item name="today_fixed" type="layout">@layout/today</item>
+    <item name="today_row_fixed" type="layout">@layout/today_row</item>
+</resources>

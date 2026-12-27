@@ -576,4 +576,18 @@ class FlowsTest {
         assertEquals(1, shown("Week of Mar 1"))
         assertNull(session.goTo)
     }
+
+    @Test
+    fun anEntryFromTheHomeScreenOpensOverToday() {
+        show(Route.Month(null)) {
+            add(Captured("Call the plumber"), Kind.task, "d/$today", today)
+            add(Captured("Standup"), Kind.event, "d/$today", today)
+        }
+        session.goToItem = item("Call the plumber").id
+        rule.waitForIdle()
+        assertEquals(1, shown("Schedule…"))
+        press("Close")
+        assertEquals(1, shown("Standup"))
+        assertNull(session.goToItem)
+    }
 }

@@ -51,7 +51,7 @@ enum class TextSize(val label: String, val scale: Float) {
     large("Large", 1.15f),
 }
 
-/** How the app looks on this phone. */
+/** How the app looks on this phone, or a widget. */
 data class Look(
     val theme: Theme = Theme.auto,
     val size: TextSize = TextSize.normal,
@@ -108,15 +108,7 @@ class Session(
 
     var notice by mutableStateOf<Notice?>(null)
     /** Each phone has its own. Kept when signing out. */
-    var look by
-        mutableStateOf(
-            Look(
-                Theme.entries.find { it.name == prefs.getString(THEME, null) } ?: Theme.auto,
-                TextSize.entries.find { it.name == prefs.getString(TEXT_SIZE, null) } ?: TextSize.normal,
-                prefs.getBoolean(DOTS, true),
-                prefs.getBoolean(COMPACT, false),
-            )
-        )
+    var look by mutableStateOf(savedLook())
         private set
 
     /** When to remind about reviews. null until the person has chosen. Each phone has its own. */
@@ -129,6 +121,9 @@ class Session(
 
     /** A review that a reminder was tapped for, until the screens have opened it. */
     var goTo by mutableStateOf<String?>(null)
+
+    /** An entry that was pressed on the home screen, until the screens have opened it. Empty for only today's page. */
+    var goToItem by mutableStateOf<String?>(null)
     val address: String
         get() = prefs.getString(ADDRESS, "").orEmpty()
 
@@ -157,14 +152,36 @@ class Session(
 
     fun dayOf(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().toString()
 
+    private fun savedLook(of: String = "") =
+        Look(
+            Theme.entries.find { it.name == prefs.getString(of + THEME, null) } ?: Theme.auto,
+            TextSize.entries.find { it.name == prefs.getString(of + TEXT_SIZE, null) } ?: TextSize.normal,
+            prefs.getBoolean(of + DOTS, true),
+            prefs.getBoolean(of + COMPACT, false),
+        )
+
+    private fun save(choice: Look, of: String = "") = prefs.edit {
+        putString(of + THEME, choice.theme.name)
+        putString(of + TEXT_SIZE, choice.size.name)
+        putBoolean(of + DOTS, choice.dots)
+        putBoolean(of + COMPACT, choice.compact)
+    }
+
     fun lookLike(choice: Look) {
-        prefs.edit {
-            putString(THEME, choice.theme.name)
-            putString(TEXT_SIZE, choice.size.name)
-            putBoolean(DOTS, choice.dots)
-            putBoolean(COMPACT, choice.compact)
-        }
+        save(choice)
         look = choice
+    }
+
+    /** Each widget has a look of its own, whatever the app's is. */
+    fun widgetLook(id: Int) = savedLook("widget$id.")
+
+    fun widgetLooksLike(id: Int, choice: Look) {
+        save(choice, "widget$id.")
+        TodayWidget.refresh(context, this)
+    }
+
+    fun widgetIsGone(id: Int) = prefs.edit {
+        for (key in listOf(THEME, TEXT_SIZE, DOTS, COMPACT)) remove("widget$id.$key")
     }
 
     fun remindAt(choice: Remind) {
@@ -215,8 +232,22 @@ class Session(
         loaded
             ?: run {
                 val d = SqlDisk(context, file).also { disk = it }
-                Journal(Store(Clock(prefs.getString(DEVICE, "new")!!), d)).also { loaded = it }
+                Journal(Store(Clock(prefs.getString(DEVICE, "new")!!), d)).also {
+                    loaded = it
+                    it.store.subscribe { TodayWidget.refresh(context, this) }
+                }
             }
+
+    /** null when nobody is signed in. Runs in the background. */
+    fun journalNow(): Journal? = if (signedIn) journal ?: load() else null
+
+    /** From the home screen. Runs in the background. */
+    fun setDone(id: String, done: Boolean) {
+        val j = journalNow() ?: return
+        if (j.item(id)?.kind != Kind.task) return // deleted or changed since the widget was drawn
+        j.setDone(id, done)
+        SyncWork.soon(context, onlyIf = !visible)
+    }
 
     private fun use(j: Journal) {
         if (journal != null || !signedIn) return
@@ -240,7 +271,7 @@ class Session(
 
     // ---- sync ----
 
-    private var visible = false
+    @Volatile private var visible = false
 
     fun shown() {
         visible = true
@@ -456,7 +487,11 @@ class Session(
             putBoolean(SEALED, a.sealed)
             putLong(SHELVED, a.shelved)
         }
-        main.post { if (signedIn) account = a }
+        main.post {
+            if (!signedIn) return@post
+            account = a
+            TodayWidget.refresh(context, this)
+        }
     }
 
     /** Without a username, for a server from before accounts. */
@@ -584,6 +619,7 @@ class Session(
         Reminders.plan(context, Remind.off)
         Reminders.clear(context) { true }
         goTo = null
+        goToItem = null
         prefs.edit(commit = true) {
             remove(TOKEN)
             remove(DEVICE)
@@ -606,6 +642,7 @@ class Session(
         signedIn = false
         account = null
         syncedAt = 0
+        TodayWidget.refresh(context, this)
     }
 
     companion object {

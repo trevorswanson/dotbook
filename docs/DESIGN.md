@@ -177,6 +177,22 @@ one more permission.
 The browser app has no notifications. A browser can't plan one for later while the page is closed (the Notification
 Triggers API was dropped), so the server would have to send it through Google's, Mozilla's or Apple's push service.
 
+## Today on the home screen
+
+The Android app has a widget with today's page: the same entries in the same order, without what has moved on or was dropped.
+Pressing a task's bullet ticks it off or takes that back, and pressing the words opens the entry. An overdue task that is
+finished there stays until midnight, because the widget has no Undo. In the app it leaves the page at once.
+
+The widget is drawn again whenever the journal on the phone changes, at midnight, and when the clock is set. It reads the
+phone's own copy, so it works without the server, and news from other devices comes with the background sync.
+
+Each widget has its own theme, text size, spacing and paper, whatever the app's are, and stands on the same grid. The
+list scrolls over the dots, because a home screen can't move them along. A long press on the widget
+opens these settings since Android 12. The app's own settings lead there too, because older launchers show them only
+when the widget is placed, and some don't open them at all.
+
+It shows the entries of an encrypted journal too. Encryption keeps the journal from the server, not from its owner.
+
 ## Obsidian
 
 **Decision: the server writes a Markdown vault. It doesn't read one back.**

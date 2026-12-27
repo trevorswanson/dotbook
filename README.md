@@ -147,6 +147,9 @@ without opening the app, long-press its icon, or add the "Log a bullet" quick se
 text to it from other apps. The Review page offers a notification when a week or month is ready to review; change when it
 comes in Settings.
 
+The "Today" widget puts today's page on the home screen: press a bullet to tick a task off, or the words to open the entry.
+Long-press the widget, or open the app's Settings, to change how it looks. The app keeps its own look.
+
 ## Keys in the browser
 
 `n` write, `Enter` log, `Ctrl+1` `Ctrl+2` `Ctrl+3` log as task, event, note. `t` `m` `f` `c` `r` switch pages, `/` search. When

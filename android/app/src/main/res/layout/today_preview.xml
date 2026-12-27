@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_back"
+    android:orientation="vertical"
+    android:paddingBottom="8dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackground"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="8dp">
+
+            <TextView
+                style="@style/Today.Day"
+                android:text="@string/today_day" />
+
+            <TextView
+                style="@style/Today.Text.Small"
+                android:layout_marginStart="8dp"
+                android:text="@string/today_date" />
+        </LinearLayout>
+
+        <ImageView
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackground"
+            android:contentDescription="@string/log"
+            android:scaleType="center"
+            android:src="@drawable/ic_add" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/Today.Row">
+
+        <ImageView
+            style="@style/Today.Glyph"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="12dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/glyph_task" />
+
+        <LinearLayout
+            style="@style/Today.Words"
+            android:paddingTop="12dp"
+            android:paddingBottom="12dp">
+
+            <TextView
+                style="@style/Today.Text"
+                android:gravity="center_vertical"
+                android:minHeight="24dp"
+                android:text="@string/today_task" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout style="@style/Today.Row">
+
+        <ImageView
+            style="@style/Today.Glyph"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="12dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/glyph_event" />
+
+        <LinearLayout
+            style="@style/Today.Words"
+            android:paddingTop="12dp"
+            android:paddingBottom="12dp">
+
+            <TextView
+                style="@style/Today.Text"
+                android:gravity="center_vertical"
+                android:minHeight="24dp"
+                android:text="@string/today_event" />
+
+            <TextView
+                style="@style/Today.Text.Small"
+                android:gravity="center_vertical"
+                android:minHeight="24dp"
+                android:text="@string/today_when" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout style="@style/Today.Row">
+
+        <ImageView
+            style="@style/Today.Glyph"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="12dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/glyph_done" />
+
+        <LinearLayout
+            style="@style/Today.Words"
+            android:paddingTop="12dp"
+            android:paddingBottom="12dp">
+
+            <TextView
+                style="@style/Today.Text.Quiet"
+                android:gravity="center_vertical"
+                android:minHeight="24dp"
+                android:text="@string/today_done" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
