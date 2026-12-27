@@ -1,11 +1,8 @@
 package dotbook.app
 
 import android.app.Activity
-import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -17,26 +14,10 @@ import android.widget.RemoteViews
 import androidx.core.widget.RemoteViewsCompat
 import dotbook.core.*
 import dotbook.ui.whenLabel
-import java.time.LocalDate
-import java.time.ZoneId
-import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** Today's page on the home screen, with tasks to tick off. */
-class TodayWidget : AppWidgetProvider() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == AppWidgetManager.ACTION_APPWIDGET_DELETED)
-            return context.session.widgetIsGone(intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0))
-        if (intent.action !in DRAW_ON) return
-        val waiting = goAsync()
-        worker.execute {
-            try {
-                draw(context, context.session)
-            } finally {
-                waiting?.finish() // null in a test
-            }
-        }
-    }
+class TodayWidget : HomeWidget() {
+    override val page = TodayWidget
 
     /** An entry in the list. [time] is what stands under it. */
     data class Row(val item: Item, val nested: Boolean, val time: String, val late: Boolean) {
@@ -44,39 +25,9 @@ class TodayWidget : AppWidgetProvider() {
             get() = item.kind == Kind.task && item.done != null
     }
 
-    companion object {
-        private const val NEW_DAY = "new day"
-
-        /** Android asks for an update when the widget is placed, and after a restart or a new version. */
-        private val DRAW_ON =
-            setOf(
-                AppWidgetManager.ACTION_APPWIDGET_UPDATE,
-                AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED, // another size needs more or fewer dots
-                Intent.ACTION_TIME_CHANGED,
-                Intent.ACTION_TIMEZONE_CHANGED,
-                NEW_DAY,
-            )
+    companion object : HomePage(TodayWidget::class.java) {
         private const val ITEM = "item"
         private const val DONE = "done"
-
-        /** What a widget holds has a limit. Nobody scrolls this far on a home screen. */
-        private const val MOST = 50
-        private val worker = Executors.newSingleThreadExecutor()
-        private val queued = AtomicBoolean()
-
-        /** Draws it soon, in the background. Many calls in a row draw it once. */
-        fun refresh(context: Context, session: Session) {
-            if (queued.compareAndSet(false, true))
-                worker.execute {
-                    queued.set(false)
-                    draw(context, session)
-                }
-        }
-
-        /** The ones on the home screen. */
-        fun ids(context: Context): IntArray =
-            AppWidgetManager.getInstance(context)?.getAppWidgetIds(ComponentName(context, TodayWidget::class.java))
-                ?: IntArray(0) // a device without widgets has no manager
 
         fun rows(journal: Journal, today: String, dayOf: (Long) -> String): List<Row> {
             fun row(i: Item, nested: Boolean = false) =
@@ -96,11 +47,13 @@ class TodayWidget : AppWidgetProvider() {
                 }
         }
 
-        /** Runs in the background, and one at a time, so that the last one to be asked for is what stays. */
-        internal fun draw(context: Context, session: Session, today: String = LocalDate.now().toString()) {
-            val manager = AppWidgetManager.getInstance(context) ?: return
-            val ids = ids(context)
-            if (ids.isEmpty()) return
+        override fun draw(
+            context: Context,
+            session: Session,
+            today: String,
+            manager: AppWidgetManager,
+            ids: IntArray,
+        ) {
             val journal = session.journalNow()
             val rows = journal?.let { rows(it, today, session::dayOf) }.orEmpty()
             for (id in ids) manager.updateAppWidget(
@@ -115,7 +68,6 @@ class TodayWidget : AppWidgetProvider() {
                     manager.getAppWidgetOptions(id),
                 ),
             )
-            atMidnight(context)
         }
 
         internal fun views(
@@ -157,8 +109,6 @@ class TodayWidget : AppWidgetProvider() {
             views.setPendingIntentTemplate(R.id.list, PendingIntent.getActivity(context, 0, tap, KEEP or mutable))
             return views
         }
-
-        private const val KEEP = PendingIntent.FLAG_UPDATE_CURRENT
 
         /** Puts the widget with made-up entries in [into]. Not the list itself: that is only for a home screen. */
         fun example(into: FrameLayout, look: Look) {
@@ -274,21 +224,8 @@ class TodayWidget : AppWidgetProvider() {
         /** What a press in the list means: null to open the entry, or whether it is done now. */
         fun doneIn(intent: Intent): Boolean? = if (intent.hasExtra(DONE)) intent.getBooleanExtra(DONE, false) else null
 
-        /** Doesn't wake the phone: it comes at midnight, or once the phone is next in use. */
-        private fun atMidnight(context: Context) {
-            val at = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            val again = Intent(context, TodayWidget::class.java).setAction(NEW_DAY)
-            context
-                .getSystemService(AlarmManager::class.java)
-                .set(
-                    AlarmManager.RTC,
-                    at,
-                    PendingIntent.getBroadcast(context, 0, again, KEEP or PendingIntent.FLAG_IMMUTABLE),
-                )
-        }
-
         /** Ticks an entry off, or takes that back. */
-        fun tick(session: Session, id: String, done: Boolean) = worker.execute { session.setDone(id, done) }
+        fun tick(session: Session, id: String, done: Boolean) = inBackground { session.setDone(id, done) }
     }
 }
 

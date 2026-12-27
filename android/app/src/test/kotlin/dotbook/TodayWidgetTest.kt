@@ -19,8 +19,8 @@ import dotbook.app.R
 import dotbook.app.Session
 import dotbook.app.TextSize
 import dotbook.app.Theme
-import dotbook.app.TodayLookActivity
 import dotbook.app.TodayWidget
+import dotbook.app.WidgetLookActivity
 import dotbook.core.*
 import dotbook.ui.DarkPalette
 import dotbook.ui.LightPalette
@@ -226,7 +226,7 @@ class TodayWidgetTest {
         val id = shadowOf(manager).createWidget(TodayWidget::class.java, R.layout.today)
         fun open(id: Int) =
             Robolectric.buildActivity(
-                    TodayLookActivity::class.java,
+                    WidgetLookActivity::class.java,
                     Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
                 )
                 .create()

@@ -193,6 +193,16 @@ when the widget is placed, and some don't open them at all.
 
 It shows the entries of an encrypted journal too. Encryption keeps the journal from the server, not from its owner.
 
+## Habits on the home screen
+
+The habits have a widget of their own, drawn at the same moments and with the same settings. It shows this week, because a
+habit's goal is in days a week, with the count under the name unless it is compact. A box is one step of the grid, which is
+small to press, so the name ticks today too. A widget too narrow for seven boxes and a name shows the last few days up
+to today instead, as many as fit. The title opens the habits on the month's page, where they are added and changed.
+
+The boxes and the dots are both measured from the end of the line, so they fit each other even where a launcher is wrong
+about the widget's size.
+
 ## Obsidian
 
 **Decision: the server writes a Markdown vault. It doesn't read one back.**

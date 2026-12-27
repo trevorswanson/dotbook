@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/back"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_back">
+
+    <!-- The margins keep the dots out of the round corners. The end has none, because the dots are counted from there. -->
+    <ImageView
+        android:id="@+id/dots"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginStart="10dp"
+        android:layout_marginBottom="10dp"
+        android:importantForAccessibility="no"
+        android:scaleType="matrix"
+        android:scaleX="@dimen/from_end"
+        android:tint="@color/dot"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingBottom="8dp">
+
+        <LinearLayout
+            android:id="@+id/head"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackground"
+            android:baselineAligned="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/title"
+                style="@style/Today.Day"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:text="@string/habits" />
+
+            <TextView
+                android:id="@+id/day1"
+                style="@style/Today.Text.Letter" />
+
+            <TextView
+                android:id="@+id/now1"
+                style="@style/Today.Text.Letter.Now" />
+
+            <TextView
+                android:id="@+id/day2"
+                style="@style/Today.Text.Letter" />
+
+            <TextView
+                android:id="@+id/now2"
+                style="@style/Today.Text.Letter.Now" />
+
+            <TextView
+                android:id="@+id/day3"
+                style="@style/Today.Text.Letter" />
+
+            <TextView
+                android:id="@+id/now3"
+                style="@style/Today.Text.Letter.Now" />
+
+            <TextView
+                android:id="@+id/day4"
+                style="@style/Today.Text.Letter" />
+
+            <TextView
+                android:id="@+id/now4"
+                style="@style/Today.Text.Letter.Now" />
+
+            <TextView
+                android:id="@+id/day5"
+                style="@style/Today.Text.Letter" />
+
+            <TextView
+                android:id="@+id/now5"
+                style="@style/Today.Text.Letter.Now" />
+
+            <TextView
+                android:id="@+id/day6"
+                style="@style/Today.Text.Letter" />
+
+            <TextView
+                android:id="@+id/now6"
+                style="@style/Today.Text.Letter.Now" />
+
+            <TextView
+                android:id="@+id/day7"
+                style="@style/Today.Text.Letter" />
+
+            <TextView
+                android:id="@+id/now7"
+                style="@style/Today.Text.Letter.Now" />
+        </LinearLayout>
+
+        <ListView
+            android:id="@+id/list"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:divider="@null"
+            android:scrollbars="none"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/message"
+            style="@style/Today.Text.Quiet"
+            android:layout_height="match_parent"
+            android:background="?android:attr/selectableItemBackground"
+            android:maxLines="8" />
+    </LinearLayout>
+</FrameLayout>

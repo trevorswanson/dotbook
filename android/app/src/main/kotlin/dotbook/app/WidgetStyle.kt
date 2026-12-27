@@ -18,8 +18,8 @@ import dotbook.ui.LightPalette
 import kotlin.math.roundToInt
 
 /**
- * Lays the Today widget out in a [look], on the same grid as the app: a line of text fits between two rows of dots, and
- * the words start at a column. The list scrolls over the dots, which stay where they are.
+ * Lays a widget out in a [look], on the same grid as the app: a line of text fits between two rows of dots, and the
+ * words start at a column. The list scrolls over the dots, which stay where they are.
  */
 class WidgetStyle(private val context: Context, private val look: Look) {
     private val metrics = context.resources.displayMetrics
@@ -34,11 +34,13 @@ class WidgetStyle(private val context: Context, private val look: Look) {
     /** The height of the title, which is the same in the layout. */
     val head = dp(48)
 
+    val halfStep = step / 2
+
     /** What is above the first entry. The title and the comfortable entries stand half a step off the dots. */
-    val above = if (look.compact) step / 2 else 0
+    val above = if (look.compact) halfStep else 0
 
     /** What is above and below every entry. */
-    private val around = if (look.compact) 0 else step / 2
+    private val around = if (look.compact) 0 else halfStep
 
     /** null when the colors come from the resources, which follow the phone. */
     private val palette =
@@ -72,17 +74,83 @@ class WidgetStyle(private val context: Context, private val look: Look) {
         views.text(R.id.date, 14f)
         views.text(R.id.message, 16f, step / 2, dp(EDGE))
         views.setViewPadding(R.id.list, 0, above, 0, 0)
-        views.setViewVisibility(R.id.dots, if (look.dots) View.VISIBLE else View.GONE)
-        if (look.dots) views.setImageViewBitmap(R.id.dots, dots(options))
+        views.paper(options, dp(EDGE))
         palette?.let {
-            val back = if (look.theme == Theme.dark) R.drawable.widget_back_dark else R.drawable.widget_back_light
-            views.setInt(R.id.back, "setBackgroundResource", back)
             views.ink(it.ink, R.id.day)
             views.ink(it.ink2, R.id.date, R.id.message)
             views.tint(it.pen, R.id.add)
-            views.tint(it.dot, R.id.dots)
         }
         return views
+    }
+
+    /** The background, with the first column of dots at [edge]. */
+    private fun RemoteViews.paper(options: Bundle, edge: Int) {
+        setViewVisibility(R.id.dots, if (look.dots) View.VISIBLE else View.GONE)
+        if (look.dots) setImageViewBitmap(R.id.dots, dots(options, edge))
+        palette?.let {
+            val back = if (look.theme == Theme.dark) R.drawable.widget_back_dark else R.drawable.widget_back_light
+            setInt(R.id.back, "setBackgroundResource", back)
+            tint(it.dot, R.id.dots)
+        }
+    }
+
+    /** How the habits share the width: boxes for so many [days], and the margin at both sides, in pixels. */
+    class Columns(val days: Int, val edge: Int)
+
+    /**
+     * A whole number of steps, with what is left in the margins. The boxes and the dots are both measured from the end,
+     * so they fit even where a launcher is wrong about the size, or turns the widget on its side.
+     */
+    fun columns(options: Bundle): Columns {
+        val width = dp(options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH))
+        if (width <= 0) return Columns(7, dp(EDGE))
+        val steps = maxOf(0, width - 2 * dp(LEAST_EDGE)) / step
+        return Columns((steps - NAME).coerceIn(1, 7), maxOf(dp(LEAST_EDGE), (width - steps * step) / 2))
+    }
+
+    /** The habits widget, but for the letters of the days and the habits. */
+    fun habits(columns: Columns, options: Bundle): RemoteViews {
+        val views = RemoteViews(context.packageName, if (palette == null) R.layout.habits else R.layout.habits_fixed)
+        views.text(R.id.title, 19f)
+        views.text(R.id.message, 16f, halfStep, columns.edge)
+        views.pad(R.id.head, columns.edge, 0, columns.edge, 0)
+        views.setViewPadding(R.id.list, columns.edge, halfStep, columns.edge, 0)
+        for (id in HabitsWidget.LETTERS + HabitsWidget.LETTERS_TODAY) {
+            views.text(id, 14f)
+            views.setInt(id, "setWidth", step)
+        }
+        views.paper(options, columns.edge)
+        palette?.let {
+            views.ink(it.ink, R.id.title)
+            views.ink(it.ink2, R.id.message, *HabitsWidget.LETTERS.toIntArray())
+            views.ink(it.pen, *HabitsWidget.LETTERS_TODAY.toIntArray())
+        }
+        return views
+    }
+
+    /** A habit with nothing in it yet: the name and the count on two rows, or only the name when compact. */
+    fun habit(): RemoteViews {
+        val views =
+            RemoteViews(context.packageName, if (palette == null) R.layout.habits_row else R.layout.habits_row_fixed)
+        views.text(R.id.text, 16f)
+        views.text(R.id.count, 14f)
+        views.setViewVisibility(R.id.count, if (look.compact) View.GONE else View.VISIBLE)
+        palette?.let {
+            views.ink(it.ink, R.id.text)
+            views.ink(it.ink2, R.id.count)
+        }
+        return views
+    }
+
+    /** One step in size. It takes a press on the row under it too, unless compact. [ahead]: the day is yet to come. */
+    fun box(views: RemoteViews, id: Int, on: Boolean, ahead: Boolean) {
+        val under = if (look.compact) 0 else step
+        views.setInt(id, "setMaxWidth", step)
+        views.setInt(id, "setMaxHeight", step + under)
+        views.setViewPadding(id, 0, 0, 0, under)
+        views.setImageViewResource(id, if (on) R.drawable.box_done else R.drawable.box)
+        views.setInt(id, "setImageAlpha", if (on) 255 else if (ahead) 60 else 170)
+        palette?.let { views.tint(if (on) it.pen else it.ink2, id) }
     }
 
     /** An entry with nothing in it yet, but for the color of its bullet. [signs]: how many stand beside the bullet. */
@@ -111,7 +179,7 @@ class WidgetStyle(private val context: Context, private val look: Look) {
     }
 
     /** Only their shape. The view gives them their color, so that it can follow the phone. */
-    private fun dots(options: Bundle): Bitmap {
+    private fun dots(options: Bundle, edge: Int): Bitmap {
         // Upright it is narrower and on its side lower, so this is enough for both. Without a size it is the screen's.
         val most = maxOf(metrics.widthPixels, metrics.heightPixels)
         fun size(key: String, screen: Int) = options.getInt(key).let { if (it > 0) minOf(dp(it), most) else screen }
@@ -122,7 +190,7 @@ class WidgetStyle(private val context: Context, private val look: Look) {
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val r = 1.1f * metrics.density
-        for (y in (head + step / 2) % step until height step step) for (x in dp(EDGE) until width step step) canvas
+        for (y in (head + step / 2) % step until height step step) for (x in edge until width step step) canvas
             .drawCircle(x.toFloat(), y.toFloat(), r, paint)
         return bitmap
     }
@@ -130,5 +198,11 @@ class WidgetStyle(private val context: Context, private val look: Look) {
     private companion object {
         /** From the side to the first column of dots, in dp. */
         const val EDGE = 16
+
+        /** The habits widget has to give its boxes room, so its margins may be smaller. */
+        const val LEAST_EDGE = 12
+
+        /** The least room for a habit's name, in steps. */
+        const val NAME = 4
     }
 }

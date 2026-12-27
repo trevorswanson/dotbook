@@ -124,6 +124,10 @@ class Session(
 
     /** An entry that was pressed on the home screen, until the screens have opened it. Empty for only today's page. */
     var goToItem by mutableStateOf<String?>(null)
+
+    /** The habits widget was pressed, and the screens have not shown the habits yet. */
+    var goToHabits by mutableStateOf(false)
+
     val address: String
         get() = prefs.getString(ADDRESS, "").orEmpty()
 
@@ -177,7 +181,7 @@ class Session(
 
     fun widgetLooksLike(id: Int, choice: Look) {
         save(choice, "widget$id.")
-        TodayWidget.refresh(context, this)
+        HomePage.refreshAll(context, this)
     }
 
     fun widgetIsGone(id: Int) = prefs.edit {
@@ -234,7 +238,7 @@ class Session(
                 val d = SqlDisk(context, file).also { disk = it }
                 Journal(Store(Clock(prefs.getString(DEVICE, "new")!!), d)).also {
                     loaded = it
-                    it.store.subscribe { TodayWidget.refresh(context, this) }
+                    it.store.subscribe { HomePage.refreshAll(context, this) }
                 }
             }
 
@@ -246,6 +250,14 @@ class Session(
         val j = journalNow() ?: return
         if (j.item(id)?.kind != Kind.task) return // deleted or changed since the widget was drawn
         j.setDone(id, done)
+        SyncWork.soon(context, onlyIf = !visible)
+    }
+
+    /** From the home screen, as [setDone]. */
+    fun tickHabit(id: String, day: String, on: Boolean) {
+        val j = journalNow() ?: return
+        if (j.habits().none { it.id == id } || j.ticked(id, day) == on) return // removed or ticked meanwhile
+        j.tick(id, day, on)
         SyncWork.soon(context, onlyIf = !visible)
     }
 
@@ -490,7 +502,7 @@ class Session(
         main.post {
             if (!signedIn) return@post
             account = a
-            TodayWidget.refresh(context, this)
+            HomePage.refreshAll(context, this)
         }
     }
 
@@ -620,6 +632,7 @@ class Session(
         Reminders.clear(context) { true }
         goTo = null
         goToItem = null
+        goToHabits = false
         prefs.edit(commit = true) {
             remove(TOKEN)
             remove(DEVICE)
@@ -642,7 +655,7 @@ class Session(
         signedIn = false
         account = null
         syncedAt = 0
-        TodayWidget.refresh(context, this)
+        HomePage.refreshAll(context, this)
     }
 
     companion object {

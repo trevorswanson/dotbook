@@ -4,4 +4,9 @@
 <resources>
     <item name="today_fixed" type="layout">@layout/today</item>
     <item name="today_row_fixed" type="layout">@layout/today_row</item>
+    <item name="habits_fixed" type="layout">@layout/habits</item>
+    <item name="habits_row_fixed" type="layout">@layout/habits_row</item>
+
+    <!-- Turns the dots of the habits widget around, so that they are counted from the end of a line. -->
+    <item name="from_end" format="float" type="dimen">-1</item>
 </resources>

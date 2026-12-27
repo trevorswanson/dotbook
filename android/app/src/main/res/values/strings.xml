@@ -11,5 +11,21 @@
     <string name="today_event">Dinner with Lena</string>
     <string name="today_when">7 PM</string>
     <string name="today_done">Pay the water bill</string>
+    <string name="habits">Habits</string>
+    <string name="habits_about">Your habits this week, with boxes to tick</string>
+    <string name="habits_empty">Track something you want to do often, like reading or a walk.</string>
+    <string name="habits_read">Read</string>
+    <string name="habits_walk">Walk outside</string>
+    <string name="habits_stretch">Stretch</string>
+    <string name="habits_read_count">3 of 7</string>
+    <string name="habits_walk_count">2 of 5</string>
+    <string name="habits_stretch_count">1 of 3</string>
+    <string name="mon">M</string>
+    <string name="tue">T</string>
+    <string name="wed">W</string>
+    <string name="thu">T</string>
+    <string name="fri">F</string>
+    <string name="sat">S</string>
+    <string name="sun">S</string>
     <string name="log_short">Log</string>
 </resources>

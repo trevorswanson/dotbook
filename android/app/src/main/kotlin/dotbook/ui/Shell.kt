@@ -186,6 +186,13 @@ fun Shell(session: Session, journal: Journal, start: Route = Route.Day(null)) {
             session.goToItem = null
         }
     }
+    // The page itself scrolls to the habits.
+    LaunchedEffect(session.goToHabits) {
+        if (session.goToHabits) {
+            opened = null
+            nav.go(Route.Month(null))
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).onFocusChanged { writingOnPage = it.hasFocus }) {
