@@ -140,6 +140,7 @@ class HabitsWidgetTest {
             val row = shown(width).findViewById<ListView>(R.id.list).getChildAt(0)
             assertEquals("at $width", days, boxes(row).size)
             assertTrue("$width leaves room for the name", row.findViewById<View>(R.id.words).width > 0)
+            assertTrue("$width leaves nothing cut off", "2 of 7" in words(row))
         }
     }
 

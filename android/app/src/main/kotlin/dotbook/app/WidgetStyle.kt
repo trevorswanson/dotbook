@@ -94,8 +94,11 @@ class WidgetStyle(private val context: Context, private val look: Look) {
         }
     }
 
-    /** How the habits share the width: boxes for so many [days], and the margin at both sides, in pixels. */
-    class Columns(val days: Int, val edge: Int)
+    /**
+     * How the habits share the width: boxes for so many [days], and the margin at both sides, in pixels. [words]: there
+     * is room under a name for more than two numbers.
+     */
+    class Columns(val days: Int, val edge: Int, val words: Boolean)
 
     /**
      * A whole number of steps, with what is left in the margins. The boxes and the dots are both measured from the end,
@@ -103,9 +106,10 @@ class WidgetStyle(private val context: Context, private val look: Look) {
      */
     fun columns(options: Bundle): Columns {
         val width = dp(options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH))
-        if (width <= 0) return Columns(7, dp(EDGE))
+        if (width <= 0) return Columns(7, dp(EDGE), true)
         val steps = maxOf(0, width - 2 * dp(LEAST_EDGE)) / step
-        return Columns((steps - NAME).coerceIn(1, 7), maxOf(dp(LEAST_EDGE), (width - steps * step) / 2))
+        val days = (steps - NAME).coerceIn(1, 7)
+        return Columns(days, maxOf(dp(LEAST_EDGE), (width - steps * step) / 2), steps - days > NAME)
     }
 
     /** The habits widget, but for the letters of the days and the habits. */

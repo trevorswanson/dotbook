@@ -148,7 +148,7 @@ class HabitsWidget : HomeWidget() {
             val name = row.name.take(60)
             val count = "${row.week} of ${row.goal}"
             views.setTextViewText(R.id.text, name)
-            views.setTextViewText(R.id.count, if (columns.days < 7) count else "$count this week")
+            views.setTextViewText(R.id.count, if (columns.words) "$count this week" else count)
             fun tick(day: String) = Intent().putExtra(HABIT, row.id).putExtra(DAY, day).putExtra(ON, day !in row.ticked)
             // A box is small, so the name ticks today too.
             val now = if (today in row.ticked) "done today" else "not done today"
