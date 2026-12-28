@@ -136,16 +136,26 @@ tap("Note", exact=True)
 wait("Only on this phone")
 shot("alone")
 TEST = "com.android.localtransport/.LocalTransport"  # keeps the backup on the phone
+
+
+def backup(params):
+    shell(f"settings put secure backup_local_transport_parameters {params}")
+    time.sleep(2)
+    return shell(f"bmgr backupnow {APP}")
+
+
 shell("input keyevent 3")
 shell("setprop log.tag.BackupXmlParserLogging VERBOSE")
 shell("bmgr enable true")
-shell("settings put secure backup_local_transport_parameters fake_encryption_flag=true")
 assert "Selected transport" in shell(f"bmgr transport {TEST}")
-done = shell(f"bmgr backupnow {APP}")
+# To a cloud that can't encrypt with the screen lock, nothing may go. This transport can't really do that, so what a cloud
+# would get is tested as a move to another phone: backup.xml lists the same files for both.
+done = backup("is_device_transfer=false")
+assert f"Package {APP} with result: Transport rejected package" in done, done
+done = backup("is_device_transfer=true")
 if f"Package {APP} with result: Success" not in done:
     log = shell("logcat -d -v brief", check=False).splitlines()
-    print("\n".join([x for x in log if re.search("backup|transport", x, re.I)][-150:]))
-    print(shell("settings get secure backup_local_transport_parameters", check=False))
+    print("\n".join([x for x in log if re.search("backup|LocalTransport|PFTBT", x, re.I)][-150:]))
     sys.exit(done)
 adb("uninstall", APP)
 adb("install", sys.argv[1])
