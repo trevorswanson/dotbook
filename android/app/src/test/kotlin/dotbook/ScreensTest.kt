@@ -136,6 +136,23 @@ class ScreensTest(private val mode: String) {
         shot("settings-more")
     }
 
+    /** Without a server there is nothing to say about one. */
+    @Test
+    fun settingsAlone() {
+        show(Route.Settings)
+        rule.runOnUiThread { session.useForTest(journal, Demo.TODAY, SyncState.alone) }
+        rule.onNodeWithText("Off. Your journal is only on this phone.").assertExists()
+        for (gone in listOf("Sync now", "Account", "Encryption", "Devices", "Sign out of this phone")) rule
+            .onNodeWithText(gone)
+            .assertDoesNotExist()
+        shot("settings-alone")
+        rule.onNodeWithText("Export").performScrollTo()
+        shot("settings-backup")
+        rule.onNodeWithText("Erase this journal").performScrollTo().performClick()
+        rule.onNodeWithText("This phone has the only copy", substring = true).assertExists()
+        shot("erase")
+    }
+
     @Test
     fun settingsWithoutAWidget() {
         show(Route.Settings)

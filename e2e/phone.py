@@ -126,6 +126,27 @@ shell("settings put system screen_off_timeout 1800000", check=False)
 shell("settings put secure show_ime_with_hard_keyboard 0", check=False)
 shell(f"am start -W -n {APP}/dotbook.app.MainActivity")
 
+# Without a server. Android's own backup has to bring the journal back after the app was removed.
+tap("Use only this phone", exact=True)
+write("New bullet", "Only on this phone")
+tap("Note", exact=True)
+wait("Only on this phone")
+shot("alone")
+TEST = "com.android.localtransport/.LocalTransport"  # keeps the backup on the phone
+shell("input keyevent 3")
+shell("bmgr enable true")
+shell("settings put secure backup_local_transport_parameters fake_encryption_flag=true")
+assert "Selected transport" in shell(f"bmgr transport {TEST}")
+done = shell(f"bmgr backupnow {APP}")
+assert f"Package {APP} with result: Success" in done, done
+adb("uninstall", APP)
+adb("install", sys.argv[1])
+shell(f"am start -W -n {APP}/dotbook.app.MainActivity")
+wait("Only on this phone")
+shot("restored")
+shell(f"pm clear {APP}")
+shell(f"am start -W -n {APP}/dotbook.app.MainActivity")
+
 write("Server address", HOST)
 wait("Without https")
 shot("signin")

@@ -366,4 +366,35 @@ class SyncTest(private val sealed: Boolean) {
         assertEquals("Water the ficus", fresh.journal.item(id)?.text)
         assertEquals(dump(phone), dump(fresh))
     }
+
+    /** A file from a phone without a server goes into a journal that syncs, and the server takes all of it. */
+    @Test
+    fun importedFileSyncs() = pair { a, b, both ->
+        val mine = a.log("Reworded here since")
+        val before = readExport(export(a.journal.store))
+        a.journal.change(mine, "text" to "The later words")
+        both()
+        val alone = Journal(Store(Clock("alone"), MemoryDisk(), alone = true))
+        val id = alone.add(Captured("From the file"), Kind.note, page, today).id
+        assertEquals("nothing waits for a server", 0, alone.store.waiting)
+        val file = before + readExport(export(alone.store))
+        assertEquals("only what is new", 1, a.journal.store.bring(file))
+        assertEquals(1, a.journal.store.waiting)
+        both()
+        assertEquals("From the file", b.journal.item(id)!!.text)
+        assertEquals("The later words", b.journal.item(mine)!!.text)
+        assertEquals(dump(a), dump(b))
+    }
+
+    /** The server's own export has the same format. */
+    @Test
+    fun theServersExportCanBeRead() = pair { a, _, both ->
+        if (sealed) return@pair // the server has nothing to export
+        val id = a.log("On the server")
+        both()
+        val alone = Store(Clock("alone"), MemoryDisk(), alone = true)
+        alone.bring(readExport(a.http.call("GET", "/api/export").toString()))
+        assertEquals("On the server", Journal(alone).item(id)!!.text)
+        assertEquals(0, alone.waiting)
+    }
 }

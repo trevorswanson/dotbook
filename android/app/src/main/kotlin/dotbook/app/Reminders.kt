@@ -136,7 +136,7 @@ class ReminderWork(context: Context, params: WorkerParameters) : Worker(context,
         session.syncOnce()
         session.tidyReminders()
         session.remindOnce(LocalDateTime.now())
-        session.remind?.let { if (session.signedIn) Reminders.plan(applicationContext, it) }
+        session.remind?.let { if (session.hasJournal) Reminders.plan(applicationContext, it) }
         return Result.success()
     }
 }

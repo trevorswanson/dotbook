@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later. Only the journal and the choices made in the app: the sign-in and the key of an encrypted journal
+     are in phone.xml, which stays on the phone. The cloud gets nothing unless the screen lock encrypts it. -->
+<data-extraction-rules>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <include domain="sharedpref" path="session.xml" />
+        <include domain="database" path="journal.db" />
+        <include domain="database" path="journal.db-wal" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="session.xml" />
+        <include domain="database" path="journal.db" />
+        <include domain="database" path="journal.db-wal" />
+    </device-transfer>
+</data-extraction-rules>

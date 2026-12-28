@@ -81,7 +81,7 @@ class HabitsWidget : HomeWidget() {
             today: String,
             first: Int,
             rows: List<Row>,
-            signedIn: Boolean,
+            hasJournal: Boolean,
             look: Look = Look(),
             options: Bundle = Bundle.EMPTY,
         ): RemoteViews {
@@ -90,7 +90,7 @@ class HabitsWidget : HomeWidget() {
             val days = days(today, first, columns.days)
             val message =
                 when {
-                    !signedIn -> "Sign in to see your habits."
+                    !hasJournal -> "Open Dotbook to see your habits."
                     rows.isEmpty() -> context.getString(R.string.habits_empty)
                     else -> null
                 }

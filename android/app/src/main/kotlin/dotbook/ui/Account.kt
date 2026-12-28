@@ -257,7 +257,7 @@ fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
         if (step == Step.address) {
             if (!again)
                 Text(
-                    "Your journal lives on your own server. Enter its address to connect this phone.",
+                    "Keep your journal on your own server, with a copy on every device. Or keep it only on this phone.",
                     style = Type.body,
                 )
             Column {
@@ -283,6 +283,11 @@ fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
                 enabled = !t.busy,
                 onClick = ::reach,
             )
+            if (!again)
+                Column {
+                    Btn("Use only this phone", Modifier.fillMaxWidth(), enabled = !t.busy) { session.startAlone() }
+                    Quiet("No server and no account.")
+                }
             return@Column
         }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.s), Alignment.CenterVertically) {
@@ -365,7 +370,7 @@ fun FromProvider(session: Session) {
     fun finish(name: String) =
         t.go(address, TOO_LATE, { session.fromProvider(back.ticket, device, name) }) {
             if (it == null) session.doneWithProvider()
-            else if (session.signedIn)
+            else if (session.hasJournal)
                 t.problem =
                     "There is no account for that sign-in yet, and this phone has the journal of ${session.account?.username.orEmpty().ifEmpty { "another account" }}. Sign out in Settings before you use another account here."
             else {
@@ -470,8 +475,8 @@ private fun Claim(session: Session, address: String, t: Trying, onDone: () -> Un
             secret = true,
         )
         Labeled("Username", username, { username = it }, content = ContentType.NewUsername, type = KeyboardType.Email)
-        FreshFields(fresh, go = if (session.signedIn) ::go else null)
-        if (!session.signedIn) Labeled("Name this device", device, { device = it.take(60) })
+        FreshFields(fresh, go = if (session.hasJournal) ::go else null)
+        if (!session.hasJournal) Labeled("Name this device", device, { device = it.take(60) })
         Trouble(t)
         Btn(
             if (t.busy) "Setting up" else "Set up the account",
