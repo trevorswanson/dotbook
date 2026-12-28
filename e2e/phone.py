@@ -128,17 +128,25 @@ shell(f"am start -W -n {APP}/dotbook.app.MainActivity")
 
 # Without a server. Android's own backup has to bring the journal back after the app was removed.
 tap("Use only this phone", exact=True)
+if find("Use only this phone", exact=True) is not None:
+    print("the first press did nothing, right after the start")
+    tap("Use only this phone", exact=True)
 write("New bullet", "Only on this phone")
 tap("Note", exact=True)
 wait("Only on this phone")
 shot("alone")
 TEST = "com.android.localtransport/.LocalTransport"  # keeps the backup on the phone
 shell("input keyevent 3")
+shell("setprop log.tag.BackupXmlParserLogging VERBOSE")
 shell("bmgr enable true")
 shell("settings put secure backup_local_transport_parameters fake_encryption_flag=true")
 assert "Selected transport" in shell(f"bmgr transport {TEST}")
 done = shell(f"bmgr backupnow {APP}")
-assert f"Package {APP} with result: Success" in done, done
+if f"Package {APP} with result: Success" not in done:
+    log = shell("logcat -d -v brief", check=False).splitlines()
+    print("\n".join([x for x in log if re.search("backup|transport", x, re.I)][-150:]))
+    print(shell("settings get secure backup_local_transport_parameters", check=False))
+    sys.exit(done)
 adb("uninstall", APP)
 adb("install", sys.argv[1])
 shell(f"am start -W -n {APP}/dotbook.app.MainActivity")
