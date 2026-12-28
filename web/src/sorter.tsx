@@ -1,16 +1,29 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { pageName } from './capture'
-import { dayLabel, type Month, monthName, monthOf } from './core/dates'
+import { type Day, dayLabel, type Month, monthName, monthOf } from './core/dates'
 import type { Item, Undo } from './core/journal'
 import { type Act, ScheduleSheet, whenLabel } from './item'
 import { CollectionSheet } from './later'
 import { journal, opened, say, today } from './state'
 import { Glyph, typing } from './ui'
 
-/** Migration: one bullet at a time, one decision each. Every decision has a key and can be undone. */
-export function Sorter({ find, month, done }: { find: () => Item[]; month?: Month; done: string }) {
+/**
+ * Migration: one bullet at a time, one decision each. Every decision has a key and can be undone. `onto` is the day that
+ * bullets are carried to: today, or tomorrow when today is what is being closed.
+ */
+export function Sorter({
+  find,
+  month,
+  onto = today.value,
+  done,
+}: {
+  find: () => Item[]
+  month?: Month
+  onto?: Day
+  done: string
+}) {
   const now = today.value
-  const target = month ?? monthOf(now)
+  const target = month ?? monthOf(onto)
   const [skipped, setSkipped] = useState<string[]>([])
   const [count, setCount] = useState(0)
   const [asking, setAsking] = useState<'later' | 'collection' | null>(null)
@@ -34,18 +47,20 @@ export function Sorter({ find, month, done }: { find: () => Item[]; month?: Mont
   const choices = !item
     ? []
     : [
-        ...(target === monthOf(now)
+        ...(target === monthOf(onto)
           ? [
               {
                 key: 't',
-                name: 'Today',
-                run: () => act('Moved to today', () => journal.move(item.id, 'd/' + now, now)),
+                name: dayLabel(onto, now),
+                run: () =>
+                  act(`Moved to ${dayLabel(onto, now).toLowerCase()}`, () => journal.move(item.id, 'd/' + onto, now)),
               },
             ]
           : []),
         ...(item.date &&
         !item.by &&
         item.log !== 'd/' + item.date &&
+        item.date !== onto &&
         (item.date > now || (item.date < now && item.kind !== 'task'))
           ? [
               {

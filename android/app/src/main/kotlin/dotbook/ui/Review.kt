@@ -126,7 +126,9 @@ fun ReviewPage(session: Session, journal: Journal, id: String, nav: Nav) {
     val days = remember(id) { if (week) (0..6).map { addDays(period, it) } else daysIn(period) }
     val next = addDays(days.last(), 1)
     val target = if (week) null else addMonths(period, 1)
-    val cutoff = minOf(next, today)
+    // On its last day the period is as good as over: what is still open then has to be decided on too.
+    val closing = today == days.last()
+    val cutoff = if (today < days.last()) today else next
     val review = journal.review(id)
     val focus = LocalFocusManager.current
     PageFrame(session, journal) {
@@ -163,7 +165,7 @@ fun ReviewPage(session: Session, journal: Journal, id: String, nav: Nav) {
 
         Step(n++, if (target == null) "Decide what comes along" else "Set up " + monthName(target).substringBefore(' '))
         key(id) {
-            Sorter(session, journal, target, "No open tasks left behind.", nav.open) {
+            Sorter(session, journal, target, "No open tasks left behind.", nav.open, if (closing) next else today) {
                 if (target == null) journal.leftOpen(cutoff)
                 else journal.leftOpen(cutoff) + journal.leftInMonths(target) + journal.waitingFor(target)
             }
