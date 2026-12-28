@@ -428,9 +428,9 @@ private fun LastSynced(session: Session, journal: Journal) {
 
 private class DeviceRow(val id: String, val name: String, val seen: Long)
 
+/** [waiting] comes from the page, which is drawn again when the journal changes. */
 @Composable
-private fun SyncPanel(session: Session, journal: Journal, ask: (String) -> Unit) {
-    val waiting = journal.store.waiting
+private fun SyncPanel(session: Session, journal: Journal, waiting: Int, ask: (String) -> Unit) {
     Panel("Sync") {
         Row(Modifier.padding(vertical = Size.grid / 2), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -497,7 +497,7 @@ fun SettingsPage(session: Session, journal: Journal) {
                     style = Type.body,
                 )
             }
-        else SyncPanel(session, journal, ask::launch)
+        else SyncPanel(session, journal, waiting, ask::launch)
         Panel("Look", "Only on this phone.") { LookSettings(session.look, session::lookLike) }
         WidgetLinks()
         Panel("Journal", if (session.alone) "" else "The same on all your devices.") {
