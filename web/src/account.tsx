@@ -1,19 +1,25 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { Account } from './core/account'
+import { dayLabel, dayOf } from './core/dates'
 import { SignInNeeded } from './core/sync'
 import { WithPasskey } from './passkeys'
 import {
   account,
   changePassword,
   claim,
+  deleteAccount,
+  eraseNow,
   go,
   http,
+  left,
   OtherAccount,
   resetPassword,
   say,
   setEmail,
   signIn,
+  stay,
+  today,
   toProvider,
   unlinkProvider,
   whoAmI,
@@ -53,6 +59,8 @@ export const PROBLEMS: Record<string, string> = {
   bad_login: 'Use letters, digits, dots, dashes or underscores for the username, and start with a letter or digit.',
   wrong_code: 'This link has been used or is more than an hour old. Make a new one.',
   taken: 'That is already in use here. Choose another one.',
+  leaving: 'You deleted this account.',
+  too_late: 'That took too long. Sign in again.',
   disabled: 'This account is turned off. Ask whoever runs this server.',
   no_address: 'Passkeys need DOTBOOK_URL to be set on the server.',
   wrong_passkey: 'This server could not use that passkey.',
@@ -358,6 +366,77 @@ export const Alone = ({ problem, children }: { problem?: string; children?: Comp
   </div>
 )
 
+/** Instead of signing in to an account that was deleted. */
+export function LeftPage() {
+  const [sure, setSure] = useState(false)
+  const [erased, setErased] = useState(false)
+  const found = left.value
+  if (!found) return null
+  const back = () => {
+    go('/', true)
+    left.value = null
+  }
+  if (erased)
+    return (
+      <div class="signin">
+        <Logo />
+        <p>Your account was erased.</p>
+        <button type="button" class="wide" onClick={back}>
+          Open Dotbook
+        </button>
+      </div>
+    )
+  if (sure)
+    return (
+      <Form
+        key="erase"
+        action="Erase it now"
+        busy="Erasing"
+        wrong={PROBLEMS.too_late}
+        send={async () => {
+          await eraseNow(found.to)
+          setErased(true)
+        }}
+        after={
+          <button type="button" class="wide" onClick={() => setSure(false)}>
+            Back
+          </button>
+        }
+      >
+        <h2>Erase it now?</h2>
+        <p>The account and its journal go from the server, and from this browser. This can't be undone.</p>
+      </Form>
+    )
+  return (
+    <Form
+      key="stay"
+      action="Restore my account"
+      busy="Restoring"
+      wrong={PROBLEMS.too_late}
+      send={async () => {
+        await stay(found.to, found.device)
+        go('/', true)
+      }}
+      after={
+        <>
+          <button type="button" class="wide" onClick={() => setSure(true)}>
+            Erase it now
+          </button>
+          <button type="button" class="wide" onClick={back}>
+            Not now
+          </button>
+        </>
+      }
+    >
+      <h2>You deleted this account</h2>
+      <p>
+        It is erased on {dayLabel(dayOf(new Date(found.to.until)), today.value)}. Until then you can have it back, with
+        everything in it.
+      </p>
+    </Form>
+  )
+}
+
 /** Opened with the link that the server makes for someone who forgot their password. */
 export function ResetPage() {
   const [code] = useState(() => location.hash.slice(1))
@@ -405,6 +484,7 @@ export function AccountLine({ onChange }: { onChange: () => void }) {
   const [open, setOpen] = useState(false)
   const [mailing, setMailing] = useState(false)
   const [linking, setLinking] = useState(false)
+  const [leaving, setLeaving] = useState(false)
   const [server, setServer] = useState<Server | null>(null)
   useEffect(() => {
     void whoAmI()
@@ -497,6 +577,34 @@ export function AccountLine({ onChange }: { onChange: () => void }) {
             People
           </button>
         </div>
+      )}
+      {me.username && me.admin && (
+        <p class="quiet note">You are the admin of this server, so your account can't be deleted.</p>
+      )}
+      {me.username && !me.admin && (
+        <div class="line">
+          <p>Delete your account on this server.</p>
+          <button type="button" class="danger" onClick={() => setLeaving(true)}>
+            Delete account
+          </button>
+        </div>
+      )}
+      {leaving && (
+        <Sheet title="Delete account" onClose={() => setLeaving(false)}>
+          <Form action="Delete account" busy="Deleting" send={(v) => deleteAccount(v('current'))}>
+            <h2>Delete your account?</h2>
+            <p>
+              All your devices stop syncing at once, and the journal in this browser is erased. For 14 days you can take
+              it back by signing in. Then the server erases the account and its journal.
+            </p>
+            <p>
+              To keep a copy, download it first, under Your data. The Android app can also keep the journal on the
+              phone.
+            </p>
+            <input type="text" name="username" value={me.username} autocomplete="username" hidden readOnly />
+            {password && <Password name="current" label="Your password" />}
+          </Form>
+        </Sheet>
       )}
       {mailing && (
         <Sheet title="Email" onClose={() => setMailing(false)}>

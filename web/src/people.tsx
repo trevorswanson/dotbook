@@ -11,6 +11,8 @@ interface Person {
   email?: string
   admin: boolean
   disabled?: boolean
+  /** When it is erased, after its owner deleted it. */
+  leaves?: number
   seen: number
   /** On disk, with backups. */
   size: number
@@ -41,6 +43,7 @@ const size = (bytes: number) =>
 const about = (p: Person) =>
   [
     p.admin && 'Admin',
+    p.leaves && `Deleted by its owner, erased on ${day(p.leaves)}`,
     p.disabled ? 'Turned off' : p.seen ? `Last used ${day(p.seen)}` : 'Not signed in anywhere',
     size(p.size),
     p.email,

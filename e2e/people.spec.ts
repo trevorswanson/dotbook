@@ -87,6 +87,56 @@ test('invite someone, turn their account off and on, and delete it', async ({ br
   await dana.context.close()
 })
 
+test('delete your own account, take that back, and erase it', async ({ browser }) => {
+  const admin = await open(browser, desktop, 'Laptop')
+  await admin.page.goto('/people')
+  await admin.page.getByRole('button', { name: 'Invite', exact: true }).click()
+  await admin.page.getByRole('button', { name: 'Make a link' }).click()
+  const invite = await admin.page.getByLabel('Link').inputValue()
+  const { context, page } = await open(browser, phone, '', false)
+  await page.goto(invite)
+  await page.getByLabel('Username').fill('sam')
+  await page.getByLabel('New password', { exact: true }).fill('the password of sam')
+  await page.getByLabel('New password again').fill('the password of sam')
+  await page.getByRole('button', { name: 'Create the account' }).click()
+  await synced(page)
+  await log(page, 'Only for Sam', 'Note')
+  await synced(page)
+
+  const leave = async () => {
+    await page.goto('/settings')
+    await page.getByRole('button', { name: 'Delete account' }).click()
+    const sheet = page.getByRole('dialog')
+    await sheet.getByLabel('Your password').fill('the password of sam')
+    await look(page, 'phone-delete-account')
+    await sheet.getByRole('button', { name: 'Delete account' }).click()
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
+    await page.getByLabel('Username').fill('sam')
+    await page.getByLabel('Password').fill('the password of sam')
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'You deleted this account' })).toBeVisible()
+  }
+  await leave()
+  await look(page, 'phone-deleted-account')
+  await admin.page.goto('/people')
+  await expect(admin.page.getByText('Deleted by its owner')).toBeVisible()
+  await page.getByRole('button', { name: 'Restore my account' }).click()
+  await synced(page)
+  await expect(row(page, 'Only for Sam')).toBeVisible()
+
+  await leave()
+  await page.getByRole('button', { name: 'Erase it now' }).click()
+  await page.getByRole('button', { name: 'Erase it now' }).click()
+  await expect(page.getByText('Your account was erased.')).toBeVisible()
+  await admin.page.reload()
+  await expect(
+    admin.page.getByRole('button', { name: 'Manage robin' }).or(admin.page.getByText('robin')).first(),
+  ).toBeVisible()
+  await expect(admin.page.getByRole('button', { name: 'Manage sam' })).toHaveCount(0)
+  await context.close()
+  await admin.context.close()
+})
+
 test('a forgotten password on a server that has no mail', async ({ browser }) => {
   const { page, context } = await open(browser, phone, '', false)
   await page.getByRole('link', { name: 'Forgot your password?' }).click()

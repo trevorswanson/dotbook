@@ -58,10 +58,11 @@ type Server struct {
 	busy       busy
 	flows      flows
 	challenges flows // for passkeys
+	left       flows // for accounts that were deleted
 }
 
 func New(c Config) *Server {
-	s := &Server{Config: c, salt: make([]byte, 16), mux: http.NewServeMux(), limit: newLimiter(), busy: busy{open: map[string]int{}}, flows: flows{byID: map[string]flow{}}, challenges: flows{byID: map[string]flow{}}}
+	s := &Server{Config: c, salt: make([]byte, 16), mux: http.NewServeMux(), limit: newLimiter(), busy: busy{open: map[string]int{}}, flows: flows{byID: map[string]flow{}}, challenges: flows{byID: map[string]flow{}}, left: flows{byID: map[string]flow{}}}
 	rand.Read(s.salt)
 	if c.Password != "" {
 		s.password = s.hash(c.Password)
@@ -101,6 +102,8 @@ func New(c Config) *Server {
 	s.mux.HandleFunc("DELETE /api/admin/accounts/{id}", s.other(s.removeAccount))
 	s.mux.HandleFunc("POST /api/password", s.auth(s.changePassword))
 	s.mux.HandleFunc("POST /api/password/check", s.auth(s.checkPassword))
+	s.mux.HandleFunc("POST /api/leave", s.auth(s.leave))
+	s.mux.HandleFunc("POST /api/stay", s.stay)
 	s.mux.HandleFunc("POST /api/logout", s.auth(s.logout))
 	s.mux.HandleFunc("GET /api/me", s.auth(s.me))
 	s.mux.HandleFunc("GET /api/key", s.auth(s.keyInfo))

@@ -221,6 +221,93 @@ class PhoneTest {
         phone.signOut()
     }
 
+    /** Makes an account that isn't the admin's. */
+    private fun dana() {
+        fun login(b: JsonObjectBuilder) {
+            val kdf = Kdf("argon2id", 19456, 2, 1, "ab".repeat(16))
+            b.put("kdf", kdf.toJson())
+            b.put("secret", signInSecret("the password of dana", kdf))
+        }
+        val admin = Http(address).claim("a long password", "robin", "my own password", "Laptop").token
+        val code =
+            Http(address, admin).call("POST", "/api/admin/invites", buildJsonObject { put("note", "") }).text("code")
+        Http(address)
+            .call(
+                "POST",
+                "/api/join",
+                buildJsonObject {
+                    put("code", code)
+                    put("username", "dana")
+                    login(this)
+                },
+            )
+    }
+
+    private fun danasPhone(): Session {
+        dana()
+        val phone = Session(app)
+        phone.shown()
+        phone.signIn(address, "dana", "the password of dana", "Phone")
+        until("the journal") { phone.journal != null && phone.state == SyncState.synced && phone.account != null }
+        phone.journal!!.add(Captured("Mine"), Kind.note, "d/" + phone.today, phone.today)
+        until("the push") { phone.journal!!.store.waiting == 0 }
+        return phone
+    }
+
+    @Test
+    fun deleteTheAccountAndKeepTheJournal() {
+        val phone = danasPhone()
+        assertThrows(SignInNeeded::class.java) { phone.deleteAccount("a guess", true) }
+        assertFalse(phone.alone)
+        phone.deleteAccount("the password of dana", true)
+        until("the end of sync") { phone.alone && phone.state == SyncState.alone }
+        assertNull(phone.account)
+        assertEquals(0, phone.journal!!.store.waiting)
+        phone.journal!!.add(Captured("Afterwards"), Kind.note, "d/" + phone.today, phone.today)
+        phone.hidden()
+
+        // Taken back, from the same phone. Nothing is there twice.
+        val later = Session(app)
+        later.shown()
+        later.open()
+        until("the journal") { later.journal != null }
+        val left = assertThrows(Leaving::class.java) { later.signIn(address, "dana", "the password of dana", "Phone") }
+        assertFalse(later.has(left))
+        later.stay(address, left, "the password of dana", "Phone")
+        until("the question") { later.joining != null }
+        later.join(true)
+        until("a sync") { later.state == SyncState.synced && later.journal!!.store.waiting == 0 }
+        assertEquals(setOf("Mine", "Afterwards"), later.journal!!.items().map { it.text }.toSet())
+        assertEquals(2, later.journal!!.items().size)
+        assertEquals(emptyList<Conflict>(), later.journal!!.conflicts())
+        later.signOut()
+    }
+
+    @Test
+    fun deleteTheAccountAndTheJournal() {
+        val phone = danasPhone()
+        phone.deleteAccount("the password of dana", false)
+        until("the end") { !phone.hasJournal && phone.journal == null }
+        assertFalse(app.getDatabasePath(SqlDisk.FILE).exists())
+    }
+
+    /** On another device of the account, which still has the journal. */
+    @Test
+    fun eraseTheAccountAtOnce() {
+        val phone = danasPhone()
+        Http(address, Http(address).signIn("dana", "the password of dana", "Laptop").token)
+            .leave(phone.account!!, "the password of dana")
+        phone.journal!!.add(Captured("Too late"), Kind.note, "d/" + phone.today, phone.today)
+        until("the end of the sign-in") { phone.state == SyncState.signin }
+        val left = assertThrows(Leaving::class.java) { phone.signIn(address, "dana", "the password of dana", "Phone") }
+        assertTrue(phone.has(left))
+        phone.eraseNow(address, left)
+        until("the end of sync") { phone.alone }
+        assertEquals(2, phone.journal!!.items().size)
+        assertThrows(SignInNeeded::class.java) { phone.signIn(address, "dana", "the password of dana", "Phone") }
+        phone.signOut()
+    }
+
     /** What Android's backup leaves out, see res/xml/backup.xml. */
     private fun asOnANewPhone() = app.getSharedPreferences("phone", 0).edit().clear().commit()
 

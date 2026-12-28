@@ -11,6 +11,9 @@ class ClockRefused(val now: Long) : IOException("clock")
 
 open class Refused(val reason: String) : IOException(reason)
 
+/** The account was deleted, and is erased for good at [until]. The [ticket] takes that back, or erases it at once. */
+class Leaving(val account: String, val ticket: String, val until: Long) : IOException("leaving")
+
 class NotFound : IOException("not found")
 
 class TooManyTries : IOException("too many tries")
@@ -150,6 +153,8 @@ class Http(address: String, private val token: String = "") : Link {
             when {
                 code == 401 -> throw SignInNeeded(reason)
                 code == 404 -> throw NotFound()
+                reason == "leaving" ->
+                    throw Leaving(out.text("account"), out.text("ticket"), out["until"]!!.jsonPrimitive.long)
                 reason == "clock" -> throw ClockRefused(out["now"]!!.jsonPrimitive.long)
                 code == 429 -> throw TooManyTries()
                 code in listOf(400, 403, 409, 413, 422) || reason == "provider_failed" -> throw Refused(reason)
@@ -304,6 +309,31 @@ class Http(address: String, private val token: String = "") : Link {
                 if (journalKey == null) putLogin(password)
                 else newLock(password, journalKey).forEach { (k, v) -> put(k, v) }
                 put("keep", keep)
+            },
+        )
+    }
+
+    /** Deletes the account. Returns until when that can be taken back. */
+    fun leave(account: Account, password: String): Long =
+        call(
+                "POST",
+                "/api/leave",
+                buildJsonObject {
+                    put("current", if (account.password) secretFor(account.username, password) else "")
+                },
+            )["until"]!!
+            .jsonPrimitive
+            .long
+
+    fun stay(left: Leaving, device: String) = enter("/api/stay", device) { put("ticket", left.ticket) }
+
+    fun eraseNow(left: Leaving) {
+        call(
+            "POST",
+            "/api/stay",
+            buildJsonObject {
+                put("ticket", left.ticket)
+                put("erase", true)
             },
         )
     }

@@ -4,7 +4,7 @@ import './styles.css'
 import { render, type VNode } from 'preact'
 import { flushSync } from 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
-import { ResetPage, SignIn } from './account'
+import { LeftPage, ResetPage, SignIn } from './account'
 import { Capture } from './capture'
 import { reviewTarget } from './core/capture'
 import { addMonths, isMonth, monthOf } from './core/dates'
@@ -17,7 +17,7 @@ import { AppPasskeyPage } from './passkeys'
 import { PeoplePage } from './people'
 import { ReviewHome, ReviewPage } from './review'
 import { SettingsPage } from './settings'
-import { go, journal, path, ready, start, syncState, toast, today } from './state'
+import { go, journal, left, path, ready, start, syncState, toast, today } from './state'
 import { Icon, Link, Sheet, typing } from './ui'
 
 const TABS: { to: string; name: string; key: string; icon: IconName }[] = [
@@ -254,6 +254,12 @@ const ALONE: Record<string, () => VNode> = {
 }
 
 export function App() {
+  if (left.value)
+    return (
+      <main class="alone">
+        <LeftPage />
+      </main>
+    )
   const Alone = ALONE[path.value]
   if (Alone && ready.value !== 'loading')
     return (

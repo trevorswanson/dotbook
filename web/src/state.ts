@@ -1,5 +1,5 @@
 import { effect, signal } from '@preact/signals'
-import { type Account, mayTakeOver } from './core/account'
+import { type Account, Leaving, mayTakeOver } from './core/account'
 import { Clock, randomId } from './core/clock'
 import { type Day, dayOf, timeLabel } from './core/dates'
 import { IdbDisk } from './core/disk'
@@ -294,7 +294,37 @@ interface Entered {
   device: { id: string }
 }
 const enter = async (path: string, body: object, device: string, key?: Unlocks) =>
-  settle(await http.call<Entered>('POST', path, { ...body, device, cookie: true }), key)
+  settle(await arriving(http.call<Entered>('POST', path, { ...body, device, cookie: true }), device), key)
+
+/** Set when someone signs in to an account that was deleted, until they have said what to do with it. */
+export const left = signal<{ to: Leaving; device: string } | null>(null)
+async function arriving<T>(signingIn: Promise<T>, device = '') {
+  try {
+    return await signingIn
+  } catch (e) {
+    if (e instanceof Leaving) left.value = { to: e, device }
+    throw e
+  }
+}
+/** Takes back that the account was deleted. */
+export async function stay(to: Leaving, device: string) {
+  await enter('/api/stay', { ticket: to.ticket }, device)
+  left.value = null
+}
+/** The journal in this browser goes too, if it is that account's. */
+export async function eraseNow(to: Leaving) {
+  await http.call('POST', '/api/stay', { ticket: to.ticket, erase: true })
+  if (deviceId() && account.value?.id === to.account) await signOut()
+}
+/** Deletes the account. The server keeps it for two weeks, this browser keeps nothing. */
+export async function deleteAccount(password: string) {
+  const me = account.value
+  if (!me) return
+  await http.call('POST', '/api/leave', {
+    current: me.password === false ? '' : await secretFor(me.username, password),
+  })
+  await signOut()
+}
 
 /** What this sign-in can open an encrypted journal with: a password that was just typed, or the key itself. */
 type Unlocks = { password: string } | Held
@@ -323,7 +353,7 @@ async function settle(out: Entered, key?: Unlocks) {
 
 /** Signs in with a passkey, which also opens an encrypted journal if it was allowed to. */
 export async function signInWithPasskey(device: string) {
-  const { out, secrets } = await finish<Entered>(http, null, { device, cookie: true })
+  const { out, secrets } = await arriving(finish<Entered>(http, null, { device, cookie: true }), device)
   const key = out.lock && secrets ? await openLock(secrets.unlock, 'passkey', out.lock) : null
   await settle(out, key ? await hold(key) : undefined)
   return !!key
@@ -378,10 +408,13 @@ export async function toProvider(link?: { username: string; current: string }) {
 }
 /** Hands in what the provider's page sent back. Someone new gets a suggestion for a username, and calls this again with it. */
 export async function fromProvider(ticket: string, device: string, username?: string) {
-  const out = await http.call<Entered | { linked: true; account: Account } | { new: true; username: string }>(
-    'POST',
-    '/api/provider/finish',
-    { ticket, device, cookie: true, username },
+  const out = await arriving(
+    http.call<Entered | { linked: true; account: Account } | { new: true; username: string }>(
+      'POST',
+      '/api/provider/finish',
+      { ticket, device, cookie: true, username },
+    ),
+    device,
   )
   if ('new' in out) return { suggestion: out.username }
   if ('linked' in out) {

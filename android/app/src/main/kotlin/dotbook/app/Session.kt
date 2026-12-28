@@ -755,6 +755,58 @@ class Session(
         a?.let(::remember)
     }
 
+    /**
+     * Deletes the account on the server. To [keep] the journal here, all of it has to be here first, because the
+     * server's copy goes too.
+     */
+    fun deleteAccount(password: String, keep: Boolean) {
+        val me = account ?: return
+        val link = http
+        if (keep) exchange((journal ?: load()).store, Door(link))
+        link.leave(me, password)
+        if (keep) goOnAlone() else main.post { signOut() }
+    }
+
+    /** Takes back that the account was deleted. */
+    fun stay(address: String, left: Leaving, password: String?, device: String) =
+        enter(Http(address), password?.ifEmpty { null }) { it.stay(left, device) }
+
+    /** Whether the journal here is the one of an account that was deleted. */
+    fun has(left: Leaving) = hasJournal && !alone && account?.id == left.account
+
+    /** What is on this phone stays, if it has the journal of that account. */
+    fun eraseNow(address: String, left: Leaving) {
+        Http(address).eraseNow(left)
+        if (has(left)) goOnAlone()
+    }
+
+    private fun goOnAlone() {
+        prefs.edit(commit = true) {
+            putString(HOME, PHONE)
+            forgetAccount()
+        }
+        own.edit(commit = true) {
+            remove(TOKEN)
+            remove(KEY)
+        }
+        key = null
+        lost = false
+        (journal ?: load()).store.part()
+        main.post {
+            syncer?.stop()
+            syncer = null
+            SyncWork.stop(context)
+            account = null
+            syncedAt = 0
+            alone = true
+            state = SyncState.alone
+        }
+    }
+
+    private fun android.content.SharedPreferences.Editor.forgetAccount() {
+        for (k in listOf(HAD_KEY, SYNCED, ACCOUNT, USERNAME, ADMIN, PASSWORD, SEALED, SHELVED)) remove(k)
+    }
+
     /** Also erases the journal from this phone. Without a server that is all there is of it. */
     fun signOut() {
         val link = http
@@ -774,15 +826,8 @@ class Session(
         }
         prefs.edit(commit = true) {
             remove(HOME)
-            remove(HAD_KEY)
             remove(REMINDED)
-            remove(SYNCED)
-            remove(ACCOUNT)
-            remove(USERNAME)
-            remove(ADMIN)
-            remove(PASSWORD)
-            remove(SEALED)
-            remove(SHELVED)
+            forgetAccount()
         }
         key = null
         lost = false

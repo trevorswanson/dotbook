@@ -217,7 +217,7 @@ func (a *Accounts) SetRoom(id string, bytes int64) error {
 	return err
 }
 
-// Remove deletes an account, but not its journal.
+// Remove deletes an account. Its journal is left for Sweep.
 func (a *Accounts) Remove(id string) error {
 	tx, err := a.db.Begin()
 	if err != nil {
@@ -228,6 +228,9 @@ func (a *Accounts) Remove(id string) error {
 		return err
 	}
 	if _, err := tx.Exec(`INSERT INTO leftovers SELECT s.journal FROM shelf s JOIN accounts a ON a.id=s.account WHERE a.id=? AND a.admin=0`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`INSERT INTO leftovers SELECT journal FROM accounts WHERE id=? AND admin=0`, id); err != nil {
 		return err
 	}
 	res, err := tx.Exec(`DELETE FROM accounts WHERE id=? AND admin=0`, id)

@@ -6,6 +6,7 @@ import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -156,6 +157,35 @@ class ScreensTest(private val mode: String) {
         rule.onNodeWithText("Erase this journal").performScrollTo().performClick()
         rule.onNodeWithText("This phone has the only copy", substring = true).assertExists()
         shot("erase")
+    }
+
+    @Test
+    fun deleteAccount() {
+        show(Route.Settings)
+        rule.onNodeWithText("your account can't be deleted", substring = true).assertExists()
+        rule.runOnUiThread { session.account = Account("a2", "dana", false) }
+        rule.onNodeWithText("Delete account").performScrollTo().performClick()
+        shot("delete-account")
+        rule.onNodeWithText("Erase it").performClick()
+        rule.onNodeWithText("Nothing stays here.", substring = true).assertExists()
+    }
+
+    @Test
+    fun aDeletedAccount() {
+        session = Session(RuntimeEnvironment.getApplication()).also { it.today = Demo.TODAY }
+        rule.setContent {
+            DotbookTheme(Look(if (mode == "dark") Theme.dark else Theme.light)) {
+                Box(Modifier.fillMaxSize().paper().padding(24.dp)) {
+                    val until = java.time.LocalDate.parse(Demo.TODAY).plusDays(14)
+                    val ms = until.atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                    Left(session, "", Leaving("a2", "x", ms), rememberTrying(), "", "Phone") {}
+                }
+            }
+        }
+        shot("deleted-account")
+        rule.onNodeWithText("Erase it now").performClick()
+        rule.onNodeWithText("can't be undone", substring = true).assertExists()
+        shot("deleted-account-erase")
     }
 
     @Test
