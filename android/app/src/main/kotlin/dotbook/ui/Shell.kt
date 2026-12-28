@@ -93,6 +93,7 @@ fun Root(session: Session) =
             else if (journal != null) {
                 Shell(session, journal)
                 if (session.back != null) Sheet(session::doneWithProvider) { FromProvider(session) }
+                session.joining?.let { Join(session, it) }
             }
         }
     }
@@ -462,6 +463,7 @@ fun SettingsPage(session: Session, journal: Journal) {
     var me by remember { mutableStateOf("") }
     var server by remember { mutableStateOf("") }
     var leaving by remember { mutableStateOf(false) }
+    var joining by remember { mutableStateOf(false) }
     val context = LocalContext.current
     // After two refusals Android no longer shows the question, so its settings are the only way left.
     val ask =
@@ -491,11 +493,14 @@ fun SettingsPage(session: Session, journal: Journal) {
         Title("Settings")
         if (session.alone)
             Panel("Sync") {
-                Text(
-                    "Off. Your journal is only on this phone.",
+                Row(
                     Modifier.padding(vertical = Size.grid / 2),
-                    style = Type.body,
-                )
+                    Arrangement.spacedBy(Space.m),
+                    Alignment.CenterVertically,
+                ) {
+                    Text("Off. Your journal is only on this phone.", Modifier.weight(1f), style = Type.body)
+                    Btn("Turn on") { joining = true }
+                }
             }
         else SyncPanel(session, journal, waiting, ask::launch)
         Panel("Look", "Only on this phone.") { LookSettings(session.look, session::lookLike) }
@@ -556,6 +561,7 @@ fun SettingsPage(session: Session, journal: Journal) {
             Quiet("App ${BuildConfig.VERSION_NAME}" + if (server.isNotEmpty()) ", server $server" else "")
         }
     }
+    if (joining) Sheet({ joining = false }) { SignIn(session) { joining = false } }
     if (leaving)
         Sheet({ leaving = false }) {
             val alone = remember { session.alone }

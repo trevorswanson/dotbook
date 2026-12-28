@@ -65,6 +65,9 @@ data class Look(
 /** This phone has the journal of [username], which is empty when the account has no name yet. */
 class OtherAccount(val username: String) : java.io.IOException("another account")
 
+/** Signed in, but the journal on this phone hasn't been added to the one that the account has. */
+class Joining(val username: String, internal val finish: () -> Unit, internal val leave: () -> Unit)
+
 /** The link that the browser comes back with: a [ticket], or an [error]. [key] is a box from a [Handoff]. */
 class Back(val ticket: String, val error: String, val key: String = "")
 
@@ -671,7 +674,7 @@ class Session(
                 val handoff = own.getString(HANDOFF, null)
                 val k = handoff?.let(box::open)?.let(Handoff::from)?.open(back?.key.orEmpty())
                 enter(link, journalKey = k) { a }
-                if (handoff != null && a.account?.sealed == true && key == null)
+                if (handoff != null && a.account?.sealed == true && key == null && !alone)
                     say("That passkey can sign in, but was not allowed to open your journal.")
                 null
             }
@@ -688,11 +691,37 @@ class Session(
         val a = s.account
         val had = account
         // Signing in to another account over a journal that is here would send that journal to it.
-        if (alone || hasJournal && !(if (a != null) a.mayTakeOver(had) else had == null || had.admin)) {
+        val joins = alone
+        if (hasJournal && !joins && !(if (a != null) a.mayTakeOver(had) else had == null || had.admin)) {
             runCatching { Http(link.base, s.token).signOut() }
             throw OtherAccount(had?.username.orEmpty())
         }
-        val before = http.takeIf { hasJournal && address == link.base }
+        if (joins && Http(link.base, s.token).wait(Meta(cursor = -1)) > 0) {
+            val ask =
+                Joining(
+                    a?.username.orEmpty(),
+                    { settle(link, s, password, journalKey, true) },
+                    { runCatching { Http(link.base, s.token).signOut() } },
+                )
+            main.post { joining = ask }
+        } else settle(link, s, password, journalKey, joins)
+    }
+
+    /** Set when the account has a journal already, until the person has said whether to add this phone's to it. */
+    var joining by mutableStateOf<Joining?>(null)
+        private set
+
+    /** Runs in the background. */
+    fun join(yes: Boolean) {
+        val j = joining ?: return
+        main.post { joining = null }
+        if (yes) j.finish() else j.leave()
+    }
+
+    private fun settle(link: Http, s: SignedIn, password: String?, journalKey: ByteArray?, joins: Boolean) {
+        val a = s.account
+        val before = http.takeIf { hasJournal && !joins && address == link.base }
+        if (joins) (journal ?: load()).store.join()
         own.edit(commit = true) {
             putString(TOKEN, s.token)
             putString(DEVICE, s.device)
@@ -713,6 +742,7 @@ class Session(
             } // if not, the app asks for the password again
         main.post {
             hasJournal = true
+            alone = false
             state = SyncState.syncing
             syncer?.stop()
             syncer = null

@@ -170,7 +170,11 @@ request carries a protocol number, and the server keeps accepting older ones.
 The Android app can be used without a server. It is the same journal with the sync left out, so every page, widget and
 reminder works as usual. Such a phone keeps no list of changes to send, which would otherwise hold a second copy of
 everything. It erases the words of deleted entries after 30 days by itself, and makes up the name that its stamps end in.
-It can't be signed in to an account yet: the rule below about whose journal a device has doesn't cover it.
+
+**Turning on sync** signs in and then sends everything, as after a restored backup. This journal never belonged to an account,
+so the rule about whose journal a device has doesn't apply. Instead the app asks before anything is sent, if the
+account has a journal already: the two become one and can't be taken apart. Where both have an answer in the same review,
+the server keeps the earlier one as a conflict. Habits have ids of their own, so one that is in both shows twice.
 
 ## Copies outside the server
 

@@ -23,6 +23,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.withStyle
 import dotbook.app.HomeNetwork
+import dotbook.app.Joining
 import dotbook.app.OtherAccount
 import dotbook.app.Session
 import dotbook.core.*
@@ -250,14 +251,17 @@ fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(Size.grid)) {
         Text(
-            if (again) "Sign in again" else "Dotbook",
+            if (again) "Sign in again" else if (session.alone) "Turn on sync" else "Dotbook",
             Modifier.semantics { heading() },
-            style = if (again) Type.title else Type.display,
+            style = if (again || session.alone) Type.title else Type.display,
         )
         if (step == Step.address) {
             if (!again)
                 Text(
-                    "Keep your journal on your own server, with a copy on every device. Or keep it only on this phone.",
+                    if (session.alone)
+                        "Your journal stays on this phone, and your server gets a copy for your other devices."
+                    else
+                        "Keep your journal on your own server, with a copy on every device. Or keep it only on this phone.",
                     style = Type.body,
                 )
             Column {
@@ -283,7 +287,7 @@ fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
                 enabled = !t.busy,
                 onClick = ::reach,
             )
-            if (!again)
+            if (!again && !session.hasJournal)
                 Column {
                     Btn("Use only this phone", Modifier.fillMaxWidth(), enabled = !t.busy) { session.startAlone() }
                     Quiet("No server and no account.")
@@ -344,6 +348,43 @@ fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
     }
 }
 
+/** The account has a journal already. Nothing has been sent yet. */
+@Composable
+internal fun Join(session: Session, joining: Joining) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    fun answer(yes: Boolean) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching { session.join(yes) }.isSuccess }
+            busy = false
+            if (!ok) session.say("That did not work. Try again.")
+        }
+    }
+    Sheet({ answer(false) }) {
+        Text("Add your journal to that account?", Modifier.semantics { heading() }, style = Type.title)
+        Text(
+            buildAnnotatedString {
+                append("The account ")
+                if (joining.username.isNotEmpty()) {
+                    withStyle(Type.strong.toSpanStyle()) { append(joining.username) }
+                    append(" ")
+                }
+                append(
+                    "has a journal already. The two become one on all its devices, and can't be taken apart again. A habit that is in both shows twice."
+                )
+            },
+            Modifier.padding(vertical = Space.m),
+            style = Type.body,
+        )
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.s, Alignment.End)) {
+            Btn("Cancel", enabled = !busy) { answer(false) }
+            Btn("Add it", primary = true, enabled = !busy) { answer(true) }
+        }
+    }
+}
+
 /** Opens the browser, which knows the passkeys for the server's address. */
 @Composable
 internal fun WithPasskey(session: Session, address: String, t: Trying, onDone: () -> Unit) {
@@ -370,7 +411,7 @@ fun FromProvider(session: Session) {
     fun finish(name: String) =
         t.go(address, TOO_LATE, { session.fromProvider(back.ticket, device, name) }) {
             if (it == null) session.doneWithProvider()
-            else if (session.hasJournal)
+            else if (session.hasJournal && !session.alone)
                 t.problem =
                     "There is no account for that sign-in yet, and this phone has the journal of ${session.account?.username.orEmpty().ifEmpty { "another account" }}. Sign out in Settings before you use another account here."
             else {
@@ -475,8 +516,8 @@ private fun Claim(session: Session, address: String, t: Trying, onDone: () -> Un
             secret = true,
         )
         Labeled("Username", username, { username = it }, content = ContentType.NewUsername, type = KeyboardType.Email)
-        FreshFields(fresh, go = if (session.hasJournal) ::go else null)
-        if (!session.hasJournal) Labeled("Name this device", device, { device = it.take(60) })
+        FreshFields(fresh, go = if (session.hasJournal && !session.alone) ::go else null)
+        if (!session.hasJournal || session.alone) Labeled("Name this device", device, { device = it.take(60) })
         Trouble(t)
         Btn(
             if (t.busy) "Setting up" else "Set up the account",

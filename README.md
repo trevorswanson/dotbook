@@ -144,8 +144,8 @@ to follow the dev builds. Or add this repository's address there yourself, with 
 source" set to "Version from release title". You can also download the APK from
 [the dev release](https://github.com/trevorswanson/dotbook/releases/tag/dev). Android 8 or later.
 
-Enter your server's address, or choose "Use only this phone" for a journal without a server. A journal kept that way can't be
-moved to a server yet. Android's backup includes the journal in both cases, if backup is on and the phone has a screen lock.
+Enter your server's address, or choose "Use only this phone" for a journal without a server. You can turn on
+sync later under Settings. Android's backup includes the journal in both cases, if backup is on and the phone has a screen lock.
 Settings, Backup also exports it to a file, which is not encrypted, and imports one.
 
 From Android 17, allow "nearby devices" when it asks: that is how an app may reach a server on your home network. To log

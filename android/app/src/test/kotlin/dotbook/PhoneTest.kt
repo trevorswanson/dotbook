@@ -160,13 +160,65 @@ class PhoneTest {
         assertFalse(app.getDatabasePath(SqlDisk.FILE).exists())
     }
 
+    private fun alonePhone(entry: String) =
+        Session(app).also { phone ->
+            phone.shown()
+            phone.startAlone()
+            until("the journal") { phone.journal != null }
+            phone.journal!!.add(Captured(entry), Kind.note, "d/" + phone.today, phone.today)
+        }
+
+    private fun onTheServer(): Journal {
+        val link = Http(address, Http(address).signInWithServerPassword("a long password", "Laptop").token)
+        return Journal(Store(Clock("laptop"), MemoryDisk())).also { exchange(it.store, link) }
+    }
+
     @Test
-    fun aJournalOnlyHereIsNotSentToAnAccount() {
-        val phone = Session(app)
-        phone.startAlone()
-        until("the journal") { phone.journal != null }
-        assertThrows(OtherAccount::class.java) { phone.signIn(address, null, "a long password", "Test phone") }
+    fun turnOnSync() {
+        val phone = alonePhone("Written alone")
+        phone.signIn(address, null, "a long password", "Test phone")
+        until("the push") { phone.state == SyncState.synced && phone.journal!!.store.waiting == 0 }
+        assertNull(phone.joining)
+        assertFalse(phone.alone)
+        assertEquals(listOf("Written alone"), onTheServer().items().map { it.text })
+        phone.journal!!.add(Captured("Afterwards"), Kind.note, "d/" + phone.today, phone.today)
+        until("the next push") { phone.journal!!.store.waiting == 0 }
+        assertEquals(2, onTheServer().items().size)
+        phone.hidden()
+        val later = Session(app)
+        assertFalse(later.alone)
+        assertEquals(2, later.journalNow()!!.items().size)
+        later.signOut()
+    }
+
+    /** Two journals become one, but only when the person says so. */
+    @Test
+    fun turnOnSyncInAnAccountWithAJournal() {
+        val laptop = Http(address, Http(address).signInWithServerPassword("a long password", "Laptop").token)
+        val there = Journal(Store(Clock("laptop"), MemoryDisk()))
+        there.add(Captured("On the server"), Kind.note, "d/2026-12-25", "2026-12-25")
+        there.answer("w2026-12-21", 0, "From the laptop")
+        exchange(there.store, laptop)
+
+        val phone = alonePhone("Written alone")
+        phone.journal!!.answer("w2026-12-21", 0, "From the phone")
+        phone.signIn(address, null, "a long password", "Test phone")
+        until("the question") { phone.joining != null }
         assertTrue(phone.alone)
+        phone.join(false)
+        until("the answer") { phone.joining == null }
+        assertEquals("nothing was sent", listOf("On the server"), onTheServer().items().map { it.text })
+        assertEquals(listOf("Written alone"), phone.journal!!.items().map { it.text })
+
+        phone.signIn(address, null, "a long password", "Test phone")
+        until("the question again") { phone.joining != null }
+        phone.join(true)
+        until("the push") { phone.state == SyncState.synced && phone.journal!!.store.waiting == 0 }
+        val both = setOf("On the server", "Written alone")
+        assertEquals(both, phone.journal!!.items().map { it.text }.toSet())
+        assertEquals(both, onTheServer().items().map { it.text }.toSet())
+        assertEquals("neither answer is lost", 1, onTheServer().conflicts().size)
+        phone.signOut()
     }
 
     /** What Android's backup leaves out, see res/xml/backup.xml. */
