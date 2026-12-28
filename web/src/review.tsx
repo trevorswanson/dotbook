@@ -147,7 +147,9 @@ export function ReviewPage({ kind, period }: { kind: 'w' | 'm'; period: string }
   const events = journal.written('event', from, to)
   const ideas = journal.written('note', from, to).filter((i) => i.idea || i.star)
   const onDay = (i: Item) => dayLabel(dayOn(i)!, now)
-  const cutoff = next < now ? next : now
+  // On its last day the period is as good as over: what is still open then has to be decided on too.
+  const closing = now === to
+  const cutoff = now < to ? now : next
   const target = kind === 'm' ? addMonths(period, 1) : undefined
   const find = () =>
     kind === 'w'
@@ -194,7 +196,7 @@ export function ReviewPage({ kind, period }: { kind: 'w' | 'm'; period: string }
       <Group title="Ideas and starred notes" items={ideas} hint={onDay} />
 
       <Step>{kind === 'w' ? 'Decide what comes along' : `Set up ${monthName(target!).split(' ')[0]}`}</Step>
-      <Sorter key={id} find={find} month={target} done="No open tasks left behind." />
+      <Sorter key={id} find={find} month={target} onto={closing ? next : now} done="No open tasks left behind." />
 
       {habits.length > 0 && (
         <>

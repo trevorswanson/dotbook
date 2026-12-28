@@ -112,6 +112,8 @@ anything is on one of its days, in its list or in its part of the future log.
 
 The Review tab asks for what is due (open tasks from earlier days, and last week and last month if something was logged in
 them and they aren't reviewed) and otherwise starts with the reviews: a year at a time, one row for each month with the weeks that start in it, back to the first page.
+A review asks about the open tasks from days before today. On the last day of its week or month it asks about today's too, since the
+evening reminder comes while that day is still going, and a weekly review then carries tasks to tomorrow.
 Reviews are kept by the first day of their week, so those from before a change of "Week starts on" stay in their row.
 
 ### Settings

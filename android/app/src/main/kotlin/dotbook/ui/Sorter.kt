@@ -16,7 +16,10 @@ import dotbook.core.*
 
 private class Option(val name: String, val run: () -> Unit)
 
-/** Migration: one bullet at a time, one decision each. Every decision can be undone. */
+/**
+ * Migration: one bullet at a time, one decision each. Every decision can be undone. [onto] is the day that bullets are
+ * carried to: today, or tomorrow when today is what is being closed.
+ */
 @Composable
 fun Sorter(
     session: Session,
@@ -24,12 +27,12 @@ fun Sorter(
     month: String? = null,
     done: String,
     onOpen: (String) -> Unit,
+    onto: String = session.today,
     find: () -> List<Item>,
 ) {
     val p = palette
     val today = session.today
-    val now = monthOf(today)
-    val target = month ?: now
+    val target = month ?: monthOf(onto)
     var skipped by rememberSaveable { mutableStateOf(listOf<String>()) }
     var count by rememberSaveable { mutableIntStateOf(0) }
     var later by remember { mutableStateOf(false) }
@@ -65,9 +68,13 @@ fun Sorter(
     }
     fun moveTo(log: String) = act("Moved to ${journal.pageName(log, today)}") { journal.move(item.id, log, today) }
     val options = buildList {
-        if (target == now) add(Option("Today") { act("Moved to today") { journal.move(item.id, "d/$today", today) } })
+        if (target == monthOf(onto)) {
+            val day = dayLabel(onto, today)
+            add(Option(day) { act("Moved to ${day.lowercase()}") { journal.move(item.id, "d/$onto", today) } })
+        }
         item.date
-            ?.takeIf { !item.by && item.log != "d/$it" && (it > today || (it < today && item.kind != Kind.task)) }
+            ?.takeIf { !item.by && item.log != "d/$it" && it != onto }
+            ?.takeIf { it > today || (it < today && item.kind != Kind.task) }
             ?.let { d ->
                 add(
                     Option(dayLabel(d, today)) {

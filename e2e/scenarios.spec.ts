@@ -2,6 +2,7 @@
 // this checks that the screens follow them. The journal is shared, so each test uses its own words.
 import { expect, type Page, test } from '@playwright/test'
 import { log, open, phone, row, synced } from './helpers'
+import { NOW } from './seed'
 
 test.describe.configure({ mode: 'default' })
 let page: Page
@@ -276,6 +277,24 @@ test('a weekly review', async () => {
   await expect(page.getByLabel('What went well?')).toHaveValue('The kitchen moved along')
   await button('Open this review again').click()
   await expect(button('Finish review')).toBeVisible()
+})
+
+test('a review on the last day includes that day', async () => {
+  await page.clock.setSystemTime(new Date('2027-03-14T20:00:00-04:00'))
+  await goto('/')
+  await log(page, 'Water the tomatoes', 'Task')
+  await goto('/review/w/2027-03-08')
+  const card = page.locator('.sorter .card')
+  await expect(card).toBeVisible()
+  await expect(page.locator('.decide').getByRole('button', { name: 'Today' })).toHaveCount(0)
+  // Older ones come first
+  while (!(await card.innerText()).includes('Water the tomatoes')) await button('Skip for now').click()
+  await page.locator('.decide').getByRole('button', { name: 'Tomorrow' }).click()
+  await expect(page.locator('.toast')).toContainText('Moved to tomorrow')
+  await expect(page.locator('.sorted')).toContainText('One decision made.')
+  await goto('/day/2027-03-15')
+  await expect(row(page, 'Water the tomatoes')).toHaveCount(1)
+  await page.clock.setSystemTime(NOW)
 })
 
 test('the logging box is on every page and follows it', async () => {

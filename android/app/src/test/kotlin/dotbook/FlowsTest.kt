@@ -37,7 +37,7 @@ class FlowsTest {
     private lateinit var journal: Journal
     private val today = Demo.TODAY // a Wednesday
 
-    private fun show(route: Route = Route.Day(null), fill: Journal.() -> Unit = {}) {
+    private fun show(route: Route = Route.Day(null), today: String = this.today, fill: Journal.() -> Unit = {}) {
         journal = Journal(Store(Clock("test"), MemoryDisk())).also(fill)
         session = Session(RuntimeEnvironment.getApplication()).also { it.useForTest(journal, today) }
         rule.setContent { DotbookTheme(session.look) { Shell(session, journal, route) } }
@@ -51,6 +51,9 @@ class FlowsTest {
     }
 
     private val isTab = SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Tab)
+
+    private val isButton =
+        SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button)
 
     private fun press(text: String) {
         reach(rule.onNode(hasText(text) and hasClickAction() and !isTab)).performClick()
@@ -282,7 +285,7 @@ class FlowsTest {
 
     @Test
     fun aWeeklyReview() {
-        show(Route.Review("w:2027-03-01"), Demo::fill)
+        show(Route.Review("w:2027-03-01"), fill = Demo::fill)
         rule.onNodeWithText("Dinner at Lena and Jo").assertExists()
         rule
             .onNodeWithContentDescription("What went well?")
@@ -292,6 +295,45 @@ class FlowsTest {
         assertEquals("The kitchen moved along", journal.review("w:2027-03-01").answers[0])
         assertNotNull(journal.review("w:2027-03-01").done)
         assertEquals("back on today", 1, shown("Wednesday"))
+    }
+
+    @Test
+    fun aReviewOnTheLastDayIncludesThatDay() {
+        show(Route.Review("w:2027-03-08"), "2027-03-14") {
+            add(Captured("From Friday"), Kind.task, "d/2027-03-12", "2027-03-12")
+            add(Captured("From Sunday"), Kind.task, "d/2027-03-14", "2027-03-14")
+        }
+        for (text in listOf("From Friday", "From Sunday")) {
+            rule.onNodeWithText(text).assertExists()
+            // The task's card and the rows under Look ahead name days too, but aren't buttons.
+            rule.onNode(hasText("Today") and isButton).assertDoesNotExist()
+            reach(rule.onNode(hasText("Tomorrow") and isButton)).performClick()
+            rule.waitForIdle()
+            assertEquals("d/2027-03-15", item(text).log)
+        }
+        rule.onNodeWithText("No open tasks left behind. 2 decisions made.").assertExists()
+    }
+
+    @Test
+    fun aReviewBeforeTheLastDayLeavesTodayAlone() {
+        show(Route.Review("w:2027-03-08"), "2027-03-13") {
+            add(Captured("From Friday"), Kind.task, "d/2027-03-12", "2027-03-12")
+            add(Captured("From Saturday"), Kind.task, "d/2027-03-13", "2027-03-13")
+        }
+        press("Today")
+        assertEquals("d/2027-03-13", item("From Friday").log)
+        rule.onNodeWithText("No open tasks left behind. One decision made.").assertExists()
+    }
+
+    @Test
+    fun aMonthlyReviewOnTheLastDayIncludesThatDay() {
+        show(Route.Review("m:2027-03"), "2027-03-31") {
+            add(Captured("From the last day"), Kind.task, "d/2027-03-31", "2027-03-31")
+        }
+        rule.onNodeWithText("From the last day").assertExists()
+        press("April tasks")
+        assertEquals("m/2027-04", item("From the last day").log)
+        rule.onNodeWithText("No open tasks left behind. One decision made.").assertExists()
     }
 
     @Test
@@ -366,7 +408,7 @@ class FlowsTest {
 
     @Test
     fun allMonths() {
-        show(Route.Month(null), Demo::fill)
+        show(Route.Month(null), fill = Demo::fill)
         icon("All months")
         rule.onNodeWithContentDescription("March 2027, now, open, has entries").assertExists()
         icon("Later year")
@@ -381,7 +423,7 @@ class FlowsTest {
 
     @Test
     fun pastReviews() {
-        show(Route.Reviews, Demo::fill)
+        show(Route.Reviews, fill = Demo::fill)
         rule.onNodeWithContentDescription("Week of February 15, not reviewed").assertExists()
         rule.onNodeWithContentDescription("Week of March 15, not reviewed").assertDoesNotExist()
         icon("Previous year")
@@ -535,7 +577,7 @@ class FlowsTest {
 
     @Test
     fun howItLooksAndHowTimesRead() {
-        show(Route.Settings, Demo::fill)
+        show(Route.Settings, fill = Demo::fill)
         press("Dark")
         press("Large")
         press("Compact")
