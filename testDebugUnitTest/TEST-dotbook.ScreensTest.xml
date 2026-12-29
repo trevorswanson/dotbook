@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dotbook.ScreensTest" tests="96" skipped="0" failures="0" errors="0" timestamp="2026-12-29T13:22:39.192Z" hostname="ip-10-0-128-146" time="22.013">
+  <properties/>
+  <testcase name="keepADateOnToday[light]" classname="dotbook.ScreensTest" time="0.543"/>
+  <testcase name="narrowMonth[light]" classname="dotbook.ScreensTest" time="0.382"/>
+  <testcase name="collection[light]" classname="dotbook.ScreensTest" time="0.166"/>
+  <testcase name="encrypt[light]" classname="dotbook.ScreensTest" time="1.048"/>
+  <testcase name="startAgain[light]" classname="dotbook.ScreensTest" time="0.323"/>
+  <testcase name="habitBoxesFitBetweenTheDots[light]" classname="dotbook.ScreensTest" time="0.133"/>
+  <testcase name="bullet[light]" classname="dotbook.ScreensTest" time="0.281"/>
+  <testcase name="future[light]" classname="dotbook.ScreensTest" time="0.144"/>
+  <testcase name="narrowReview[light]" classname="dotbook.ScreensTest" time="0.154"/>
+  <testcase name="months[light]" classname="dotbook.ScreensTest" time="0.25"/>
+  <testcase name="onTheGridWithSmallText[light]" classname="dotbook.ScreensTest" time="0.174"/>
+  <testcase name="todayStaysAsItWasScrolled[light]" classname="dotbook.ScreensTest" time="0.304"/>
+  <testcase name="signIn[light]" classname="dotbook.ScreensTest" time="0.336"/>
+  <testcase name="unlock[light]" classname="dotbook.ScreensTest" time="0.303"/>
+  <testcase name="settingsAlone[light]" classname="dotbook.ScreensTest" time="0.586"/>
+  <testcase name="captureTaskEventNote[light]" classname="dotbook.ScreensTest" time="0.141"/>
+  <testcase name="widgetLook[light]" classname="dotbook.ScreensTest" time="0.365"/>
+  <testcase name="reviewed[light]" classname="dotbook.ScreensTest" time="0.136"/>
+  <testcase name="calendar[light]" classname="dotbook.ScreensTest" time="0.204"/>
+  <testcase name="turnedOff[light]" classname="dotbook.ScreensTest" time="0.204"/>
+  <testcase name="onTheGrid[light]" classname="dotbook.ScreensTest" time="0.118"/>
+  <testcase name="week[light]" classname="dotbook.ScreensTest" time="0.126"/>
+  <testcase name="backFromReview[light]" classname="dotbook.ScreensTest" time="0.247"/>
+  <testcase name="month[light]" classname="dotbook.ScreensTest" time="0.203"/>
+  <testcase name="today[light]" classname="dotbook.ScreensTest" time="0.132"/>
+  <testcase name="captureWithADate[light]" classname="dotbook.ScreensTest" time="0.154"/>
+  <testcase name="oldJournal[light]" classname="dotbook.ScreensTest" time="0.264"/>
+  <testcase name="anyDayCanStartTheWeek[light]" classname="dotbook.ScreensTest" time="0.15"/>
+  <testcase name="swipingTurnsTheDays[light]" classname="dotbook.ScreensTest" time="0.248"/>
+  <testcase name="theLastSyncIsShown[light]" classname="dotbook.ScreensTest" time="0.204"/>
+  <testcase name="changePassword[light]" classname="dotbook.ScreensTest" time="0.32"/>
+  <testcase name="compact[light]" classname="dotbook.ScreensTest" time="0.322"/>
+  <testcase name="settingsWithAWidget[light]" classname="dotbook.ScreensTest" time="0.142"/>
+  <testcase name="reviews[light]" classname="dotbook.ScreensTest" time="0.107"/>
+  <testcase name="quickSwipesAllCount[light]" classname="dotbook.ScreensTest" time="2.946"/>
+  <testcase name="settingsWithoutAWidget[light]" classname="dotbook.ScreensTest" time="0.056"/>
+  <testcase name="compactIsOnTheGrid[light]" classname="dotbook.ScreensTest" time="0.239"/>
+  <testcase name="onTheGridWithLargeText[light]" classname="dotbook.ScreensTest" time="0.069"/>
+  <testcase name="settings[light]" classname="dotbook.ScreensTest" time="0.168"/>
+  <testcase name="migrateADay[light]" classname="dotbook.ScreensTest" time="0.135"/>
+  <testcase name="compactIsOnTheGridWithLargeText[light]" classname="dotbook.ScreensTest" time="0.211"/>
+  <testcase name="finishAndTick[light]" classname="dotbook.ScreensTest" time="0.049"/>
+  <testcase name="narrowDay[light]" classname="dotbook.ScreensTest" time="0.079"/>
+  <testcase name="collections[light]" classname="dotbook.ScreensTest" time="0.097"/>
+  <testcase name="theNoticeSitsOnTheLoggingBox[light]" classname="dotbook.ScreensTest" time="0.119"/>
+  <testcase name="theBoxGrowsToThreeLines[light]" classname="dotbook.ScreensTest" time="0.116"/>
+  <testcase name="signInAtTheProvider[light]" classname="dotbook.ScreensTest" time="0.248"/>
+  <testcase name="monthOpensAtToday[light]" classname="dotbook.ScreensTest" time="0.158"/>
+  <testcase name="keepADateOnToday[dark]" classname="dotbook.ScreensTest" time="0.059"/>
+  <testcase name="narrowMonth[dark]" classname="dotbook.ScreensTest" time="0.107"/>
+  <testcase name="collection[dark]" classname="dotbook.ScreensTest" time="0.098"/>
+  <testcase name="encrypt[dark]" classname="dotbook.ScreensTest" time="0.581"/>
+  <testcase name="startAgain[dark]" classname="dotbook.ScreensTest" time="0.189"/>
+  <testcase name="habitBoxesFitBetweenTheDots[dark]" classname="dotbook.ScreensTest" time="0.08"/>
+  <testcase name="bullet[dark]" classname="dotbook.ScreensTest" time="0.152"/>
+  <testcase name="future[dark]" classname="dotbook.ScreensTest" time="0.1"/>
+  <testcase name="narrowReview[dark]" classname="dotbook.ScreensTest" time="0.087"/>
+  <testcase name="months[dark]" classname="dotbook.ScreensTest" time="0.139"/>
+  <testcase name="onTheGridWithSmallText[dark]" classname="dotbook.ScreensTest" time="0.049"/>
+  <testcase name="todayStaysAsItWasScrolled[dark]" classname="dotbook.ScreensTest" time="0.074"/>
+  <testcase name="signIn[dark]" classname="dotbook.ScreensTest" time="0.386"/>
+  <testcase name="unlock[dark]" classname="dotbook.ScreensTest" time="0.212"/>
+  <testcase name="settingsAlone[dark]" classname="dotbook.ScreensTest" time="0.4"/>
+  <testcase name="captureTaskEventNote[dark]" classname="dotbook.ScreensTest" time="0.069"/>
+  <testcase name="widgetLook[dark]" classname="dotbook.ScreensTest" time="0.29"/>
+  <testcase name="reviewed[dark]" classname="dotbook.ScreensTest" time="0.102"/>
+  <testcase name="calendar[dark]" classname="dotbook.ScreensTest" time="0.133"/>
+  <testcase name="turnedOff[dark]" classname="dotbook.ScreensTest" time="0.174"/>
+  <testcase name="onTheGrid[dark]" classname="dotbook.ScreensTest" time="0.05"/>
+  <testcase name="week[dark]" classname="dotbook.ScreensTest" time="0.135"/>
+  <testcase name="backFromReview[dark]" classname="dotbook.ScreensTest" time="0.202"/>
+  <testcase name="month[dark]" classname="dotbook.ScreensTest" time="0.174"/>
+  <testcase name="today[dark]" classname="dotbook.ScreensTest" time="0.099"/>
+  <testcase name="captureWithADate[dark]" classname="dotbook.ScreensTest" time="0.115"/>
+  <testcase name="oldJournal[dark]" classname="dotbook.ScreensTest" time="0.199"/>
+  <testcase name="anyDayCanStartTheWeek[dark]" classname="dotbook.ScreensTest" time="0.046"/>
+  <testcase name="swipingTurnsTheDays[dark]" classname="dotbook.ScreensTest" time="0.091"/>
+  <testcase name="theLastSyncIsShown[dark]" classname="dotbook.ScreensTest" time="0.171"/>
+  <testcase name="changePassword[dark]" classname="dotbook.ScreensTest" time="0.226"/>
+  <testcase name="compact[dark]" classname="dotbook.ScreensTest" time="0.247"/>
+  <testcase name="settingsWithAWidget[dark]" classname="dotbook.ScreensTest" time="0.117"/>
+  <testcase name="reviews[dark]" classname="dotbook.ScreensTest" time="0.099"/>
+  <testcase name="quickSwipesAllCount[dark]" classname="dotbook.ScreensTest" time="1.423"/>
+  <testcase name="settingsWithoutAWidget[dark]" classname="dotbook.ScreensTest" time="0.031"/>
+  <testcase name="compactIsOnTheGrid[dark]" classname="dotbook.ScreensTest" time="0.191"/>
+  <testcase name="onTheGridWithLargeText[dark]" classname="dotbook.ScreensTest" time="0.042"/>
+  <testcase name="settings[dark]" classname="dotbook.ScreensTest" time="0.157"/>
+  <testcase name="migrateADay[dark]" classname="dotbook.ScreensTest" time="0.111"/>
+  <testcase name="compactIsOnTheGridWithLargeText[dark]" classname="dotbook.ScreensTest" time="0.163"/>
+  <testcase name="finishAndTick[dark]" classname="dotbook.ScreensTest" time="0.038"/>
+  <testcase name="narrowDay[dark]" classname="dotbook.ScreensTest" time="0.099"/>
+  <testcase name="collections[dark]" classname="dotbook.ScreensTest" time="0.096"/>
+  <testcase name="theNoticeSitsOnTheLoggingBox[dark]" classname="dotbook.ScreensTest" time="0.097"/>
+  <testcase name="theBoxGrowsToThreeLines[dark]" classname="dotbook.ScreensTest" time="0.101"/>
+  <testcase name="signInAtTheProvider[dark]" classname="dotbook.ScreensTest" time="0.26"/>
+  <testcase name="monthOpensAtToday[dark]" classname="dotbook.ScreensTest" time="0.12"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[System.logW: A resource failed to call close. 
+System.logW: A resource failed to call close. 
+System.logW: A resource failed to call close. 
+System.logW: A resource failed to call SQLiteConnectionPool.close. 
+System.logW: A resource failed to call SQLiteConnection.close. 
+System.logW: A resource failed to call SQLiteConnection.close. 
+System.logW: A resource failed to call SQLiteConnectionPool.close. 
+System.logW: A resource failed to call SQLiteConnection.close. 
+System.logW: A resource failed to call SQLiteConnection.close. 
+Exception in thread "pool-48-thread-2" java.lang.ClassCastException: class android.app.Application cannot be cast to class dotbook.app.App (android.app.Application and dotbook.app.App are in unnamed module of loader org.robolectric.internal.AndroidSandbox$SdkSandboxClassLoader @66fdec9)
+	at dotbook.app.SessionKt.getSession(Session.kt:86)
+	at dotbook.app.HomeWidget.onReceive$lambda$0(HomeWidget.kt:25)
+	at dotbook.app.HomeWidget.work$lambda$0(HomeWidget.kt:33)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+Exception in thread "pool-48-thread-3" java.lang.ClassCastException: class android.app.Application cannot be cast to class dotbook.app.App (android.app.Application and dotbook.app.App are in unnamed module of loader org.robolectric.internal.AndroidSandbox$SdkSandboxClassLoader @66fdec9)
+	at dotbook.app.SessionKt.getSession(Session.kt:86)
+	at dotbook.app.HomeWidget.onReceive$lambda$0(HomeWidget.kt:25)
+	at dotbook.app.HomeWidget.work$lambda$0(HomeWidget.kt:33)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+]]></system-err>
+</testsuite>

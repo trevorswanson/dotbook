@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dotbook.HabitsWidgetTest" tests="17" skipped="0" failures="0" errors="0" timestamp="2026-12-29T13:22:10.157Z" hostname="ip-10-0-128-146" time="13.638">
+  <properties/>
+  <testcase name="darkOnALightPhone" classname="dotbook.HabitsWidgetTest" time="4.386"/>
+  <testcase name="pressingTwiceIsNotUndoing" classname="dotbook.HabitsWidgetTest" time="0.035"/>
+  <testcase name="narrow" classname="dotbook.HabitsWidgetTest" time="0.37"/>
+  <testcase name="theTitleOpensTheHabits" classname="dotbook.HabitsWidgetTest" time="0.024"/>
+  <testcase name="aStaleWidgetChangesNothing" classname="dotbook.HabitsWidgetTest" time="0.013"/>
+  <testcase name="nothingToShow" classname="dotbook.HabitsWidgetTest" time="0.231"/>
+  <testcase name="theLauncherCanDrawIt" classname="dotbook.HabitsWidgetTest" time="0.341"/>
+  <testcase name="aNarrowOneShowsFewerDays" classname="dotbook.HabitsWidgetTest" time="0.647"/>
+  <testcase name="preview" classname="dotbook.HabitsWidgetTest" time="0.377"/>
+  <testcase name="countsOnlyThisWeek" classname="dotbook.HabitsWidgetTest" time="0.033"/>
+  <testcase name="dark" classname="dotbook.HabitsWidgetTest" time="0.403"/>
+  <testcase name="large" classname="dotbook.HabitsWidgetTest" time="0.296"/>
+  <testcase name="light" classname="dotbook.HabitsWidgetTest" time="0.281"/>
+  <testcase name="theWeekOrTheLastDaysThatFit" classname="dotbook.HabitsWidgetTest" time="0.029"/>
+  <testcase name="theLauncherOpensItsSettings" classname="dotbook.HabitsWidgetTest" time="1.619"/>
+  <testcase name="aBoxForEachDay" classname="dotbook.HabitsWidgetTest" time="0.153"/>
+  <testcase name="theLauncherCanDrawIt[26]" classname="dotbook.HabitsWidgetTest" time="3.033"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[Exception in thread "pool-48-thread-1" java.lang.ClassCastException: class android.app.Application cannot be cast to class dotbook.app.App (android.app.Application and dotbook.app.App are in unnamed module of loader org.robolectric.internal.AndroidSandbox$SdkSandboxClassLoader @66fdec9)
+	at dotbook.app.SessionKt.getSession(Session.kt:86)
+	at dotbook.app.HomeWidget.onReceive$lambda$0(HomeWidget.kt:25)
+	at dotbook.app.HomeWidget.work$lambda$0(HomeWidget.kt:33)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+Exception in thread "pool-59-thread-1" java.lang.ClassCastException: class android.app.Application cannot be cast to class dotbook.app.App (android.app.Application and dotbook.app.App are in unnamed module of loader org.robolectric.internal.AndroidSandbox$SdkSandboxClassLoader @77b14724)
+	at dotbook.app.SessionKt.getSession(Session.kt:86)
+	at dotbook.app.HomeWidget.onReceive$lambda$0(HomeWidget.kt:25)
+	at dotbook.app.HomeWidget.work$lambda$0(HomeWidget.kt:33)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+]]></system-err>
+</testsuite>

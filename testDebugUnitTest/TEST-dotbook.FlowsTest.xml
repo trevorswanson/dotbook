@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dotbook.FlowsTest" tests="31" skipped="0" failures="0" errors="0" timestamp="2026-12-29T13:21:44.411Z" hostname="ip-10-0-128-146" time="25.717">
+  <properties/>
+  <testcase name="howItLooksAndHowTimesRead" classname="dotbook.FlowsTest" time="8.799"/>
+  <testcase name="dropPickUpDeleteUndo" classname="dotbook.FlowsTest" time="1.089"/>
+  <testcase name="midnight" classname="dotbook.FlowsTest" time="0.335"/>
+  <testcase name="aWarningOnlyWhenSyncNeedsSomething" classname="dotbook.FlowsTest" time="0.223"/>
+  <testcase name="habits" classname="dotbook.FlowsTest" time="1.086"/>
+  <testcase name="swipingBackShowsWhereItLeads" classname="dotbook.FlowsTest" time="0.686"/>
+  <testcase name="theLoggingBoxIsOnEveryPageAndFollowsIt" classname="dotbook.FlowsTest" time="1.147"/>
+  <testcase name="aDeadlineStaysPut" classname="dotbook.FlowsTest" time="0.361"/>
+  <testcase name="aMonthlyReviewOnTheLastDayIncludesThatDay" classname="dotbook.FlowsTest" time="0.177"/>
+  <testcase name="settingUpAMonth" classname="dotbook.FlowsTest" time="0.34"/>
+  <testcase name="aTimeOnTodayAndAnotherKind" classname="dotbook.FlowsTest" time="0.702"/>
+  <testcase name="allMonths" classname="dotbook.FlowsTest" time="0.457"/>
+  <testcase name="twoVersions" classname="dotbook.FlowsTest" time="0.279"/>
+  <testcase name="aDatedEntryIsOnItsDayAndNowhereElse" classname="dotbook.FlowsTest" time="2.169"/>
+  <testcase name="aTappedReminderOpensItsReview" classname="dotbook.FlowsTest" time="0.203"/>
+  <testcase name="pastReviews" classname="dotbook.FlowsTest" time="0.378"/>
+  <testcase name="backGoesThroughEveryPageOpened" classname="dotbook.FlowsTest" time="0.17"/>
+  <testcase name="aReviewOnTheLastDayIncludesThatDay" classname="dotbook.FlowsTest" time="0.152"/>
+  <testcase name="anEntryFromTheHomeScreenOpensOverToday" classname="dotbook.FlowsTest" time="0.288"/>
+  <testcase name="thePensComeOutWhenWritingStarts" classname="dotbook.FlowsTest" time="0.191"/>
+  <testcase name="reviewsShowWhatIsDueAndNothingElse" classname="dotbook.FlowsTest" time="0.214"/>
+  <testcase name="theCalendar" classname="dotbook.FlowsTest" time="0.524"/>
+  <testcase name="orderAndNesting" classname="dotbook.FlowsTest" time="0.714"/>
+  <testcase name="whatIsTypedStaysOnTheWayToAnotherPage" classname="dotbook.FlowsTest" time="0.248"/>
+  <testcase name="aReviewBeforeTheLastDayLeavesTodayAlone" classname="dotbook.FlowsTest" time="0.185"/>
+  <testcase name="futureLog" classname="dotbook.FlowsTest" time="0.413"/>
+  <testcase name="theHabitsWidgetOpensTheHabits" classname="dotbook.FlowsTest" time="0.163"/>
+  <testcase name="datingAnEntryOfToday" classname="dotbook.FlowsTest" time="0.381"/>
+  <testcase name="remindersAreOfferedOnceAndChangedInSettings" classname="dotbook.FlowsTest" time="0.334"/>
+  <testcase name="collections" classname="dotbook.FlowsTest" time="0.541"/>
+  <testcase name="aWeeklyReview" classname="dotbook.FlowsTest" time="0.126"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

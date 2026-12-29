@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dotbook.TodayWidgetTest" tests="15" skipped="0" failures="0" errors="0" timestamp="2026-12-29T13:23:01.220Z" hostname="ip-10-0-128-146" time="0.698">
+  <properties/>
+  <testcase name="whatWasOverdueCanBeUntickedAgainToday" classname="dotbook.TodayWidgetTest" time="0.01"/>
+  <testcase name="darkOnALightPhone" classname="dotbook.TodayWidgetTest" time="0.109"/>
+  <testcase name="pressingTwiceIsNotUndoing" classname="dotbook.TodayWidgetTest" time="0.006"/>
+  <testcase name="placedOnAHomeScreen" classname="dotbook.TodayWidgetTest" time="0.019"/>
+  <testcase name="aStaleWidgetChangesNothing" classname="dotbook.TodayWidgetTest" time="0.006"/>
+  <testcase name="nothingToShow" classname="dotbook.TodayWidgetTest" time="0.041"/>
+  <testcase name="preview" classname="dotbook.TodayWidgetTest" time="0.096"/>
+  <testcase name="lightOnADarkPhone" classname="dotbook.TodayWidgetTest" time="0.092"/>
+  <testcase name="dark" classname="dotbook.TodayWidgetTest" time="0.097"/>
+  <testcase name="light" classname="dotbook.TodayWidgetTest" time="0.146"/>
+  <testcase name="whatAPressMeans" classname="dotbook.TodayWidgetTest" time="0.014"/>
+  <testcase name="eachWidgetHasItsOwnLook" classname="dotbook.TodayWidgetTest" time="0.016"/>
+  <testcase name="aNestedEntryStandsUnderItsOwn" classname="dotbook.TodayWidgetTest" time="0.007"/>
+  <testcase name="showsWhatTodayShows" classname="dotbook.TodayWidgetTest" time="0.007"/>
+  <testcase name="theLauncherOpensItsSettings" classname="dotbook.TodayWidgetTest" time="0.026"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[Exception in thread "pool-48-thread-4" java.lang.ClassCastException: class android.app.Application cannot be cast to class dotbook.app.App (android.app.Application and dotbook.app.App are in unnamed module of loader org.robolectric.internal.AndroidSandbox$SdkSandboxClassLoader @66fdec9)
+	at dotbook.app.SessionKt.getSession(Session.kt:86)
+	at dotbook.app.HomeWidget.onReceive$lambda$0(HomeWidget.kt:25)
+	at dotbook.app.HomeWidget.work$lambda$0(HomeWidget.kt:33)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+]]></system-err>
+</testsuite>

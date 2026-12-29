@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dotbook.WidgetTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-29T13:23:01.924Z" hostname="ip-10-0-128-146" time="2.648">
+  <properties/>
+  <testcase name="theLabelIsNeverCutOff[30]" classname="dotbook.WidgetTest" time="1.288"/>
+  <testcase name="theLabelTakesWhatFits[30]" classname="dotbook.WidgetTest" time="0.04"/>
+  <testcase name="aTapOpensTheCaptureBarAndHasAName[30]" classname="dotbook.WidgetTest" time="0.028"/>
+  <testcase name="theLabelIsNeverCutOff" classname="dotbook.WidgetTest" time="0.044"/>
+  <testcase name="picturesInTheDark" classname="dotbook.WidgetTest" time="0.214"/>
+  <testcase name="theLabelTakesWhatFits" classname="dotbook.WidgetTest" time="0.027"/>
+  <testcase name="pictures" classname="dotbook.WidgetTest" time="0.198"/>
+  <testcase name="aTapOpensTheCaptureBarAndHasAName" classname="dotbook.WidgetTest" time="0.023"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
