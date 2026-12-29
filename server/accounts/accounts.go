@@ -49,6 +49,8 @@ var migrations = []string{
 	   recovery TEXT NOT NULL, recovery_lock TEXT NOT NULL, proof TEXT NOT NULL);`,
 	`CREATE TABLE passkeys (id TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES accounts(id), name TEXT NOT NULL, key BLOB NOT NULL,
 	   created INTEGER NOT NULL, seen INTEGER NOT NULL, secret TEXT NOT NULL, lock TEXT NOT NULL);`,
+	// When an account that its owner has deleted is erased.
+	`ALTER TABLE accounts ADD COLUMN leaves INTEGER NOT NULL DEFAULT 0;`,
 }
 
 const (
@@ -103,6 +105,7 @@ type Account struct {
 	Linked   bool   `json:"linked"`            // whether it can sign in at the provider
 	Sealed   bool   `json:"sealed"`            // whether the journal is encrypted
 	Shelved  int64  `json:"shelved,omitempty"` // when the encrypted journal that this account couldn't open is deleted
+	Leaves   int64  `json:"leaves,omitempty"`  // when it is erased, after its owner deleted it
 	Room     int64  `json:"-"`                 // how large the journal may get, in bytes. 0 is no limit
 	Journal  string `json:"-"`
 }
@@ -167,10 +170,10 @@ const defaultRoom = 100 << 20
 
 var roomColumn = fmt.Sprintf(`COALESCE(room, CASE admin WHEN 1 THEN 0 ELSE %d END)`, defaultRoom)
 
-var accountColumns = `a.id, COALESCE(a.username,''), a.admin, COALESCE(a.email,''), a.disabled, a.secret<>'', EXISTS(SELECT 1 FROM identities i WHERE i.account=a.id), EXISTS(SELECT 1 FROM keys k WHERE k.account=a.id), COALESCE((SELECT until FROM shelf s WHERE s.account=a.id),0), ` + roomColumn + `, a.journal`
+var accountColumns = `a.id, COALESCE(a.username,''), a.admin, COALESCE(a.email,''), a.disabled, a.secret<>'', EXISTS(SELECT 1 FROM identities i WHERE i.account=a.id), EXISTS(SELECT 1 FROM keys k WHERE k.account=a.id), COALESCE((SELECT until FROM shelf s WHERE s.account=a.id),0), a.leaves, ` + roomColumn + `, a.journal`
 
 func (a *Account) fields() []any {
-	return []any{&a.ID, &a.Username, &a.Admin, &a.Email, &a.Disabled, &a.Password, &a.Linked, &a.Sealed, &a.Shelved, &a.Room, &a.Journal}
+	return []any{&a.ID, &a.Username, &a.Admin, &a.Email, &a.Disabled, &a.Password, &a.Linked, &a.Sealed, &a.Shelved, &a.Leaves, &a.Room, &a.Journal}
 }
 
 // Begin makes the first account, which owns the journal that is there. Devices that signed in before there were
@@ -227,7 +230,7 @@ func (a *Accounts) Claim(username string, l Login) (Account, error) {
 	kdf, _ := json.Marshal(l.KDF)
 	var acc Account
 	err := a.db.QueryRow(`UPDATE accounts AS a SET username=?, kdf=?, secret=? WHERE username IS NULL
-		RETURNING id, username, admin, COALESCE(email,''), disabled, 1, 0, 0, 0, `+roomColumn+`, journal`, username, string(kdf), hash(l.Secret)).Scan(acc.fields()...)
+		RETURNING id, username, admin, COALESCE(email,''), disabled, 1, 0, 0, 0, leaves, `+roomColumn+`, journal`, username, string(kdf), hash(l.Secret)).Scan(acc.fields()...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return acc, ErrTaken
 	}
@@ -268,8 +271,8 @@ func (a *Accounts) Journals() (ids []string, err error) {
 	return a.strings(`SELECT journal FROM accounts`)
 }
 
-func (a *Accounts) strings(query string) (list []string, err error) {
-	rows, err := a.db.Query(query)
+func (a *Accounts) strings(query string, args ...any) (list []string, err error) {
+	rows, err := a.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}

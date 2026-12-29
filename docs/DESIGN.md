@@ -307,6 +307,13 @@ reachable at home. The server checks the signature, the challenge, the address, 
 doesn't ask who made the device. Adding one takes the password, because a passkey lets someone in for good. Removing it, and
 turning off an account, works at once.
 
+**Deleting an account** signs out every device at once, and erases the account and its journal 14 days later. Until then the
+right sign-in gets no session but a one-time ticket, which either takes the deletion back or erases everything at once. A
+deletion can therefore be undone, also one by someone who got hold of an unlocked device, and nobody has to remember to
+finish it. The daily copies of `accounts.db` keep the username and email for two more weeks, so the last trace is gone
+within a month. The admin can't delete their own account: nobody could manage the server any more. On Android the journal can
+stay on the phone, as one without a server. It is synced a last time first, because the server's copy goes too.
+
 **A device with a journal only signs in to that journal's account.** A device that meets an unknown journal sends it
 everything it has, which is how a server that lost its data gets it back. Without this rule, signing in as someone else
 would put one person's journal into another's. An account with the same username passes, because that is what a server

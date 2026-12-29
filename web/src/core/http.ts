@@ -1,3 +1,4 @@
+import { Leaving } from './account'
 import type { Meta } from './store'
 import { ClockRefused, type Link, Refused, SignInNeeded, type SyncReply } from './sync'
 
@@ -32,6 +33,7 @@ export class Http implements Link {
     if (res.ok) return { out: out as T, at: took < 5000 ? started + took / 2 : undefined }
     if (res.status === 401) throw new SignInNeeded(out.error)
     if (res.status === 409 && out.error === 'clock') throw new ClockRefused(out.now)
+    if (out.error === 'leaving') throw new Leaving(out.account, out.ticket, out.until)
     if (res.status === 422 || res.status === 413) throw new Refused(out.error)
     throw new Error(out.error ?? String(res.status))
   }

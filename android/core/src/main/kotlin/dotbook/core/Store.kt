@@ -282,6 +282,16 @@ class Store(val clock: Clock, private val disk: Disk, alone: Boolean = false) {
         persist(pending.keys.toList())
     }
 
+    /** There is no server any more. */
+    @Synchronized
+    fun part() {
+        alone = true
+        val waited = pending.keys.toList()
+        pending.clear()
+        meta = Meta()
+        persist(emptyList(), waited)
+    }
+
     /** This device's clock was ahead: stamp what hasn't been delivered again, in the same order. */
     @Synchronized
     fun restamp(serverNow: Long) {

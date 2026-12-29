@@ -14,6 +14,17 @@ export interface Account {
   shelved?: number
 }
 
+/** The account was deleted, and is erased for good at `until`. The ticket takes that back, or erases it at once. */
+export class Leaving extends Error {
+  constructor(
+    public account: string,
+    public ticket: string,
+    public until: number,
+  ) {
+    super('leaving')
+  }
+}
+
 /** Whether a device that has the journal of `had` may sign in to `to`. If not, that journal would be sent there. */
 export function mayTakeOver(had: Account | null, to: Account) {
   if (had?.id === to.id) return true

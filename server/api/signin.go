@@ -150,6 +150,10 @@ func (s *Server) signInWith(w http.ResponseWriter, r *http.Request, acc accounts
 		fail(w, 403, "disabled")
 		return
 	}
+	if acc.Leaves > 0 {
+		s.leaving(w, acc.ID, acc.Leaves)
+		return
+	}
 	d, token, err := s.Accounts.AddDevice(acc.ID, on.Device)
 	if err != nil {
 		s.oops(w, err)

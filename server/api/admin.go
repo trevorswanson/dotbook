@@ -135,5 +135,5 @@ func (s *Server) removeAccount(w http.ResponseWriter, r *http.Request, acc accou
 		return
 	}
 	slog.Info("the admin deleted an account", "username", acc.Username)
-	s.done(w, s.Journals.Remove(acc.Journal))
+	s.done(w, s.Accounts.Sweep(s.Journals))
 }

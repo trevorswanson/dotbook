@@ -302,6 +302,9 @@ func (a *Accounts) Unshelve(account, device, proof string, l Lock) error {
 // Sweep deletes the journals that were replaced, and new ones that nobody finished, with every copy of them. What can't
 // be deleted now is tried again the next time.
 func (a *Accounts) Sweep(journals *Journals) error {
+	if err := a.removeLeft(); err != nil {
+		return err
+	}
 	old := a.now().Add(-moveLasts).UnixMilli()
 	tx, err := a.db.Begin()
 	if err != nil {

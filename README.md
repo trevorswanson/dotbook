@@ -96,6 +96,10 @@ docker exec dotbook /dotbook reset yourname
 
 This signs out your devices, which keep what they haven't sent until you sign in on them again.
 
+**Deleting an account:** everyone but the admin can do it in the app or the browser, under Settings, Account. It is off at
+once, and signing in within 14 days brings it back. After that the account, its journal and the journal's copies are erased. The username
+and email address stay in the copies of `accounts.db` for two more weeks. The Android app can keep the journal on the phone.
+
 **Deleted entries** are erased from the server and your devices after 30 days. The daily copies keep them for two weeks
 more. Copies named `before-v…` are never removed, so delete those yourself once you no longer need them.
 

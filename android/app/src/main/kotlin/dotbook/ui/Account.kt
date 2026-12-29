@@ -22,6 +22,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
 import dotbook.app.HomeNetwork
 import dotbook.app.Joining
 import dotbook.app.OtherAccount
@@ -92,6 +93,9 @@ internal class Trying(private val context: Context, private val scope: Coroutine
     var blocked by mutableStateOf(false)
         private set
 
+    /** The account that was signed in to has been deleted, and is still there for a while. */
+    var left by mutableStateOf<Leaving?>(null)
+
     var ask: () -> Unit = {}
     private var waiting: () -> Unit = {}
 
@@ -108,6 +112,11 @@ internal class Trying(private val context: Context, private val scope: Coroutine
                     then(out)
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
+                    if (e is Leaving) {
+                        left = e
+                        busy = false
+                        return@launch
+                    }
                     blocked = e::class !in answered && shut(address)
                     problem = if (blocked) BLOCKED else problemOf(e, wrong)
                     busy = false
@@ -248,6 +257,10 @@ fun SignIn(session: Session, again: Boolean = false, onDone: () -> Unit = {}) {
         ) {
             onDone()
         }
+    }
+    t.left?.let {
+        Left(session, address, it, t, password, device, onDone)
+        return
     }
     Column(verticalArrangement = Arrangement.spacedBy(Size.grid)) {
         Text(
@@ -434,6 +447,10 @@ fun FromProvider(session: Session) {
             !new -> finish("")
         }
     }
+    t.left?.let {
+        Left(session, address, it, t, "", device, session::doneWithProvider)
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(Size.grid)) {
         Text(if (new) "Create your account" else "Dotbook", Modifier.semantics { heading() }, style = Type.title)
         if (new) {
@@ -573,6 +590,25 @@ fun AccountLine(session: Session, onChange: () -> Unit) {
             Btn("People") { browse(session.address + "/people") }
         }
     }
+    var deleting by remember { mutableStateOf(false) }
+    if (me.username.isNotEmpty()) {
+        Hairline()
+        if (me.admin)
+            Quiet(
+                "You are the admin of this server, so your account can't be deleted.",
+                Modifier.padding(vertical = Size.grid / 2),
+            )
+        else
+            Row(
+                Modifier.padding(vertical = Size.grid / 2),
+                Arrangement.spacedBy(Space.m),
+                Alignment.CenterVertically,
+            ) {
+                Text("Delete your account on this server.", Modifier.weight(1f), style = Type.body)
+                Btn("Delete account", danger = true) { deleting = true }
+            }
+    }
+    if (deleting) Sheet({ deleting = false }) { DeleteAccount(session, me) { deleting = false } }
     // Kept while the sheet is open, because the account gets its name before the sheet has closed.
     val claiming = remember(open) { me.username.isEmpty() }
     if (open)
@@ -590,6 +626,108 @@ fun AccountLine(session: Session, onChange: () -> Unit) {
                 }
         }
 }
+
+@Composable
+internal fun DeleteAccount(session: Session, me: Account, onDone: () -> Unit) {
+    var password by remember { mutableStateOf("") }
+    var keep by remember { mutableStateOf(true) }
+    val t = rememberTrying()
+    fun go() {
+        t.problem = if (me.password && password.isEmpty()) "Fill in your password." else ""
+        if (t.problem.isEmpty())
+            t.go(session.address, work = { session.deleteAccount(password, keep) }) {
+                if (keep) session.say("Your account was deleted. Your journal is only on this phone now.")
+                onDone()
+            }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Size.grid)) {
+        Text("Delete your account?", Modifier.semantics { heading() }, style = Type.title)
+        Text(
+            "All your devices stop syncing at once. For 14 days you can take it back by signing in. Then the server erases the account and its journal.",
+            style = Type.body,
+        )
+        Column {
+            Text("The journal on this phone", style = Type.body)
+            Choice(keep, listOf(Triple(true, "Keep it", null), Triple(false, "Erase it", null)), 0.dp) { keep = it }
+            Quiet(
+                if (keep) "You go on with it here, without a server."
+                else "Nothing stays here. Copies on your other devices stay until you sign out there."
+            )
+        }
+        if (me.password)
+            Labeled(
+                "Your password",
+                password,
+                { password = it },
+                content = ContentType.Password,
+                secret = true,
+                go = ::go,
+            )
+        Trouble(t)
+        Btn(
+            if (t.busy) "Deleting" else "Delete account",
+            Modifier.fillMaxWidth(),
+            danger = true,
+            enabled = !t.busy,
+            onClick = ::go,
+        )
+    }
+}
+
+/** Instead of signing in to an account that was deleted. */
+@Composable
+internal fun Left(
+    session: Session,
+    address: String,
+    left: Leaving,
+    t: Trying,
+    password: String,
+    device: String,
+    onDone: () -> Unit,
+) {
+    var sure by remember { mutableStateOf(false) }
+    val stays = remember { session.has(left) }
+    Column(verticalArrangement = Arrangement.spacedBy(Size.grid)) {
+        Text(
+            if (sure) "Erase it now?" else "You deleted this account",
+            Modifier.semantics { heading() },
+            style = Type.title,
+        )
+        Text(
+            if (!sure)
+                "It is erased on ${dayLabel(session.dayOf(left.until), session.today)}. Until then you can have it back, with everything in it."
+            else
+                "The account and its journal go from the server, and this can't be undone." +
+                    if (stays) " What is on this phone stays here." else "",
+            style = Type.body,
+        )
+        Trouble(t)
+        if (sure) {
+            Btn("Erase it now", Modifier.fillMaxWidth(), danger = true, enabled = !t.busy) {
+                t.go(address, LATE, { session.eraseNow(address, left) }) {
+                    t.left = null
+                    session.say("Your account was erased")
+                    onDone()
+                }
+            }
+            Btn("Back", Modifier.fillMaxWidth(), quiet = true, enabled = !t.busy) { sure = false }
+        } else {
+            Btn("Restore my account", Modifier.fillMaxWidth(), primary = true, enabled = !t.busy) {
+                t.go(address, LATE, { session.stay(address, left, password, device) }) {
+                    t.left = null
+                    onDone()
+                }
+            }
+            Btn("Erase it now", Modifier.fillMaxWidth(), enabled = !t.busy) { sure = true }
+            Btn("Not now", Modifier.fillMaxWidth(), quiet = true, enabled = !t.busy) {
+                t.left = null
+                onDone()
+            }
+        }
+    }
+}
+
+private const val LATE = "That took too long. Sign in again."
 
 @Composable
 private fun ChangePassword(session: Session, username: String, onDone: () -> Unit) {
