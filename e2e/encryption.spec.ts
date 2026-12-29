@@ -187,6 +187,8 @@ test('replace the key, and go on without a journal that nothing opens', async ({
     return code
   }
   await withCode(mine, 'Encrypt', 'Your password', FIRST, 'Encrypt my journal')
+  // It is synced already before that is done, and leaving the page now would stop it.
+  await expect(mine.getByText('Only your devices can read your journal.')).toBeVisible()
   await synced(mine)
   const other = await signIn(browser, desktop, FIRST)
   await expect(row(other, 'Before the loss')).toBeVisible()

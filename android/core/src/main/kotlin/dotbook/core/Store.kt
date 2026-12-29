@@ -96,7 +96,9 @@ interface Disk {
  * The local copy of the journal, and the list of changes the server hasn't confirmed. Safe to use from any thread. When
  * it is [alone] there is no server, so it keeps no such list.
  */
-class Store(val clock: Clock, private val disk: Disk, private val alone: Boolean = false) {
+class Store(val clock: Clock, private val disk: Disk, alone: Boolean = false) {
+    private var alone = alone
+
     private val recs = LinkedHashMap<String, Rec>()
     private val pending = LinkedHashMap<String, Pending>()
     var meta = Meta()
@@ -260,6 +262,23 @@ class Store(val clock: Clock, private val disk: Disk, private val alone: Boolean
                 p.f[k] = Change(c.v, c.ts, "*")
         }
         meta = Meta(epoch, 0)
+        persist(pending.keys.toList())
+    }
+
+    /**
+     * There is a server from now on, which may have a journal already. It gets everything from here. Unlike in
+     * [startOver], the two were never one, so where both have words for the same review, both are kept.
+     */
+    @Synchronized
+    fun join() {
+        alone = false
+        pending.clear() // what is left of an earlier try
+        for (r in recs.values) {
+            val f = if (r.type == "conflict") r.f.filterKeys { it == "resolved" } else r.f
+            if (f.isEmpty()) continue
+            pending[r.id] = Pending(r.id, r.type, f.mapValuesTo(LinkedHashMap()) { (_, c) -> Change(c.v, c.ts, "") })
+        }
+        meta = Meta()
         persist(pending.keys.toList())
     }
 
