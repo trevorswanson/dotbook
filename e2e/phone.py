@@ -126,6 +126,45 @@ shell("settings put system screen_off_timeout 1800000", check=False)
 shell("settings put secure show_ime_with_hard_keyboard 0", check=False)
 shell(f"am start -W -n {APP}/dotbook.app.MainActivity")
 
+# Without a server. Android's own backup has to bring the journal back after the app was removed.
+tap("Use only this phone", exact=True)
+if find("Use only this phone", exact=True) is not None:
+    print("the first press did nothing, right after the start")
+    tap("Use only this phone", exact=True)
+write("New bullet", "Only on this phone")
+tap("Note", exact=True)
+wait("Only on this phone")
+shot("alone")
+TEST = "com.android.localtransport/.LocalTransport"  # keeps the backup on the phone
+
+
+def backup(params):
+    shell(f"settings put secure backup_local_transport_parameters {params}")
+    time.sleep(2)
+    return shell(f"bmgr backupnow {APP}")
+
+
+shell("input keyevent 3")
+shell("setprop log.tag.BackupXmlParserLogging VERBOSE")
+shell("bmgr enable true")
+assert "Selected transport" in shell(f"bmgr transport {TEST}")
+# To a cloud that can't encrypt with the screen lock, nothing may go. This transport can't really do that, so what a cloud
+# would get is tested as a move to another phone: backup.xml lists the same files for both.
+done = backup("is_device_transfer=false")
+assert f"Package {APP} with result: Transport rejected package" in done, done
+done = backup("is_device_transfer=true")
+if f"Package {APP} with result: Success" not in done:
+    log = shell("logcat -d -v brief", check=False).splitlines()
+    print("\n".join([x for x in log if re.search("backup|LocalTransport|PFTBT", x, re.I)][-150:]))
+    sys.exit(done)
+adb("uninstall", APP)
+adb("install", sys.argv[1])
+shell(f"am start -W -n {APP}/dotbook.app.MainActivity")
+wait("Only on this phone")
+shot("restored")
+shell(f"pm clear {APP}")
+shell(f"am start -W -n {APP}/dotbook.app.MainActivity")
+
 write("Server address", HOST)
 wait("Without https")
 shot("signin")

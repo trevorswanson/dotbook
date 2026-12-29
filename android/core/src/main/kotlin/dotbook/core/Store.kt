@@ -92,8 +92,11 @@ interface Disk {
     fun save(recs: List<Rec>, pending: List<Pending>, settled: List<String>, meta: Meta)
 }
 
-/** The local copy of the journal, and the list of changes the server hasn't confirmed. Safe to use from any thread. */
-class Store(val clock: Clock, private val disk: Disk) {
+/**
+ * The local copy of the journal, and the list of changes the server hasn't confirmed. Safe to use from any thread. When
+ * it is [alone] there is no server, so it keeps no such list.
+ */
+class Store(val clock: Clock, private val disk: Disk, private val alone: Boolean = false) {
     private val recs = LinkedHashMap<String, Rec>()
     private val pending = LinkedHashMap<String, Pending>()
     var meta = Meta()
@@ -144,8 +147,7 @@ class Store(val clock: Clock, private val disk: Disk) {
                     val cur = recs[e.id]?.f?.get(k)
                     if (same(cur?.v ?: JsonNull, value)) continue
                     back[k] = cur?.v ?: JsonNull
-                    val p = pending.getOrPut(e.id) { Pending(e.id, e.type, LinkedHashMap()) }
-                    p.f[k] = Change(value, ts, p.f[k]?.base ?: cur?.ts ?: "")
+                    send(e.id, e.type, k, Cell(value, ts), cur)
                     recs.getOrPut(e.id) { Rec(e.id, e.type, LinkedHashMap()) }.f[k] = Cell(value, ts)
                     touched += e.id
                 }
@@ -156,6 +158,44 @@ class Store(val clock: Clock, private val disk: Disk) {
         }
         tell(true)
         return { edit(undo) }
+    }
+
+    /** Puts a value that takes the place of [cur] on the list for the server. */
+    private fun send(id: String, type: String, field: String, new: Cell, cur: Cell?) {
+        if (alone) return
+        val p = pending.getOrPut(id) { Pending(id, type, LinkedHashMap()) }
+        p.f[field] = Change(new.v, new.ts, p.f[field]?.base ?: cur?.ts ?: "")
+    }
+
+    /**
+     * Adds entries from a file. For what is here too, the later edit wins, as in a sync. Returns how many entries are
+     * new or changed.
+     */
+    fun bring(from: List<Rec>): Int {
+        val touched = LinkedHashSet<String>()
+        synchronized(this) {
+            val latest = clock.now()
+            for (r in from) {
+                val mine = recs[r.id]
+                if (mine != null && mine.type != r.type) continue
+                // Only the server makes conflicts, and refuses them from anyone else.
+                if (r.type == "conflict" && !alone) continue
+                for ((k, c) in r.f) {
+                    val cur = recs[r.id]?.f?.get(k)
+                    if (cur != null && cur.ts >= c.ts) continue
+                    // Written while the clock was ahead: as it is, nothing here could change it for that long.
+                    val new = if (Clock.stampMs(c.ts) > latest) Cell(c.v, clock.next()) else c
+                    clock.saw(new.ts)
+                    send(r.id, r.type, k, new, cur)
+                    recs.getOrPut(r.id) { Rec(r.id, r.type, LinkedHashMap()) }.f[k] = new
+                    touched += r.id
+                }
+            }
+            if (touched.isEmpty()) return 0
+            persist(touched)
+        }
+        tell(true)
+        return touched.size
     }
 
     /** What to send: a snapshot, so edits made while it travels aren't mistaken for delivered ones. */

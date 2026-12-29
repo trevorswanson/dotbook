@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 9 to 11: the same as backup.xml. The cloud has client-side encryption, and a move to another phone doesn't
+     need it. -->
+<full-backup-content>
+    <include domain="sharedpref" path="session.xml" requireFlags="clientSideEncryption" />
+    <include domain="database" path="journal.db" requireFlags="clientSideEncryption" />
+    <include domain="database" path="journal.db-wal" requireFlags="clientSideEncryption" />
+    <include domain="sharedpref" path="session.xml" requireFlags="deviceToDeviceTransfer" />
+    <include domain="database" path="journal.db" requireFlags="deviceToDeviceTransfer" />
+    <include domain="database" path="journal.db-wal" requireFlags="deviceToDeviceTransfer" />
+</full-backup-content>

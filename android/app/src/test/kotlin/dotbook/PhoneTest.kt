@@ -134,7 +134,116 @@ class PhoneTest {
         exchange(other.store, laptop)
         assertEquals(2, other.items().size)
         phone.signOut()
-        until("sign-out") { !phone.signedIn && phone.journal == null }
+        until("sign-out") { !phone.hasJournal && phone.journal == null }
+    }
+
+    @Test
+    fun aloneWithoutAServer() {
+        server.destroy()
+        val phone = Session(app)
+        phone.shown()
+        phone.startAlone()
+        until("the journal") { phone.journal != null }
+        assertEquals(SyncState.alone, phone.state)
+        val page = "d/" + phone.today
+        val id = phone.journal!!.add(Captured("Only here"), Kind.task, page, phone.today).id
+        phone.hidden()
+        assertTrue("nothing to try again", phone.syncOnce())
+        assertEquals(0, phone.journal!!.store.waiting)
+
+        val later = Session(app) // the app was closed
+        assertTrue(later.hasJournal && later.alone)
+        assertEquals(SyncState.alone, later.state)
+        assertEquals("Only here", later.journalNow()!!.item(id)!!.text)
+        later.signOut()
+        assertFalse(Session(app).hasJournal)
+        assertFalse(app.getDatabasePath(SqlDisk.FILE).exists())
+    }
+
+    @Test
+    fun aJournalOnlyHereIsNotSentToAnAccount() {
+        val phone = Session(app)
+        phone.startAlone()
+        until("the journal") { phone.journal != null }
+        assertThrows(OtherAccount::class.java) { phone.signIn(address, null, "a long password", "Test phone") }
+        assertTrue(phone.alone)
+    }
+
+    /** What Android's backup leaves out, see res/xml/backup.xml. */
+    private fun asOnANewPhone() = app.getSharedPreferences("phone", 0).edit().clear().commit()
+
+    @Test
+    fun aBackupBringsTheJournalButNotTheSignIn() {
+        val old = Session(app)
+        old.shown()
+        old.signIn(address, null, "a long password", "Old phone")
+        until("the journal") { old.journal != null && old.state == SyncState.synced }
+        old.journal!!.add(Captured("Before the backup"), Kind.note, "d/" + old.today, old.today)
+        until("the push") { old.journal!!.store.waiting == 0 }
+        old.hidden()
+        val name = old.journal!!.store.clock.node
+        assertFalse(app.getSharedPreferences("session", 0).all.keys.any { it in setOf("token", "device", "key") })
+
+        asOnANewPhone()
+        val new = Session(app)
+        new.shown()
+        new.open()
+        until("the question to sign in") { new.state == SyncState.signin }
+        assertEquals(listOf("Before the backup"), new.journal!!.items().map { it.text })
+        assertNotEquals("two phones never share a name", name, new.journal!!.store.clock.node)
+        new.journal!!.add(Captured("Before signing in"), Kind.note, "d/" + new.today, new.today)
+        new.signIn(address, null, "a long password", "New phone")
+        until("the push") { new.state == SyncState.synced && new.journal!!.store.waiting == 0 }
+        new.signOut()
+    }
+
+    /** The restored phone knows that there was a key, so it never sends plain text. */
+    @Test
+    fun aBackupOfAnEncryptedJournalStaysClosed() {
+        app.getSharedPreferences("session", 0).edit().putString("home", "server").putBoolean("hadKey", true).commit()
+        app.getSharedPreferences("phone", 0).edit().putString("token", "x").putString("device", "abcdef").commit()
+        val phone = Session(app)
+        val e =
+            assertThrows(Refused::class.java) {
+                phone.Door(Http(address, "x")).sync(Meta(), emptyList(), "")
+            }
+        assertEquals("sealed", e.reason)
+    }
+
+    @Test
+    fun anUpdatedAppStaysSignedIn() {
+        val token = Http(address).signInWithServerPassword("a long password", "Phone")
+        app.getSharedPreferences("session", 0)
+            .edit()
+            .putString("address", address)
+            .putString("token", token.token)
+            .putString("device", token.device)
+            .commit()
+        val phone = Session(app)
+        assertTrue(phone.hasJournal && !phone.alone)
+        assertNull(app.getSharedPreferences("session", 0).getString("token", null))
+        phone.shown()
+        phone.open()
+        until("a sync") { phone.state == SyncState.synced }
+        assertEquals(token.device, phone.journal!!.store.clock.node)
+        phone.signOut()
+    }
+
+    @Test
+    fun exportAndImport() {
+        val phone = Session(app)
+        phone.startAlone()
+        until("the journal") { phone.journal != null }
+        phone.journal!!.add(Captured("Keep me"), Kind.note, "d/" + phone.today, phone.today)
+        val file = Uri.fromFile(File(dir, "export.json").apply { writeText("x".repeat(100_000)) })
+        phone.saveTo(file)
+        phone.signOut()
+        val again = Session(app)
+        again.startAlone()
+        until("the journal") { again.journal != null }
+        assertEquals(1, again.journal!!.store.bring(again.readFile(file)))
+        assertEquals(listOf("Keep me"), again.journal!!.items().map { it.text })
+        again.signOut()
     }
 
     /** Plays a sign-in provider where everyone is dana. */

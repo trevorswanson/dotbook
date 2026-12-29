@@ -75,7 +75,7 @@ class TodayWidget : HomeWidget() {
             id: Int,
             today: String,
             rows: List<Row>,
-            signedIn: Boolean,
+            hasJournal: Boolean,
             look: Look = Look(),
             options: Bundle = Bundle.EMPTY,
         ): RemoteViews {
@@ -88,7 +88,7 @@ class TodayWidget : HomeWidget() {
 
             val message =
                 when {
-                    !signedIn -> "Sign in to see today."
+                    !hasJournal -> "Open Dotbook to see today."
                     rows.isEmpty() -> context.getString(R.string.today_empty)
                     else -> null
                 }

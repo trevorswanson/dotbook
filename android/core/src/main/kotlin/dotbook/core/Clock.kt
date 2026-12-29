@@ -20,6 +20,9 @@ class Clock(val node: String, private val wall: () -> Long = System::currentTime
         return stamp(ms, counter, node)
     }
 
+    /** The time, as the server has it. */
+    fun now() = wall() + offset
+
     /** Never hand out a stamp older than one already seen. */
     @Synchronized
     fun saw(ts: String) {

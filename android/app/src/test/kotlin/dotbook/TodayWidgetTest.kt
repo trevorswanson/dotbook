@@ -65,8 +65,8 @@ class TodayWidgetTest {
     private fun texts() = rows().map { it.item.text }
 
     /** Draws the widget as a launcher would. */
-    private fun shown(signedIn: Boolean = true, look: Look = Look()): View {
-        val views = TodayWidget.views(app, 1, today, if (signedIn) rows() else emptyList(), signedIn, look)
+    private fun shown(hasJournal: Boolean = true, look: Look = Look()): View {
+        val views = TodayWidget.views(app, 1, today, if (hasJournal) rows() else emptyList(), hasJournal, look)
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val home = AppWidgetHostView(activity) // lists are only for one of these
         home.setBackgroundColor(0xFF7A8CA3.toInt())
@@ -149,7 +149,7 @@ class TodayWidgetTest {
     @Test
     fun nothingToShow() {
         assertTrue("Nothing yet." in words(shown()))
-        assertTrue("Sign in to see today." in words(shown(signedIn = false)))
+        assertTrue("Open Dotbook to see today." in words(shown(hasJournal = false)))
     }
 
     private fun picture(name: String, look: Look = Look()): View {

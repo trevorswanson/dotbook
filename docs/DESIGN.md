@@ -165,6 +165,30 @@ back from the devices.
 types and fields are stored and passed on. Changes to the protocol add things and never rename or reuse them. Each
 request carries a protocol number, and the server keeps accepting older ones.
 
+## A journal on one phone, without a server
+
+The Android app can be used without a server. It is the same journal with the sync left out, so every page, widget and
+reminder works as usual. Such a phone keeps no list of changes to send, which would otherwise hold a second copy of
+everything. It erases the words of deleted entries after 30 days by itself, and makes up the name that its stamps end in.
+It can't be signed in to an account yet: the rule below about whose journal a device has doesn't cover it.
+
+## Copies outside the server
+
+**Android's backup** takes the journal and the choices made in the app, with or without a server. On Android 9 and later the
+phone's screen lock encrypts it, so Google can't read it; without a screen lock, or on Android 8, nothing goes to the cloud.
+A direct move to a new phone always takes it. Android skips an app with more than 25 MB, without a word, so the settings say
+when a journal has outgrown it.
+
+The sign-in, the key of an encrypted journal and the phone's name in the stamps are in a file of their own (`phone.xml`) that
+is never copied. Two phones with one name could not tell their edits apart, and a restored sign-in could not be ended
+separately. So a restored phone shows its journal and asks for the sign-in before it syncs. It also remembers that there
+was a key, and sends nothing until it has the key again.
+
+**A file.** The app exports the journal in the format of the server's `/api/export`, and imports both. An import is a merge
+by the same stamps as a sync, so importing twice changes nothing, and what was edited since stays. It takes only what the
+server would take, because one record that the server refuses would block every later sync. Stamps from the future become
+now, or the entries could not be edited until then.
+
 ## Reminders for reviews
 
 A review is due when its week or month is over, something was logged in it, and it isn't done. Both apps then show it on

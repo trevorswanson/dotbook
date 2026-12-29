@@ -32,11 +32,14 @@ enum class SyncState(val label: String) {
 
     /** This phone has a key, but the journal isn't encrypted. */
     opened("Encryption is off"),
-    blocked("No network access");
+    blocked("No network access"),
+
+    /** The journal is only on this phone. */
+    alone("Only on this phone");
 
     /** Nothing syncs until the person does something about it. */
     val trouble
-        get() = this != synced && this != syncing && this != offline
+        get() = this != synced && this != syncing && this != offline && this != alone
 }
 
 enum class Theme(val label: String) {
@@ -79,13 +82,36 @@ class App : Application() {
 val Context.session
     get() = (applicationContext as App).session
 
-/** Who is signed in, their journal, and what the screens watch. */
+/** Whose journal this is, the journal itself, and what the screens watch. */
 class Session(
     private val context: Context,
     private val file: String = SqlDisk.FILE,
     private val box: KeyBox = PhoneKeyBox,
 ) {
+    /** Goes along in Android's backup, with the journal. See res/xml/backup.xml. */
     private val prefs = context.getSharedPreferences("session", Context.MODE_PRIVATE)
+
+    /**
+     * What another phone must not get: the sign-in, the key, and this phone's name in the stamps of its edits. After a
+     * backup was restored this is empty, and the person signs in again.
+     */
+    private val own = context.getSharedPreferences("phone", Context.MODE_PRIVATE)
+
+    init {
+        // Versions before Android's backup had it all in one file.
+        if (prefs.contains(TOKEN)) {
+            own.edit(commit = true) {
+                for (k in OWN) prefs.getString(k, null)?.let { putString(k, it) }
+                putBoolean(PLANNED, true)
+            }
+            prefs.edit(commit = true) {
+                putString(HOME, SERVER)
+                if (prefs.contains(KEY)) putBoolean(HAD_KEY, true)
+                for (k in OWN) remove(k)
+            }
+        }
+    }
+
     private val main = Handler(Looper.getMainLooper())
     private var version by mutableIntStateOf(0)
     private var disk: SqlDisk? = null
@@ -95,11 +121,16 @@ class Session(
     var journal by mutableStateOf<Journal?>(null)
         private set
 
-    var signedIn by mutableStateOf(prefs.contains(TOKEN))
+    /** Whether this phone has a journal, with or without a server. */
+    var hasJournal by mutableStateOf(prefs.contains(HOME))
+        private set
+
+    /** The journal is only on this phone. */
+    var alone by mutableStateOf(prefs.getString(HOME, null) == PHONE)
         private set
 
     var today by mutableStateOf(LocalDate.now().toString())
-    var state by mutableStateOf(SyncState.syncing)
+    var state by mutableStateOf(if (alone) SyncState.alone else SyncState.syncing)
         private set
 
     /** When this phone and the server last had the same journal. 0 before the first time. */
@@ -148,7 +179,7 @@ class Session(
         internal set
 
     val http
-        get() = Http(address, prefs.getString(TOKEN, "").orEmpty())
+        get() = Http(address, own.getString(TOKEN, "").orEmpty())
 
     fun say(text: String, undo: Undo? = null) {
         notice = Notice(text, undo)
@@ -202,7 +233,7 @@ class Session(
     /** Shows the reminders that are due, each only once. Runs in the background. */
     fun remindOnce(now: LocalDateTime) {
         val choice = remind ?: return
-        if (!signedIn || !choice.isTime(now) || !Reminders.allowed(context)) return
+        if (!hasJournal || !choice.isTime(now) || !Reminders.allowed(context)) return
         val due = (journal ?: load()).reviewsToRemind(choice.dayFor(now))
         val told = prefs.getStringSet(REMINDED, null).orEmpty()
         due.filter { it !in told }.forEach { Reminders.show(context, it) }
@@ -211,13 +242,14 @@ class Session(
 
     /** Takes back reminders for reviews that were done since, here or on another device. */
     fun tidyReminders() {
-        if (signedIn) (journal ?: loaded)?.let { j -> Reminders.clear(context) { j.review(it).done != null } }
+        if (hasJournal) (journal ?: loaded)?.let { j -> Reminders.clear(context) { j.review(it).done != null } }
     }
 
     private var opening: Thread? = null
 
     fun open() {
-        if (!signedIn || journal != null || opening != null) return
+        if (!hasJournal || journal != null || opening != null) return
+        planOnce()
         opening =
             thread(name = "open") {
                 val j = load()
@@ -228,6 +260,18 @@ class Session(
             }
     }
 
+    /** Android's backup brings the journal and the choices to a new phone, but not the work that was planned. */
+    private fun planOnce() {
+        if (own.getBoolean(PLANNED, false)) return
+        if (!alone) SyncWork.regularly(context)
+        remind?.let { Reminders.plan(context, it) }
+        own.edit { putBoolean(PLANNED, true) }
+    }
+
+    /** What the stamps of edits made here end in. A phone that isn't signed in makes up a name. */
+    private fun deviceName(): String =
+        own.getString(DEVICE, null) ?: randomId().also { own.edit(commit = true) { putString(DEVICE, it) } }
+
     /** The screens and the background work share one store, whichever asks first. */
     @Volatile private var loaded: Journal? = null
 
@@ -236,21 +280,21 @@ class Session(
         loaded
             ?: run {
                 val d = SqlDisk(context, file).also { disk = it }
-                Journal(Store(Clock(prefs.getString(DEVICE, "new")!!), d)).also {
+                Journal(Store(Clock(deviceName()), d, alone)).also {
                     loaded = it
                     it.store.subscribe { HomePage.refreshAll(context, this) }
                 }
             }
 
-    /** null when nobody is signed in. Runs in the background. */
-    fun journalNow(): Journal? = if (signedIn) journal ?: load() else null
+    /** null when there is none. Runs in the background. */
+    fun journalNow(): Journal? = if (hasJournal) journal ?: load() else null
 
     /** From the home screen. Runs in the background. */
     fun setDone(id: String, done: Boolean) {
         val j = journalNow() ?: return
         if (j.item(id)?.kind != Kind.task) return // deleted or changed since the widget was drawn
         j.setDone(id, done)
-        SyncWork.soon(context, onlyIf = !visible)
+        SyncWork.soon(context, onlyIf = !visible && !alone)
     }
 
     /** From the home screen, as [setDone]. */
@@ -258,11 +302,11 @@ class Session(
         val j = journalNow() ?: return
         if (j.habits().none { it.id == id } || j.ticked(id, day) == on) return // removed or ticked meanwhile
         j.tick(id, day, on)
-        SyncWork.soon(context, onlyIf = !visible)
+        SyncWork.soon(context, onlyIf = !visible && !alone)
     }
 
     private fun use(j: Journal) {
-        if (journal != null || !signedIn) return
+        if (journal != null || !hasJournal) return
         // Reading this number while drawing makes the drawing depend on it.
         j.onRead = { version }
         j.store.subscribe { mine ->
@@ -275,7 +319,8 @@ class Session(
 
     /** For tests and previews. */
     fun useForTest(j: Journal, today: String, state: SyncState = SyncState.synced) {
-        signedIn = true
+        hasJournal = true
+        alone = state == SyncState.alone
         this.today = today
         this.state = state
         use(j)
@@ -302,6 +347,10 @@ class Session(
 
     private fun startSync() {
         val j = journal ?: return
+        if (alone) {
+            thread { eraseOld(j) }
+            return
+        }
         if (syncer != null || address.isEmpty()) return
         syncer =
             Syncer(j.store, Door(http), ::met) { s ->
@@ -318,7 +367,7 @@ class Session(
     private fun met() {
         val now = System.currentTimeMillis()
         prefs.edit { putLong(SYNCED, now) }
-        main.post { if (signedIn) syncedAt = now }
+        main.post { if (hasJournal) syncedAt = now }
     }
 
     fun syncNow() {
@@ -327,7 +376,7 @@ class Session(
 
     /** One exchange from the background. Returns false when it should be tried again. */
     fun syncOnce(): Boolean {
-        if (!signedIn) return true
+        if (!hasJournal || alone) return true
         val j = journal ?: load()
         return try {
             exchange(j.store, Door(http))
@@ -346,10 +395,13 @@ class Session(
     // ---- an encrypted journal ----
 
     /** The key of the journal, on a phone that has opened it. */
-    @Volatile private var key: ByteArray? = prefs.getString(KEY, null)?.let(box::open)
+    @Volatile private var key: ByteArray? = own.getString(KEY, null)?.let(box::open)
 
-    /** There was a key, and this phone can't open it any more. Until the person unlocks it again, nothing is sent. */
-    @Volatile private var lost = prefs.contains(KEY) && key == null
+    /**
+     * There was a key, and this phone can't open it any more, or got the journal from a backup. Until the person
+     * unlocks it again, nothing is sent.
+     */
+    @Volatile private var lost = prefs.getBoolean(HAD_KEY, false) && key == null
     private var wrong: ByteArray? = null // a key that the server didn't take, so that it isn't sent again
 
     val hasKey
@@ -357,7 +409,8 @@ class Session(
 
     private fun keep(k: ByteArray?) {
         val closed = k?.let(box::close)
-        prefs.edit(commit = true) { if (closed == null) remove(KEY) else putString(KEY, closed) }
+        prefs.edit(commit = true) { if (closed == null) remove(HAD_KEY) else putBoolean(HAD_KEY, true) }
+        own.edit(commit = true) { if (closed == null) remove(KEY) else putString(KEY, closed) }
         key = k
         lost = false
     }
@@ -365,6 +418,7 @@ class Session(
     /** Encrypts for as long as this phone has a key, whatever the server says about the journal. */
     inner class Door(private val http: Http) : Link {
         override fun sync(meta: Meta, changes: List<Pending>, proof: String): SyncReply {
+            if (!own.contains(TOKEN)) throw SignInNeeded() // from a backup
             if (lost) throw Refused("sealed")
             fun send() = (key?.let { SealedLink(http, Seal(it)) } ?: http).sync(meta, changes)
             return try {
@@ -474,15 +528,60 @@ class Session(
 
     private var erased = ""
 
-    /** The server can't tell what was deleted from an encrypted journal, so the devices empty it. */
+    /** The server does this, unless it can't tell what was deleted from an encrypted journal, or there is none. */
+    @Synchronized
     private fun eraseOld(j: Journal) {
         val now = LocalDate.now().toString()
-        if (key == null || erased == now) return
+        if ((key == null && !alone) || erased == now) return
         erased = now
         j.erase(System.currentTimeMillis() - 30L * 24 * 3600 * 1000)
     }
 
-    // ---- signing in and out ----
+    // ---- files ----
+
+    /** Writes all of the journal to a file that the person chose. Runs in the background, like [readFile]. */
+    fun saveTo(file: android.net.Uri) {
+        val text = export((journal ?: load()).store)
+        // "wt" also empties a file that was there and is longer.
+        (context.contentResolver.openOutputStream(file, "wt") ?: throw java.io.IOException("no file")).use {
+            it.write(text.toByteArray())
+        }
+    }
+
+    fun readFile(file: android.net.Uri): List<Rec> {
+        val bytes =
+            (context.contentResolver.openInputStream(file) ?: throw java.io.IOException("no file")).use { from ->
+                val out = java.io.ByteArrayOutputStream()
+                val piece = ByteArray(1 shl 16)
+                while (true) {
+                    val n = from.read(piece)
+                    if (n < 0) break
+                    out.write(piece, 0, n)
+                    if (out.size() > BIGGEST_FILE) throw NotAnExport()
+                }
+                out.toByteArray()
+            }
+        return readExport(bytes.decodeToString())
+    }
+
+    /** Android leaves an app out of its backup, without a word, when it has more than this. */
+    fun tooBigForBackup(): Boolean =
+        listOf(file, "$file-wal").sumOf { context.getDatabasePath(it).length() } > ANDROID_BACKUP
+
+    // ---- starting and ending ----
+
+    /** A journal without a server. */
+    fun startAlone() {
+        if (hasJournal) return
+        doneWithProvider()
+        prefs.edit(commit = true) { putString(HOME, PHONE) }
+        alone = true
+        hasJournal = true
+        state = SyncState.alone
+        open()
+        remind?.let { Reminders.plan(context, it) }
+        HomePage.refreshAll(context, this)
+    }
 
     /** Asks the server whose journal this is. Runs off the main thread, like all of these. */
     fun whoAmI() {
@@ -490,7 +589,7 @@ class Session(
     }
 
     private fun remember(a: Account) {
-        if (!prefs.contains(TOKEN)) return // signed out meanwhile
+        if (!own.contains(TOKEN)) return // signed out meanwhile
         prefs.edit(commit = true) {
             putString(ACCOUNT, a.id)
             putString(USERNAME, a.username)
@@ -500,7 +599,7 @@ class Session(
             putLong(SHELVED, a.shelved)
         }
         main.post {
-            if (!signedIn) return@post
+            if (!hasJournal) return@post
             account = a
             HomePage.refreshAll(context, this)
         }
@@ -515,7 +614,7 @@ class Session(
 
     fun claim(address: String, serverPassword: String, username: String, password: String, device: String) {
         val base = Http.cleanAddress(address)
-        enter(if (signedIn && base == this.address) http else Http(base)) {
+        enter(if (hasJournal && base == this.address) http else Http(base)) {
             it.claim(serverPassword, username, password, device)
         }
     }
@@ -526,7 +625,7 @@ class Session(
 
     /** The server that the sign-in provider was opened for. */
     val backFor: String
-        get() = prefs.getString(PROOF_FOR, "").orEmpty()
+        get() = own.getString(PROOF_FOR, "").orEmpty()
 
     /** Starts signing in at the provider, and returns the page to open. Android may stop the app meanwhile. */
     fun toProvider(address: String): String = toBrowser(address, null)
@@ -539,7 +638,7 @@ class Session(
         val link = Http(address)
         val name = context.packageName
         val page = if (handoff == null) link.providerPage(name, proof) else link.passkeyPage(name, proof, handoff)
-        prefs.edit(commit = true) {
+        own.edit(commit = true) {
             if (handoff == null) remove(HANDOFF) else putString(HANDOFF, box.close(handoff.toBytes()))
             putString(PROOF, proof)
             putString(PROOF_FOR, link.base)
@@ -549,13 +648,13 @@ class Session(
 
     /** Any app or page can open such a link, so it counts only while a sign-in is under way. */
     fun cameBack(link: android.net.Uri) {
-        if (link.scheme != context.packageName || link.path != "/provider" || !prefs.contains(PROOF)) return
+        if (link.scheme != context.packageName || link.path != "/provider" || !own.contains(PROOF)) return
         fun sent(name: String) = link.getQueryParameter(name).orEmpty()
         back = Back(sent("ticket"), sent("error"), sent("key"))
     }
 
     fun doneWithProvider() {
-        prefs.edit {
+        own.edit {
             remove(PROOF)
             remove(PROOF_FOR)
             remove(HANDOFF)
@@ -566,10 +665,10 @@ class Session(
     /** Returns a suggestion for a username when there is no account yet, and null once signed in. */
     fun fromProvider(ticket: String, device: String, username: String = ""): String? {
         val link = Http(backFor)
-        return when (val a = link.fromProvider(ticket, prefs.getString(PROOF, "").orEmpty(), device, username)) {
+        return when (val a = link.fromProvider(ticket, own.getString(PROOF, "").orEmpty(), device, username)) {
             is NewHere -> a.suggestion
             is SignedIn -> {
-                val handoff = prefs.getString(HANDOFF, null)
+                val handoff = own.getString(HANDOFF, null)
                 val k = handoff?.let(box::open)?.let(Handoff::from)?.open(back?.key.orEmpty())
                 enter(link, journalKey = k) { a }
                 if (handoff != null && a.account?.sealed == true && key == null)
@@ -589,15 +688,19 @@ class Session(
         val a = s.account
         val had = account
         // Signing in to another account over a journal that is here would send that journal to it.
-        if (signedIn && !(if (a != null) a.mayTakeOver(had) else had == null || had.admin)) {
+        if (alone || hasJournal && !(if (a != null) a.mayTakeOver(had) else had == null || had.admin)) {
             runCatching { Http(link.base, s.token).signOut() }
             throw OtherAccount(had?.username.orEmpty())
         }
-        val before = http.takeIf { signedIn && address == link.base }
-        prefs.edit(commit = true) {
-            putString(ADDRESS, link.base)
+        val before = http.takeIf { hasJournal && address == link.base }
+        own.edit(commit = true) {
             putString(TOKEN, s.token)
             putString(DEVICE, s.device)
+            putBoolean(PLANNED, true)
+        }
+        prefs.edit(commit = true) {
+            putString(ADDRESS, link.base)
+            putString(HOME, SERVER)
         }
         if (a?.sealed == true)
             runCatching {
@@ -609,7 +712,7 @@ class Session(
                 }
             } // if not, the app asks for the password again
         main.post {
-            signedIn = true
+            hasJournal = true
             state = SyncState.syncing
             syncer?.stop()
             syncer = null
@@ -622,9 +725,10 @@ class Session(
         a?.let(::remember)
     }
 
+    /** Also erases the journal from this phone. Without a server that is all there is of it. */
     fun signOut() {
         val link = http
-        thread { runCatching { link.signOut() } }
+        if (!alone) thread { runCatching { link.signOut() } }
         syncer?.stop()
         syncer = null
         SyncWork.stop(context)
@@ -633,9 +737,14 @@ class Session(
         goTo = null
         goToItem = null
         goToHabits = false
-        prefs.edit(commit = true) {
+        own.edit(commit = true) {
             remove(TOKEN)
             remove(DEVICE)
+            remove(KEY)
+        }
+        prefs.edit(commit = true) {
+            remove(HOME)
+            remove(HAD_KEY)
             remove(REMINDED)
             remove(SYNCED)
             remove(ACCOUNT)
@@ -644,7 +753,6 @@ class Session(
             remove(PASSWORD)
             remove(SEALED)
             remove(SHELVED)
-            remove(KEY)
         }
         key = null
         lost = false
@@ -652,13 +760,20 @@ class Session(
         context.deleteDatabase(file)
         journal = null
         loaded = null
-        signedIn = false
+        hasJournal = false
+        alone = false
+        erased = ""
         account = null
         syncedAt = 0
         HomePage.refreshAll(context, this)
     }
 
     companion object {
+        private const val HOME = "home"
+        private const val PHONE = "phone"
+        private const val SERVER = "server"
+        private const val PLANNED = "planned"
+        private const val HAD_KEY = "hadKey"
         private const val ADDRESS = "address"
         private const val TOKEN = "token"
         private const val DEVICE = "device"
@@ -679,6 +794,9 @@ class Session(
         private const val REMIND = "remind"
         private const val REMINDED = "reminded"
         private const val SYNCED = "synced"
+        private val OWN = listOf(TOKEN, DEVICE, KEY, PROOF, PROOF_FOR, HANDOFF)
+        private const val BIGGEST_FILE = 100 shl 20
+        private const val ANDROID_BACKUP = 25L shl 20
         val phoneName: String
             get() = Build.MODEL ?: "Android phone"
     }

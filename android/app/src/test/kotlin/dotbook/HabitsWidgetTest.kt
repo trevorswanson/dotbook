@@ -58,13 +58,13 @@ class HabitsWidgetTest {
     private fun rows() = HabitsWidget.rows(journal, today)
 
     /** Draws the widget as a launcher would, [width] by [height] dp. */
-    private fun shown(width: Int = 360, height: Int = 260, signedIn: Boolean = true, look: Look = Look()): View {
+    private fun shown(width: Int = 360, height: Int = 260, hasJournal: Boolean = true, look: Look = Look()): View {
         val options = Bundle()
         options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, width)
         options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, width)
         options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, height)
-        val rows = if (signedIn) rows() else emptyList()
-        val views = HabitsWidget.views(app, 1, today, journal.firstWeekday, rows, signedIn, look, options)
+        val rows = if (hasJournal) rows() else emptyList()
+        val views = HabitsWidget.views(app, 1, today, journal.firstWeekday, rows, hasJournal, look, options)
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val home = AppWidgetHostView(activity) // lists are only for one of these
         home.setBackgroundColor(0xFF7A8CA3.toInt())
@@ -184,7 +184,7 @@ class HabitsWidgetTest {
     @Test
     fun nothingToShow() {
         assertTrue(words(shown()).any { it.startsWith("Track something") })
-        assertTrue("Sign in to see your habits." in words(shown(signedIn = false)))
+        assertTrue("Open Dotbook to see your habits." in words(shown(hasJournal = false)))
     }
 
     private fun picture(name: String, width: Int = 360, look: Look = Look()): View {

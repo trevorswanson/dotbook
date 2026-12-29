@@ -58,7 +58,7 @@ class CaptureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (!session.signedIn) {
+        if (!session.hasJournal) {
             startActivity(Intent(this, MainActivity::class.java))
             finish()
             return

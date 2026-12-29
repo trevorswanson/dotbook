@@ -86,7 +86,7 @@ fun Root(session: Session) =
     DotbookTheme(session.look) {
         Box(Modifier.fillMaxSize().paper()) {
             val journal = session.journal
-            if (!session.signedIn) Alone { if (session.back == null) SignIn(session) else FromProvider(session) }
+            if (!session.hasJournal) Alone { if (session.back == null) SignIn(session) else FromProvider(session) }
             // There is nothing to show yet on a new phone.
             else if (journal != null && session.state == SyncState.locked && journal.store.read { it.isEmpty() })
                 Alone { if (session.back == null) Unlock(session) {} else FromProvider(session) }
@@ -428,6 +428,33 @@ private fun LastSynced(session: Session, journal: Journal) {
 
 private class DeviceRow(val id: String, val name: String, val seen: Long)
 
+/** [waiting] comes from the page, which is drawn again when the journal changes. */
+@Composable
+private fun SyncPanel(session: Session, journal: Journal, waiting: Int, ask: (String) -> Unit) {
+    Panel("Sync") {
+        Row(Modifier.padding(vertical = Size.grid / 2), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                // Up to date is only said after an exchange with the server that left nothing here to send.
+                Text(
+                    when {
+                        waiting > 0 -> changes(waiting, "waiting", "waiting")
+                        session.state == SyncState.synced -> "Up to date"
+                        session.state == SyncState.syncing -> "Syncing now"
+                        else -> "No changes waiting"
+                    },
+                    style = Type.body,
+                )
+                LastSynced(session, journal)
+                REASONS[session.state]?.let { Quiet(it) }
+            }
+            if (session.state == SyncState.blocked) Btn("Allow access", primary = true) { ask(HomeNetwork.PERMISSION) }
+            else Btn("Sync now") { session.syncNow() }
+        }
+    }
+}
+
+private fun changes(n: Int, one: String, more: String) = if (n == 1) "1 change $one" else "$n changes $more"
+
 @Composable
 fun SettingsPage(session: Session, journal: Journal) {
     val scope = rememberCoroutineScope()
@@ -458,40 +485,22 @@ fun SettingsPage(session: Session, journal: Journal) {
                 }
             }
         }
-    LaunchedEffect(session.state) { load() }
+    LaunchedEffect(session.state) { if (!session.alone) load() }
     val waiting = journal.store.waiting
-    fun changes(verb: Pair<String, String>) =
-        if (waiting == 1) "1 change ${verb.first}" else "$waiting changes ${verb.second}"
     PageFrame(session, journal) {
         Title("Settings")
-        Panel("Sync") {
-            Row(
-                Modifier.padding(vertical = Size.grid / 2),
-                Arrangement.spacedBy(Space.m),
-                Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    // Up to date is only said after an exchange with the server that left nothing here to send.
-                    Text(
-                        when {
-                            waiting > 0 -> changes("waiting" to "waiting")
-                            session.state == SyncState.synced -> "Up to date"
-                            session.state == SyncState.syncing -> "Syncing now"
-                            else -> "No changes waiting"
-                        },
-                        style = Type.body,
-                    )
-                    LastSynced(session, journal)
-                    REASONS[session.state]?.let { Quiet(it) }
-                }
-                if (session.state == SyncState.blocked)
-                    Btn("Allow access", primary = true) { ask.launch(HomeNetwork.PERMISSION) }
-                else Btn("Sync now") { session.syncNow() }
+        if (session.alone)
+            Panel("Sync") {
+                Text(
+                    "Off. Your journal is only on this phone.",
+                    Modifier.padding(vertical = Size.grid / 2),
+                    style = Type.body,
+                )
             }
-        }
+        else SyncPanel(session, journal, waiting, ask::launch)
         Panel("Look", "Only on this phone.") { LookSettings(session.look, session::lookLike) }
         WidgetLinks()
-        Panel("Journal", "The same on all your devices.") {
+        Panel("Journal", if (session.alone) "" else "The same on all your devices.") {
             PickSetting("Week starts on", journal.firstWeekday, WEEKDAYS.mapIndexed { n, it -> n to it }) {
                 journal.setFirstWeekday(it)
             }
@@ -499,57 +508,69 @@ fun SettingsPage(session: Session, journal: Journal) {
             Setting("Times", journal.hours24, listOf(false to "3:30 PM", true to "15:30")) { journal.setHours24(it) }
         }
         ReminderSettings(session)
-        Panel("Account") { AccountLine(session) { scope.launch { load() } } }
-        Panel("Encryption") { EncryptionLines(session) }
-        Panel("Devices") {
-            if (devices == null) Quiet("Shown when the server is in reach.", Modifier.padding(vertical = Size.grid / 2))
-            devices.orEmpty().forEachIndexed { n, d ->
-                if (n > 0) Hairline()
-                Row(Modifier.padding(vertical = Size.grid / 2), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(d.name, style = Type.body)
-                        Quiet(
-                            if (d.id == me) "This device"
-                            else "Last seen " + dayLabel(session.dayOf(d.seen), session.today)
-                        )
-                    }
-                    if (d.id != me)
-                        Btn("Sign out") {
-                            scope.launch {
-                                val ok =
-                                    withContext(Dispatchers.IO) {
-                                        runCatching { session.http.call("DELETE", "/api/devices/${d.id}") }.isSuccess
-                                    }
-                                session.say(
-                                    if (ok) "${d.name} was signed out"
-                                    else "That did not work. Try again when you are online."
-                                )
-                                load()
-                            }
+        BackupPanel(session)
+        if (!session.alone) {
+            Panel("Account") { AccountLine(session) { scope.launch { load() } } }
+            Panel("Encryption") { EncryptionLines(session) }
+            Panel("Devices") {
+                if (devices == null)
+                    Quiet("Shown when the server is in reach.", Modifier.padding(vertical = Size.grid / 2))
+                devices.orEmpty().forEachIndexed { n, d ->
+                    if (n > 0) Hairline()
+                    Row(Modifier.padding(vertical = Size.grid / 2), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(d.name, style = Type.body)
+                            Quiet(
+                                if (d.id == me) "This device"
+                                else "Last seen " + dayLabel(session.dayOf(d.seen), session.today)
+                            )
                         }
+                        if (d.id != me)
+                            Btn("Sign out") {
+                                scope.launch {
+                                    val ok =
+                                        withContext(Dispatchers.IO) {
+                                            runCatching { session.http.call("DELETE", "/api/devices/${d.id}") }
+                                                .isSuccess
+                                        }
+                                    session.say(
+                                        if (ok) "${d.name} was signed out"
+                                        else "That did not work. Try again when you are online."
+                                    )
+                                    load()
+                                }
+                            }
+                    }
                 }
             }
         }
-        Btn("Sign out of this phone", Modifier.padding(top = Size.grid).fillMaxWidth(), danger = true) {
+        Btn(
+            if (session.alone) "Erase this journal" else "Sign out of this phone",
+            Modifier.padding(top = Size.grid).fillMaxWidth(),
+            danger = true,
+        ) {
             leaving = true
         }
         Column(Modifier.padding(top = Size.grid).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (session.address.isNotEmpty()) Quiet(session.address)
+            if (!session.alone && session.address.isNotEmpty()) Quiet(session.address)
             Quiet("App ${BuildConfig.VERSION_NAME}" + if (server.isNotEmpty()) ", server $server" else "")
         }
     }
     if (leaving)
         Sheet({ leaving = false }) {
-            Text("Sign out of this phone?", style = Type.title)
+            val alone = remember { session.alone }
+            Text(if (alone) "Erase this journal?" else "Sign out of this phone?", style = Type.title)
             Text(
-                if (waiting > 0) "${changes("has" to "have")} not reached the server and will be lost."
+                if (alone)
+                    "This phone has the only copy, so this can't be undone. Export it first if you may want it back."
+                else if (waiting > 0) "${changes(waiting, "has", "have")} not reached the server and will be lost."
                 else "The copy on this phone is erased. The server keeps everything.",
                 Modifier.padding(vertical = Space.m),
                 style = Type.body,
             )
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Space.s, Alignment.End)) {
                 Btn("Cancel") { leaving = false }
-                Btn("Sign out", danger = true) { session.signOut() }
+                Btn(if (alone) "Erase" else "Sign out", danger = true) { session.signOut() }
             }
         }
 }

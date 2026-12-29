@@ -9,6 +9,8 @@ A bullet journal on your own server, with a browser app and a native Android app
 - **Future log, monthly log, habit tracker, collections**, and guided weekly and monthly reviews.
 - **Offline first.** Every device keeps a full copy. When two devices change the same bullet offline, both changes are
   kept, and if both reworded it you choose which wording stays.
+- **Without a server too.** The Android app can keep the journal only on the phone, with Android's own backup and an export
+  to a file.
 - **Yours.** One small container with a SQLite file. It can also keep a folder of Markdown files for Obsidian up to date.
 
 How it works and why: [docs/DESIGN.md](docs/DESIGN.md). How it looks and why: [design/README.md](design/README.md).
@@ -141,6 +143,10 @@ On a phone with [Obtainium](https://github.com/ImranR98/Obtainium), open
 to follow the dev builds. Or add this repository's address there yourself, with "Include prereleases" on and "Version
 source" set to "Version from release title". You can also download the APK from
 [the dev release](https://github.com/trevorswanson/dotbook/releases/tag/dev). Android 8 or later.
+
+Enter your server's address, or choose "Use only this phone" for a journal without a server. A journal kept that way can't be
+moved to a server yet. Android's backup includes the journal in both cases, if backup is on and the phone has a screen lock.
+Settings, Backup also exports it to a file, which is not encrypted, and imports one.
 
 From Android 17, allow "nearby devices" when it asks: that is how an app may reach a server on your home network. To log
 without opening the app, long-press its icon, or add the "Log a bullet" quick settings tile or widget. You can also share
